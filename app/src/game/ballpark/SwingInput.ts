@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
+import type { BatShape } from './BatShape.js';
 
-/** Everything that decides a batted ball: where the ball and the bat were, the timing and the power. */
+/** Everything that decides a batted ball: where the ball and the bat were, the bat's size, the timing and the power. */
 export interface SwingInput {
   /** The pitch's centre and velocity as it reaches the contact plane, in field space. */
   ball: THREE.Vector3;
@@ -11,4 +12,5 @@ export interface SwingInput {
   timing: number;
   /** 0..1 swing load. */
   power: number;
+  bat: BatShape;
 }

@@ -193,7 +193,9 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     down wherever E is pressed), the board (E opens it; 1 starts or stops
     batting practice, $50 for 10 minutes unless the field is owned, 2 buys
     the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
-    keep the board open), and the batter's box. Carrying the bat into the
+    keep the board open; a step that changes the bat's size says so in a
+    notice), and the batter's box. The bat model (`bat.ts`, `reshapeBat`)
+    follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
     looking at the zone's centre on the contact plane, so the pitcher stands
@@ -207,8 +209,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   - Difficulty is 1 to 100 (`MIN_DIFFICULTY`, `MAX_DIFFICULTY`,
     `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`) and saved in
     the snapshot. `difficulty.ts` turns it into the fastball speed (24 to
-    42 m/s), the swing's load time (`chargeTime`, 0.85 to 0.3 s from no power
-    to full and the same back down) and `planPitch`, the
+    42 m/s), the swing's load time (`chargeTime`, 0.58 to 0.2 s from no power
+    to full and the same back down), the bat's size (`batScale`: a barrel 2x
+    up to difficulty 25, 1.7x to 50, 1.35x to 75 and the regular bat above)
+    and `planPitch`, the
     pitcher's choice: at 1 nearly all fastballs down the middle, at 100 about
     half fastballs with curveballs and changeups, corners and chase pitches
     (about 64% strikes). Only pitch choice and location are random.
@@ -222,9 +226,14 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     finds the nearest the ball's centre comes to the plate's pentagon prism
     (ternary search per path segment, exact because the distance is convex)
     before any bounce; within `BALL_RADIUS` is a strike.
-  - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision.
+  - `BatShape.ts`: the bat's dimensions from the sweet spot for a scale
+    (1 is the regular 0.86 m bat): the barrel's radius and the collision
+    efficiency's falloff (the sweet zone) grow by the scale, the length (tip,
+    hands, knob) by its square root, and the handle stays as it is.
+  - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision
+    against a `BatShape`.
     The aimed sweet spot against the ball on the contact plane gives the
-    along-the-bat offset (tip +0.16 m, hands -0.5 m; past either, or a
+    along-the-bat offset (regular bat: tip +0.16 m, hands -0.5 m; past either, or a
     vertical offset beyond ball plus bat radius, is a miss) and the vertical
     offset (the contact normal: undercut lifts with backspin, topped balls
     go down with topspin). Bat speed is 12 to 30 m/s from power, faster
@@ -238,10 +247,13 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     swing takes that power (at least 0.15) and its aim
     when the click is let go and comes through square 0.12 s later; an early
     hit is played out when the pitch reaches the plane. A taken or missed
-    pitch is called with its speed and kind. The next pitch comes 0.9 s after
+    pitch is called with its speed and kind. Once a pitch is done (played as a
+    hit, or at the backstop) the swing resets: the aim goes back to the zone's
+    centre, any load is dropped and a held button has to be let go and pressed
+    again to load. The next pitch comes 0.9 s after
     a hit (the batted ball keeps flying on its own clock) or 1.2 s after a
     pitch reaches the backstop. `StrikeZoneView.ts` draws the zone outline,
-    the bat icon (drawn from `batRadius`, so touching it means contact,
+    the bat icon (drawn from the `BatShape` via `setBat`, so touching it means contact,
     see-through so the pitch shows behind it), the pitch marker 0.08 s before
     the crossing, and the vertical power meter beside the zone on the -X side
     (the right as the camera sees it), filling bottom to top from green to
