@@ -26,9 +26,13 @@ show a bigger circle sooner; harder drills bring more line drives and home runs 
 goes exactly where you aim, elevation included, at the power you time, or
 Automatic, where you click or tap a fielder to throw to them. Once you own the ballpark, the
 board's Ballpark Management screen upgrades it from a sandlot through High
-School, College, Minor Leagues and Major Leagues to the Space Leagues, buying the
-neighbouring plots it grows into on foot, and adds lights (with a switch by the
-backstop), dugouts, a weight room, batting cages and executive offices. Playing
+School, College (grass infield), Minor Leagues and Major Leagues to the Space
+Leagues, buying the neighbouring plots it grows into on foot (Minor Leagues
+pushes the fence back into the centre field plots, Major Leagues takes the
+blocks either side for a 400 ft centre field), and adds lights (with a switch
+by the backstop), walk-in dugouts with a bat in each, a weight room and
+batting cages inside the walls, and executive offices you can walk into. A new
+game starts with $5,000,000. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.

@@ -267,6 +267,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     field: {
       ...SANDLOT_FIELD,
       dirt: '#b8774a',
+      infield: 'grass',
       fence: '#1a4a2e',
       padded: true,
       warningTrack: true,
@@ -312,6 +313,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, and a giant video board.',
     field: {
       ...SANDLOT_FIELD,
+      infield: 'grass',
       fence: '#0f3b24',
       cap: '#f5d06a',
       padded: true,
