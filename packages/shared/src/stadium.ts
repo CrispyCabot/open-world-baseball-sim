@@ -1,7 +1,8 @@
 export const STADIUM_TIERS = ['sandlot', 'highSchool', 'college', 'minorLeagues', 'majorLeagues', 'spaceLeagues'] as const;
 export type StadiumTier = (typeof STADIUM_TIERS)[number];
 
-export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth'] as const;
+/** New plots go on the end; saves name plots by these ids. */
+export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
 export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices'] as const;
@@ -23,6 +24,8 @@ export const PLOT_NAMES: Record<Plot, string> = {
   eastSouth: 'East plot, south block',
   farEastNorth: 'Far east plot, north block',
   farEastSouth: 'Far east plot, south block',
+  centreWest: 'Centre field plot, west block',
+  centreEast: 'Centre field plot, east block',
 };
 
 export const FACILITY_NAMES: Record<Facility, string> = {
@@ -38,8 +41,8 @@ export const TIER_PLOTS: Record<StadiumTier, readonly Plot[]> = {
   sandlot: [],
   highSchool: [],
   college: [],
-  minorLeagues: ['westNorth', 'westSouth'],
-  majorLeagues: ['eastNorth', 'eastSouth'],
+  minorLeagues: ['centreWest', 'centreEast'],
+  majorLeagues: ['westNorth', 'westSouth', 'eastNorth', 'eastSouth'],
   spaceLeagues: ['farEastNorth', 'farEastSouth'],
 };
 
@@ -59,3 +62,6 @@ export function tierIndex(tier: StadiumTier): number {
 export function plotTier(plot: Plot): StadiumTier {
   return STADIUM_TIERS.find((tier) => TIER_PLOTS[tier].includes(plot)) ?? 'sandlot';
 }
+
+/** The plot layout saves are written in. Layout 1 had Minor Leagues on the west plots and Major Leagues on the east ones. */
+export const STADIUM_LAYOUT = 2;

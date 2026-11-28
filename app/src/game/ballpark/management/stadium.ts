@@ -69,6 +69,55 @@ function stand(b: ParkBuilder, piece: Piece<'stand'>, palette: StadiumPalette) {
   }
 }
 
+/** Seat rows built in a frame turned along their front edge: local +X runs along it and +Z back, away from the field. */
+function seatFrame(b: ParkBuilder, from: [number, number], to: [number, number]): { frame: THREE.Group; length: number } {
+  let [a, c] = [from, to];
+  const outward = (p: [number, number], q: [number, number]) => -(q[1] - p[1]) * (p[0] + q[0]) + (q[0] - p[0]) * (p[1] + q[1]);
+  if (outward(a, c) < 0) [a, c] = [c, a];
+  const dx = c[0] - a[0];
+  const dz = c[1] - a[1];
+  return { frame: b.frame(a[0], a[1], Math.atan2(-dz, dx)), length: Math.hypot(dx, dz) };
+}
+
+const SEAT_CELL = 1.6;
+
+function seats(b: ParkBuilder, piece: Piece<'seats'>, palette: StadiumPalette) {
+  const { frame, length } = seatFrame(b, piece.from, piece.to);
+  const concrete = b.paint(palette.concrete);
+  const seat = b.paint(palette.seat, 0.6);
+  const glow = palette.glow ? b.glow(palette.glow) : null;
+  const row = piece.depth / piece.rows;
+  const top = piece.base + (piece.rows - 1) * piece.rise;
+  for (let k = 0; k < piece.rows; k++) {
+    const height = piece.base + k * piece.rise;
+    const z0 = k * row;
+    b.box(concrete, length / 2, height / 2, z0 + row / 2, length, height, row, 0, frame);
+    b.solidIn(frame, 0, length, 0, height, z0, z0 + row, SEAT_CELL);
+    b.box(seat, length / 2, height + 0.07, z0 + 0.38, length - 0.2, 0.14, 0.45, 0, frame);
+  }
+  if (piece.base >= 3) b.box(glow ?? b.paint(palette.trim, 0.6), length / 2, piece.base - 0.35, -0.02, length, 0.3, 0.06, 0, frame, false);
+  else if (glow) b.box(glow, length / 2, piece.base - 0.06, -0.02, length, 0.12, 0.06, 0, frame, false);
+  if (!piece.roof) return;
+  const roofY = top + 3.2;
+  const reach = piece.depth * 0.72;
+  b.box(b.paint(palette.roof, 0.6), length / 2, roofY + 0.12, piece.depth - reach / 2, length, 0.25, reach, 0, frame);
+  if (glow) b.box(glow, length / 2, roofY - 0.03, piece.depth - reach, length, 0.06, 0.1, 0, frame, false);
+  const steel = b.paint(palette.steel, 0.5, 0.4);
+  const posts = Math.max(2, Math.round(length / 7) + 1);
+  for (let n = 0; n < posts; n++) {
+    const x = 0.2 + ((length - 0.4) * n) / (posts - 1);
+    b.box(steel, x, roofY / 2, piece.depth - 0.2, 0.4, roofY, 0.4, 0, frame);
+    b.solidIn(frame, x - 0.2, x + 0.2, 0, roofY, piece.depth - 0.4, piece.depth);
+  }
+}
+
+/** A flat concourse walkway between two decks of seats, built like seats along its front edge. */
+function deck(b: ParkBuilder, piece: Piece<'deck'>, palette: StadiumPalette) {
+  const { frame, length } = seatFrame(b, piece.from, piece.to);
+  b.box(b.paint(palette.concrete), length / 2, piece.height / 2, piece.depth / 2, length, piece.height, piece.depth, 0, frame);
+  b.solidIn(frame, 0, length, 0, piece.height, 0, piece.depth, SEAT_CELL);
+}
+
 function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: StadiumPalette) {
   const frame = b.frame(piece.x, piece.z, Math.atan2(-piece.x, -piece.z));
   const steel = b.paint(palette.steel, 0.5, 0.4);
@@ -156,7 +205,7 @@ function arch(b: ParkBuilder, piece: Piece<'arch'>, palette: StadiumPalette) {
 
 function halo(b: ParkBuilder, piece: Piece<'halo'>, palette: StadiumPalette) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(piece.radius, 1.2, 10, 160).rotateX(Math.PI / 2), b.glow(palette.glow ?? palette.trim));
-  ring.position.set(0, piece.height, 32);
+  ring.position.set(0, piece.height, piece.z);
   b.add(ring, b.group, false);
 }
 
@@ -192,6 +241,8 @@ function rocket(b: ParkBuilder, piece: Piece<'rocket'>, palette: StadiumPalette)
 export function buildStadium(b: ParkBuilder, look: TierLook) {
   for (const piece of look.pieces) {
     if (piece.kind === 'stand') stand(b, piece, look.palette);
+    else if (piece.kind === 'seats') seats(b, piece, look.palette);
+    else if (piece.kind === 'deck') deck(b, piece, look.palette);
     else if (piece.kind === 'scoreboard') scoreboard(b, piece, look.palette);
     else if (piece.kind === 'building') building(b, piece, look.palette);
     else if (piece.kind === 'ground') ground(b, piece, look.palette);

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Area } from './Area.js';
-import { BASE_PATH, HOME, MOUND, fenceLine } from './ballpark/field.js';
+import { BASE_PATH, HOME, MOUND, fenceLine, sideWall } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 
@@ -51,6 +51,11 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
     ctx.fillStyle = lot === BALLPARK_LOT ? MAP_COLOURS.grass : MAP_COLOURS.plaza;
     ctx.fillRect(x0 + 2.5, z0 + 2.5, x1 - x0 - 5, z1 - z0 - 5);
   }
+  const walls = [...sideWall(-1), ...fenceLine(), ...sideWall(1).reverse()];
+  ctx.fillStyle = MAP_COLOURS.grass;
+  ctx.beginPath();
+  for (const point of walls) ctx.lineTo(HOME.x + point.x, HOME.z + point.y);
+  ctx.fill();
   ctx.fillStyle = MAP_COLOURS.dirt;
   ctx.beginPath();
   ctx.arc(HOME.x, HOME.z + MOUND, 29, 0, Math.PI * 2);
@@ -65,7 +70,7 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
   ctx.strokeStyle = MAP_COLOURS.fence;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  for (const point of fenceLine()) ctx.lineTo(HOME.x + point.x, HOME.z + point.y);
+  for (const point of walls) ctx.lineTo(HOME.x + point.x, HOME.z + point.y);
   ctx.stroke();
 
   for (const box of buildings) {

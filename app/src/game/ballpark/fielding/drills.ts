@@ -60,8 +60,9 @@ const WALL_DROP = 0.3;
 const MAX_WALL_LAUNCH = 55;
 
 const LINE_DRIVE_LAUNCH = 15;
-const LINE_DRIVE_REACH = 34;
-const GROUNDER_REACH = 60;
+/** Where the base hits are aimed, as a share of how deep centre field plays, so a bigger park plays the same. */
+const LINE_DRIVE_REACH = 34 / 54;
+const GROUNDER_REACH = 60 / 54;
 
 function pick<T>(list: T[], n: number): T {
   const item = list[n % list.length];
@@ -144,8 +145,9 @@ export const FLY_BALL_DRILL: FieldingDrill = {
       return flyBallTo(start, landing, tune(FLY_BALL_TUNING.launch, difficulty) + ball.launch);
     }
     const side = ball.side * tune(FLY_BALL_TUNING.hitSpread, difficulty);
-    if (ball.kind === 'line') return flyBallTo(start, new THREE.Vector3(side, 0, LINE_DRIVE_REACH + Math.abs(ball.side) * 2), LINE_DRIVE_LAUNCH);
-    return groundBall(start, new THREE.Vector3(side * 1.2, 0, GROUNDER_REACH), 44, 2);
+    const depth = CENTRE_FIELD.z;
+    if (ball.kind === 'line') return flyBallTo(start, new THREE.Vector3(side, 0, LINE_DRIVE_REACH * depth + Math.abs(ball.side) * 2), LINE_DRIVE_LAUNCH);
+    return groundBall(start, new THREE.Vector3(side * 1.2, 0, GROUNDER_REACH * depth), 44, 2);
   },
   zone(n, difficulty) {
     if (special(n, tune(FLY_BALL_TUNING.robberies, difficulty)) !== null || pick(FLIES, n).kind !== 'fly') return null;

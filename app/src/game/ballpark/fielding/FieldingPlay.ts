@@ -2,7 +2,7 @@ import { DEFAULT_PLAYER_STATS, DEFAULT_STAT, type PlayerStats } from '@owbs/shar
 import * as THREE from 'three';
 import { SPRINT_SPEED, WALK_SPEED } from '../../Player.js';
 import { runSpeedFactor } from '../../stats/effects.js';
-import { BASE_PATH, BACKSTOP_Z, FENCE_HEIGHT, FIELD_HALF_WIDTH, fenceReach } from '../field.js';
+import { BASE_PATH, BACKSTOP_Z, FENCE_HEIGHT, fenceReach } from '../field.js';
 import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BallKind } from './BallState.js';
@@ -307,7 +307,6 @@ export class FieldingPlay {
   }
 
   private keepInside(position: THREE.Vector3) {
-    position.x = THREE.MathUtils.clamp(position.x, -FIELD_HALF_WIDTH + 0.5, FIELD_HALF_WIDTH - 0.5);
     position.z = Math.max(BACKSTOP_Z + 0.6, position.z);
     const distance = Math.hypot(position.x, position.z);
     const limit = fenceReach(position.x, position.z) - 0.6;

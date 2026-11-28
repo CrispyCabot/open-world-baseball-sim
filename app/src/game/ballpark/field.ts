@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALLPARK_LOT, CURB_HEIGHT } from '../layout.js';
+import type { FieldShape } from './FieldShape.js';
 
 const FOOT = 0.3048;
 
@@ -39,37 +40,122 @@ export function feet(metres: number): number {
 /** Half the width the side fences stand apart at, inside the starting lot. */
 export const LOT_HALF_WIDTH = (BALLPARK_LOT.x1 - BALLPARK_LOT.x0) / 2 - LOT_MARGIN;
 
-/** Half the width the fences may use. A bigger park moves it out; every fence and the ball's flight read it live. */
-export let FIELD_HALF_WIDTH = LOT_HALF_WIDTH;
+/** The starting field: a 250 ft arc cut off by side walls just inside the lot. */
+export const SANDLOT_SHAPE: FieldShape = { centre: FENCE_RADIUS, lines: FENCE_RADIUS, sideWall: LOT_HALF_WIDTH, foulWidth: Infinity };
 
-export function setFieldHalfWidth(width: number) {
-  FIELD_HALF_WIDTH = width;
+/** The walls in use. A bigger park swaps it; every fence, the ball's flight and the fielders read it live. */
+export let FIELD_SHAPE: FieldShape = SANDLOT_SHAPE;
+
+/** How far the wall of a field shape is from home in the direction `angle` (0 to centre field, positive toward third), and which wall that is. */
+function wallAt(shape: FieldShape, angle: number): [number, number] {
+  const across = Math.abs(Math.sin(angle));
+  const fair = Math.abs(angle) <= FOUL_ANGLE;
+  let reach = fair ? shape.lines + (shape.centre - shape.lines) * Math.cos((angle / FOUL_ANGLE) * (Math.PI / 2)) : shape.lines;
+  let wall = fair ? 0 : 1;
+  if (across > 0 && shape.sideWall / across < reach) {
+    reach = shape.sideWall / across;
+    wall = 2;
+  }
+  const off = across - Math.cos(angle);
+  if (off > 1e-6 && (shape.foulWidth * Math.SQRT2) / off < reach) {
+    reach = (shape.foulWidth * Math.SQRT2) / off;
+    wall = 3;
+  }
+  return [reach, wall];
 }
 
-/** How far the outfield fence is from home plate in the direction of (x, z): a 250 ft arc cut off by the lot's sides. */
+export function shapeReach(shape: FieldShape, angle: number): number {
+  return wallAt(shape, angle)[0];
+}
+
+/** The point on a field shape's wall in the direction `angle`. */
+export function shapePoint(shape: FieldShape, angle: number): THREE.Vector2 {
+  const reach = shapeReach(shape, angle);
+  return new THREE.Vector2(Math.sin(angle) * reach, Math.cos(angle) * reach);
+}
+
+/** Where the centre fielder sets up: 54 m out on the 250 ft field, three quarters of any extra depth further. */
+export const CENTRE_FIELD = new THREE.Vector3(0, 0, 54);
+
+export function setFieldShape(shape: FieldShape) {
+  FIELD_SHAPE = shape;
+  CENTRE_FIELD.z = 54 + 0.75 * (shape.centre - FENCE_RADIUS);
+}
+
+/** How far the wall is from home plate in the direction of (x, z), fair or foul. */
 export function fenceReach(x: number, z: number): number {
-  const distance = Math.hypot(x, z);
-  return Math.abs(x) * FENCE_RADIUS > FIELD_HALF_WIDTH * distance ? (FIELD_HALF_WIDTH * distance) / Math.abs(x) : FENCE_RADIUS;
+  return shapeReach(FIELD_SHAPE, Math.atan2(x, z));
+}
+
+/** The wall's outward normal in the direction of (x, z), from its points either side. */
+export function fenceNormal(x: number, z: number, into = new THREE.Vector2()): THREE.Vector2 {
+  const angle = Math.atan2(x, z);
+  const before = shapePoint(FIELD_SHAPE, angle - 0.002);
+  const after = shapePoint(FIELD_SHAPE, angle + 0.002);
+  into.set(after.y - before.y, before.x - after.x).normalize();
+  if (into.x * x + into.y * z < 0) into.negate();
+  return into;
 }
 
 /** The foul pole on each side, where the foul line meets the fence. */
 export function foulPole(side: number): THREE.Vector2 {
-  const reach = fenceReach(Math.sin(FOUL_ANGLE), Math.cos(FOUL_ANGLE));
-  return new THREE.Vector2(side * Math.sin(FOUL_ANGLE) * reach, Math.cos(FOUL_ANGLE) * reach);
+  return shapePoint(FIELD_SHAPE, side * FOUL_ANGLE);
+}
+
+/** The angle where the wall meets the backstop's line behind home on one side. */
+function backstopAngle(side: number): number {
+  let low = Math.PI / 2;
+  let high = Math.PI;
+  for (let pass = 0; pass < 40; pass++) {
+    const middle = (low + high) / 2;
+    if (shapeReach(FIELD_SHAPE, side * middle) * Math.cos(middle) > BACKSTOP_Z) low = middle;
+    else high = middle;
+  }
+  return side * low;
+}
+
+/** Points along the wall from one angle to another, with a point exactly wherever one wall gives way to the next. */
+function wallBetween(from: number, to: number): THREE.Vector2[] {
+  const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 0.017));
+  const points: THREE.Vector2[] = [];
+  let previous = from;
+  for (let n = 0; n <= steps; n++) {
+    const angle = from + ((to - from) * n) / steps;
+    if (n > 0) {
+      const corner = wallCorner(previous, angle);
+      if (corner !== null) points.push(shapePoint(FIELD_SHAPE, corner));
+    }
+    points.push(shapePoint(FIELD_SHAPE, angle));
+    previous = angle;
+  }
+  return points;
+}
+
+/** The angle between a and b where one wall gives way to another, or null when the same wall runs on. */
+function wallCorner(a: number, b: number): number | null {
+  const first = wallAt(FIELD_SHAPE, a)[1];
+  if (wallAt(FIELD_SHAPE, b)[1] === first) return null;
+  let low = a;
+  let high = b;
+  for (let pass = 0; pass < 30; pass++) {
+    const middle = (low + high) / 2;
+    if (wallAt(FIELD_SHAPE, middle)[1] === first) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
 }
 
 /** The outfield fence from pole to pole, in field space. */
 export function fenceLine(): THREE.Vector2[] {
-  const spread = Math.min(FOUL_ANGLE, Math.asin(Math.min(1, FIELD_HALF_WIDTH / FENCE_RADIUS)));
-  const arc = Array.from({ length: 49 }, (_, n) => {
-    const angle = -spread + (2 * spread * n) / 48;
-    return new THREE.Vector2(Math.sin(angle) * FENCE_RADIUS, Math.cos(angle) * FENCE_RADIUS);
-  });
-  return spread < FOUL_ANGLE ? [foulPole(-1), ...arc, foulPole(1)] : arc;
+  return wallBetween(-FOUL_ANGLE, FOUL_ANGLE);
+}
+
+/** The foul territory wall on one side, from the backstop's line behind home out to the foul pole. */
+export function sideWall(side: number): THREE.Vector2[] {
+  return wallBetween(backstopAngle(side), side * FOUL_ANGLE);
 }
 
 /** Side of a drawn base; first and third sit wholly in fair territory with an edge on the foul line. */
 export const BASE_SIZE = 0.7;
-/** Where fielding practice puts the player: shortstop for ground balls, centre field for fly balls. */
+/** Where ground ball practice puts the player. */
 export const SHORTSTOP = new THREE.Vector3(12, 0, 31.5);
-export const CENTRE_FIELD = new THREE.Vector3(0, 0, 54);

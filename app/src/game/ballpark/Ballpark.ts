@@ -17,6 +17,7 @@ import type { Economy } from '../Economy.js';
 import type { Player } from '../Player.js';
 import type { BallparkHud } from './BallparkHud.js';
 import { BallparkField } from './BallparkField.js';
+import type { BatRack } from './BatRack.js';
 import type { BallparkStep } from './BallparkStep.js';
 import type { BoardOption } from './BoardOption.js';
 import type { FieldLook } from './FieldLook.js';
@@ -66,6 +67,10 @@ const THROW_LABELS: Record<ThrowMode, string> = {
 };
 
 type BatPlace = 'rack' | 'ground' | 'held';
+
+/** The field's own rack, used until the dugouts hold the bats. */
+const FIELD_RACK: BatRack = { at: BAT_RACK.clone().add(new THREE.Vector3(0.25, 0.08, 0.05)), heading: 0 };
+const RACK_LEAN = -1.79;
 type BoardScreen = 'main' | 'difficulty';
 
 function clock(seconds: number): string {
@@ -84,6 +89,10 @@ export class Ballpark {
   private batScale = this.practice.bat.scale;
   private place: BatPlace = 'rack';
   private readonly dropped = new THREE.Vector3();
+  /** Every rack holds a bat except the one the loose bat came from while it is out. */
+  private racks: BatRack[] = [FIELD_RACK];
+  private rack = 0;
+  private spares: THREE.Group[] = [];
   private batting = false;
   private mustLeaveBox = false;
   private lockedFor = 0;
@@ -194,6 +203,7 @@ export class Ballpark {
     if (bat.scale === this.batScale) return false;
     this.batScale = bat.scale;
     reshapeBat(this.bat, bat);
+    for (const spare of this.spares) reshapeBat(spare, bat);
     if (this.place === 'ground') this.layDown();
     return true;
   }
@@ -309,10 +319,10 @@ export class Ballpark {
     this.say(text);
   }
 
-  /** Rebuilds the field of play in a tier's look; returns the colliders that went and the ones that came. */
-  restyleField(look: FieldLook): { removed: THREE.Box3[]; added: THREE.Box3[] } {
+  /** Rebuilds the field of play in a tier's look, with or without its own bat rack; returns the colliders that went and came. */
+  restyleField(look: FieldLook, rack: boolean): { removed: THREE.Box3[]; added: THREE.Box3[] } {
     const old = this.field;
-    this.field = new BallparkField(look);
+    this.field = new BallparkField(look, rack);
     this.group.remove(old.group);
     disposeTree(old.group);
     this.group.add(this.field.group);
@@ -404,8 +414,56 @@ export class Ballpark {
     else this.practice.setActive(true);
   }
 
+  /** Swaps the racks the bats stand in (the dugouts' once built, null for the field's own), keeping a racked bat in the nearest. */
+  setRacks(racks: BatRack[] | null) {
+    const from = toWorld(this.racks[this.rack]?.at ?? FIELD_RACK.at, new THREE.Vector3());
+    for (const spare of this.spares) {
+      this.group.remove(spare);
+      for (const child of spare.children) if (child instanceof THREE.Mesh) child.geometry.dispose();
+    }
+    this.racks = racks ?? [FIELD_RACK];
+    this.rack = this.nearestRack(from);
+    this.spares = this.racks.map((rack) => {
+      const spare = createBat(this.practice.bat);
+      this.standIn(spare, rack);
+      this.group.add(spare);
+      return spare;
+    });
+    if (this.place === 'rack') this.putOnRack(this.rack);
+    else this.showSpares();
+  }
+
+  private nearestRack(world: THREE.Vector3): number {
+    let best = 0;
+    let bestDistance = Infinity;
+    this.racks.forEach((rack, index) => {
+      const distance = toWorld(rack.at, new THREE.Vector3()).distanceToSquared(world);
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  private standIn(bat: THREE.Object3D, rack: BatRack) {
+    toWorld(rack.at, bat.position);
+    bat.rotation.set(RACK_LEAN, rack.heading, 0, 'YXZ');
+  }
+
+  /** The spare in every rack shows, except in the rack the loose bat belongs to. */
+  private showSpares() {
+    this.spares.forEach((spare, index) => (spare.visible = index !== this.rack));
+  }
+
+  /** The rack within reach of a field-space point, if any. */
+  private rackNear(at: THREE.Vector3, reach: number): number | null {
+    const index = this.racks.findIndex((rack) => Math.hypot(at.x - rack.at.x, at.z - rack.at.z) < reach && Math.abs(at.y - rack.at.y) < 1);
+    return index < 0 ? null : index;
+  }
+
   batState(): BatState {
-    const position = this.place === 'ground' ? this.dropped : toWorld(BAT_RACK, new THREE.Vector3());
+    const position = this.place === 'ground' ? this.dropped : toWorld(this.racks[this.rack]?.at ?? FIELD_RACK.at, new THREE.Vector3());
     return { place: this.place, x: position.x, y: position.y, z: position.z, heading: this.bat.rotation.y - Math.PI / 2 };
   }
 
@@ -417,10 +475,12 @@ export class Ballpark {
       this.dropped.set(state.x, state.y, state.z);
       this.layDown();
       this.bat.rotation.set(0, state.heading + Math.PI / 2, 0);
+      this.showSpares();
     } else if (state.place === 'held') {
       this.place = 'held';
       this.attach(avatar.hand);
-    } else this.putOnRack();
+      this.showSpares();
+    } else this.putOnRack(this.nearestRack(new THREE.Vector3(state.x, state.y, state.z)));
   }
 
   closeBoard() {
@@ -494,10 +554,10 @@ export class Ballpark {
 
     if (this.holdingBat) {
       const nearGate = at.z < BACKSTOP_Z + 2.5 && at.x > ENTRANCE[0] - 1.5 && at.x < ENTRANCE[1] + 1.5;
-      const nearRack = Math.hypot(at.x - BAT_RACK.x, at.z - BAT_RACK.z) < REACH + 0.6;
-      step.prompt = nearGate ? 'Set the bat down before you leave' : nearRack ? 'E  Put the bat back' : 'E  Set the bat down';
+      const nearRack = this.rackNear(at, REACH + 0.6);
+      step.prompt = nearGate ? 'Set the bat down before you leave' : nearRack !== null ? 'E  Put the bat back' : 'E  Set the bat down';
       if (interact && !inBox) {
-        if (nearRack) this.putOnRack();
+        if (nearRack !== null) this.putOnRack(nearRack);
         else this.putDown(player);
         step.used = true;
       }
@@ -513,11 +573,15 @@ export class Ballpark {
       return step;
     }
 
-    const batSpot = this.place === 'rack' ? BAT_RACK : toField(this.dropped, new THREE.Vector3());
-    if (Math.hypot(at.x - batSpot.x, at.z - batSpot.z) < REACH && Math.abs(at.y - batSpot.y) < 1) {
+    const dropped = this.place === 'ground' ? toField(this.dropped, new THREE.Vector3()) : null;
+    const nearDropped = dropped !== null && Math.hypot(at.x - dropped.x, at.z - dropped.z) < REACH && Math.abs(at.y - dropped.y) < 1;
+    const rack = nearDropped ? null : this.rackNear(at, REACH);
+    if (nearDropped || rack !== null) {
       step.prompt = 'E  Pick up the bat';
       if (interact) {
+        if (rack !== null) this.rack = rack;
         this.place = 'held';
+        this.showSpares();
         this.attach(avatar.hand);
         this.bat.position.set(0, 0, 0);
         this.bat.rotation.set(0, 0, 0);
@@ -534,15 +598,18 @@ export class Ballpark {
     this.bat.rotation.set(0, 0, 0);
   }
 
-  private putOnRack() {
+  private putOnRack(index = this.rack) {
     this.place = 'rack';
+    this.rack = index;
     this.group.add(this.bat);
-    toWorld(BAT_RACK, this.bat.position).add(new THREE.Vector3(0.25, 0.08, 0.05));
-    this.bat.rotation.set(-1.79, 0, 0);
+    const rack = this.racks[index] ?? FIELD_RACK;
+    this.standIn(this.bat, rack);
+    this.showSpares();
   }
 
   private putDown(player: Player) {
     this.place = 'ground';
+    this.showSpares();
     this.group.add(this.bat);
     this.dropped.copy(player.position).add(new THREE.Vector3(Math.sin(player.heading) * 0.6, 0, Math.cos(player.heading) * 0.6));
     this.layDown();

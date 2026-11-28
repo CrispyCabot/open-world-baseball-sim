@@ -156,15 +156,32 @@ class MovingCar {
   }
 }
 
-/** A rectangular loop of road centre lines, offset into the right-hand lane for its direction. */
-function loop(west: number, east: number, north: number, south: number, clockwise: boolean): THREE.Vector3[] {
-  const [a, b, c, d] = [roadCenter(west), roadCenter(east), roadCenter(north), roadCenter(south)];
-  const corners = [
-    new THREE.Vector3(a, 0, c),
-    new THREE.Vector3(b, 0, c),
-    new THREE.Vector3(b, 0, d),
-    new THREE.Vector3(a, 0, d),
+/** The corners of a rectangular loop by road index, north-west first and clockwise. */
+function rectangle(west: number, east: number, north: number, south: number): [number, number][] {
+  return [
+    [west, north],
+    [east, north],
+    [east, south],
+    [west, south],
   ];
+}
+
+/**
+ * The core's edge loop. Its south side leaves the road along the ballpark's south edge, which the stadium takes for
+ * Minor Leagues and up, and goes round by the road south of the centre field blocks instead.
+ */
+const EDGE_LOOP: [number, number][] = [
+  [0, 0],
+  [CORE_BLOCKS, 0],
+  [CORE_BLOCKS, CORE_BLOCKS],
+  [CORE_BLOCKS - 1, CORE_BLOCKS],
+  [CORE_BLOCKS - 1, CORE_BLOCKS + 1],
+  [0, CORE_BLOCKS + 1],
+];
+
+/** A loop of road centre lines through corners given by road index, offset into the right-hand lane for its direction. */
+function loop(roads: [number, number][], clockwise: boolean): THREE.Vector3[] {
+  const corners = roads.map(([x, z]) => new THREE.Vector3(roadCenter(x), 0, roadCenter(z)));
   if (!clockwise) corners.reverse();
   const right = (from: THREE.Vector3, to: THREE.Vector3) => {
     const d = new THREE.Vector3().subVectors(to, from).normalize();
@@ -184,15 +201,15 @@ export class Traffic {
   private readonly random = createRandom(77);
 
   constructor() {
-    const routes: [number, number, number, number, number][] = [
-      [0, CORE_BLOCKS, 0, CORE_BLOCKS, 3],
-      [1, CORE_BLOCKS - 1, 1, 3, 2],
-      [2, 3, 2, 3, 1],
-      [FIRST_BLOCK, LAST_BLOCK + 1, FIRST_BLOCK, LAST_BLOCK + 1, 4],
+    const routes: [[number, number][], number][] = [
+      [EDGE_LOOP, 3],
+      [rectangle(1, CORE_BLOCKS - 1, 1, 3), 2],
+      [rectangle(2, 3, 2, 3), 1],
+      [rectangle(FIRST_BLOCK, LAST_BLOCK + 1, FIRST_BLOCK, LAST_BLOCK + 1), 4],
     ];
-    for (const [west, east, north, south, count] of routes) {
+    for (const [roads, count] of routes) {
       for (const clockwise of [true, false]) {
-        const route = loop(west, east, north, south, clockwise);
+        const route = loop(roads, clockwise);
         for (let n = 0; n < count; n++) this.add(new MovingCar(pick(this.random, KINDS), this.random, route, n + (clockwise ? 0 : 2)));
       }
     }
