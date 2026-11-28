@@ -11,15 +11,18 @@ bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
 pitch starts from a centred bat and an empty meter. The board also runs ground
 ball practice at shortstop and fly ball practice in centre field (catch the
-fly by reaching its circle, and throw in the line drives and grounders that
-get through), with a bot pitcher, batter, runners, catcher and covering
-infielders (the second baseman takes second on balls to the left side, the
-shortstop on balls to the right) playing each attempt out to an OUT or SAFE
-call at any base. Dives leap and recover fast enough to throw. One Purchase
+fly by reaching its circle or standing in its way, now and then rob a home
+run with a jump at the wall, and throw in the line drives and grounders that
+get through; at shortstop, now and then dive or jump for a line drive), with
+a bot pitcher, batter, runners, catcher and covering infielders (the second
+baseman takes second on balls to the left side, the shortstop on balls to the
+right) playing each attempt out to an OUT, SAFE or HOME RUN call at any base.
+Dives leap and recover fast enough to throw, and the jump key jumps with the
+glove over your head. Use starts the next attempt. One Purchase
 practice time option buys minutes for any practice. The board's Difficulty
 screen sets each practice from 1 to 100 (easier pitching also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
-show a bigger circle sooner) and the throwing mode: Manual, where the throw
+show a bigger circle sooner; harder drills bring more line drives and home runs to rob, needing a better-timed dive or jump) and the throwing mode: Manual, where the throw
 goes exactly where you aim, elevation included, at the power you time, or
 Automatic, where you click or tap a fielder to throw to them. Once you own the ballpark, the
 board's Ballpark Management screen upgrades it from a sandlot through High
@@ -34,6 +37,11 @@ The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices
 and world positions, so saves and plot purchases stay valid when it changes.
+
+Esc pauses while you play. On any open screen (the pause menu, the board and
+its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
+puts you straight back into play; if the browser keeps the mouse free after
+that, a "Click to resume" hint shows and a click picks it back up.
 
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |

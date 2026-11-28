@@ -24,6 +24,7 @@ type Tab = 'game' | 'profiles' | 'controls';
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const AUTOSAVE_MS = 60_000;
+const ESCAPE_PRESS_MS = 300;
 const LAST_PROFILE_KEY = 'owbs:last-profile';
 
 function rememberProfile(id: string | null) {
@@ -81,15 +82,31 @@ export function App() {
   const [pendingSave, setPendingSave] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lockRefused, setLockRefused] = useState(false);
 
   const playOnStart = useRef(false);
+  const releasing = useRef(false);
+  const lastEscape = useRef({ at: -Infinity, closedBoard: false });
+  const escapeRef = useRef<(source: 'key' | 'unlock') => void>(() => {});
   const latest = useRef({ game, controls, mapOn, profiles, session });
   latest.current = { game, controls, mapOn, profiles, session };
   const active = profiles.list.find((profile) => profile.id === session.profileId) ?? null;
 
+  const relock = (instance: Game) => {
+    if (touchDevice || document.pointerLockElement === instance.canvas) return;
+    instance.canvas.requestPointerLock()?.catch(() => setLockRefused(true));
+  };
+
   const enter = (instance: Game) => {
-    if (touchDevice) setMode('playing');
-    else instance.canvas.requestPointerLock()?.catch(() => setMode('paused'));
+    setLockRefused(false);
+    setMode('playing');
+    relock(instance);
+  };
+
+  const release = () => {
+    if (!document.pointerLockElement) return;
+    releasing.current = true;
+    document.exitPointerLock();
   };
 
   useEffect(() => {
@@ -97,10 +114,21 @@ export function App() {
     if (!element || !running) return;
     let instance: Game | null = null;
     const onLockChange = () => {
-      const locked = !!instance && document.pointerLockElement === instance.canvas;
-      setMode((current) => (locked ? 'playing' : current === 'playing' ? 'paused' : current));
-      if (!locked) setTab('game');
+      if (instance && document.pointerLockElement === instance.canvas) {
+        setLockRefused(false);
+        setMode('playing');
+        return;
+      }
+      const ours = releasing.current;
+      releasing.current = false;
+      if (!ours && document.visibilityState === 'visible' && document.hasFocus()) {
+        escapeRef.current('unlock');
+        return;
+      }
+      setMode((current) => (current === 'playing' ? 'paused' : current));
+      setTab('game');
     };
+    const onLockError = () => setLockRefused(true);
     const build = () => {
       const built = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot });
       instance = built;
@@ -118,6 +146,7 @@ export function App() {
       setPark(null);
       setGame(built);
       document.addEventListener('pointerlockchange', onLockChange);
+      document.addEventListener('pointerlockerror', onLockError);
       if (playOnStart.current) {
         playOnStart.current = false;
         enter(built);
@@ -131,6 +160,7 @@ export function App() {
       if (!instance) return;
       const built = instance;
       document.removeEventListener('pointerlockchange', onLockChange);
+      document.removeEventListener('pointerlockerror', onLockError);
       if (document.pointerLockElement === built.canvas) document.exitPointerLock();
       built.dispose();
       setGame((current) => (current === built ? null : current));
@@ -188,7 +218,7 @@ export function App() {
     setManage(game.management());
     setManageNote('');
     setMode('managing');
-    if (document.pointerLockElement) document.exitPointerLock();
+    release();
   }, [manageId]);
 
   const closeManage = () => {
@@ -201,15 +231,6 @@ export function App() {
     setManageNote(game.manage(action));
     setManage(game.management());
   };
-
-  useEffect(() => {
-    if (mode !== 'managing') return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.code === 'Escape') closeManage();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
 
   const saveData = useCallback(() => {
     const { game: current, controls: bindings, mapOn: minimap, session: { snapshot } } = latest.current;
@@ -353,10 +374,57 @@ export function App() {
   };
 
   const pause = () => {
-    if (document.pointerLockElement) document.exitPointerLock();
+    release();
     setMode('paused');
     setTab('game');
   };
+
+  escapeRef.current = (source) => {
+    const now = performance.now();
+    if (now - lastEscape.current.at < ESCAPE_PRESS_MS) {
+      if (source === 'unlock' && lastEscape.current.closedBoard && game) relock(game);
+      return;
+    }
+    const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
+    lastEscape.current = { at: now, closedBoard };
+    if (signingIn) {
+      setSigningIn(false);
+      setPendingSave(false);
+      if (mode === 'paused' && game) resume();
+      return;
+    }
+    if (mode === 'home') setHomeProfiles(false);
+    else if (mode === 'managing') closeManage();
+    else if (mode === 'paused') resume();
+    else if (closedBoard && game) {
+      game.closeBoard();
+      relock(game);
+    } else pause();
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== 'Escape' || event.repeat || latest.current.game?.input.capture) return;
+      escapeRef.current('key');
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const awaitingLock = mode === 'playing' && lockRefused && !touchDevice && game !== null;
+  useEffect(() => {
+    if (!awaitingLock || !game) return;
+    const retry = () => relock(game);
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.repeat && event.code !== 'Escape') retry();
+    };
+    game.canvas.addEventListener('mousedown', retry);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      game.canvas.removeEventListener('mousedown', retry);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [awaitingLock, game]);
 
   const goHome = () => {
     const data = saveData();
@@ -388,8 +456,8 @@ export function App() {
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
-      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive')
-    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ'));
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space'));
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
 
@@ -426,9 +494,10 @@ export function App() {
               {option.label}
             </button>
           ))}
-          <p>{touchDevice ? 'Tap Use to close.' : `Press ${useKey} to close.`}</p>
+          <p>{touchDevice ? 'Tap Use to close.' : `Press ${useKey} or Esc to close.`}</p>
         </div>
       )}
+      {awaitingLock && <div className="game__relock">Click to resume</div>}
       {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
       {mode !== 'home' && (
         <div className="game__hud">

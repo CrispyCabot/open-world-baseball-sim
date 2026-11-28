@@ -86,6 +86,7 @@ export class Avatar {
   private batPose: { angle: number; lift: number } | null = null;
   private throwT: number | null = null;
   private dive = 0;
+  private reach = 0;
 
   constructor(look: AvatarLook = DEFAULT_LOOK) {
     const materials: Materials = {
@@ -135,6 +136,11 @@ export class Avatar {
   /** How far into a dive the figure is, from 0 (standing) to 1 (stretched out on the ground). */
   diving(amount: number) {
     this.dive = amount;
+  }
+
+  /** How far the glove is stretched up over the head for a jump, from 0 to 1. */
+  reaching(amount: number) {
+    this.reach = amount;
   }
 
   /** speed is horizontal metres per second; crouching and airborne blend the pose. */
@@ -190,6 +196,14 @@ export class Avatar {
       front.pose(-lift, lift * 1.2);
       back.pose(t > 0.7 ? 0.5 : 0, t > 0.7 ? 0.6 : 0);
       this.torso.rotation.x = t > 0.55 && t < 0.9 ? 0.45 : 0.05;
+    }
+
+    const reach = this.reach;
+    if (reach > 0) {
+      const [glove, other] = this.arms;
+      glove.pose(-3.05 * reach, 0.12 * reach, -0.05);
+      other.pose(-2.2 * reach, -0.25 * reach, -0.4 * reach);
+      this.legs.forEach((leg, index) => leg.pose(-0.35 * reach * (index === 0 ? 1 : 0.4), 0.7 * reach));
     }
 
     const dive = this.dive;

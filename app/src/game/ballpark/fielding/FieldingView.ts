@@ -6,7 +6,7 @@ import type { BatPose } from '../BatPose.js';
 import { HOME, PITCHER, STANCE } from '../field.js';
 import { BALL_RADIUS } from '../flight.js';
 import { alongBases } from './diamond.js';
-import { THROW_TIME } from './FieldingPlay.js';
+import { THROW_TIME, jumpAir } from './FieldingPlay.js';
 import type { FielderState } from './FielderState.js';
 import type { PlayState } from './PlayState.js';
 import type { RunnerState } from './RunnerState.js';
@@ -25,6 +25,7 @@ const FULL = new THREE.Color('#f2c14e');
 const DIVE_IN = 0.12;
 const GET_UP = 0.26;
 const ZONE_EDGE = 0.06;
+const REACH_UP = 0.1;
 
 function overlay(color: string, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -36,6 +37,14 @@ export function diveAmount(play: PlayState, fielder: FielderState): number {
   const since = play.clock - fielder.diveAt;
   const left = fielder.readyAt - play.clock;
   return Math.max(0, Math.min(1, since / DIVE_IN, left / GET_UP));
+}
+
+/** How far a fielder's glove is raised for a jump, up quickly after take-off and down again just before landing. */
+export function jumpAmount(play: PlayState, fielder: FielderState): number {
+  if (fielder.jumpAt === null) return 0;
+  const since = play.clock - fielder.jumpAt;
+  const left = jumpAir(fielder.jumpLift) - since;
+  return Math.max(0, Math.min(1, since / REACH_UP, left / REACH_UP));
 }
 
 export function throwPose(play: PlayState, fielder: FielderState): number | null {
@@ -185,6 +194,7 @@ export class FieldingView {
       const crouched = fielder.id === 'catcher' && play.contactAt === null;
       this.pose(avatar, fielder.position, fielder.heading, dt, crouched);
       avatar.diving(diveAmount(play, fielder));
+      avatar.reaching(jumpAmount(play, fielder));
       avatar.throwing(throwPose(play, fielder));
     }
     for (const [index, avatar] of this.runners.entries()) {
