@@ -93,8 +93,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   about 1.25 s after), and Esc keydown is not a gesture; it allows one after
   the page's own `exitPointerLock`, so closing Ballpark Management relocks
   directly. On a refusal (`lockRefused`) the game keeps running with the
-  `game__relock` "Click to resume" hint, and a click on the canvas or any other
-  key press asks again. Touch never locks, so none of this applies there.
+  `game__relock` "Click to resume" layer, a full-screen button over everything
+  whose pointerdown asks again (as does any other key press). Touch never locks, so none of this applies there.
 
 - `game/overview/`: the Home picture. `captureOverview(build, options)` calls
   `build()` for an `OverviewScene` (a root object and the `Box3` to frame),

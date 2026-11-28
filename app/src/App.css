@@ -463,15 +463,22 @@ body {
 
 .game__relock {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  padding: 0;
+  background: rgb(0 0 0 / 0.2);
+  cursor: pointer;
+  font: inherit;
+}
+
+.game__relock span {
   padding: 8px 16px;
-  transform: translate(-50%, -50%);
   border-radius: var(--cw-radius-pill);
   background: var(--cw-overlay);
   color: var(--cw-text);
   font-weight: 600;
-  pointer-events: none;
 }
 
 .game__notice {
