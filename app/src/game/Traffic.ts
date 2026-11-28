@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCKS, LANE_OFFSET, roadCenter } from './layout.js';
+import { CORE_BLOCKS, FIRST_BLOCK, LAST_BLOCK, LANE_OFFSET, roadCenter } from './layout.js';
 import { createRandom, pick, type Random } from './random.js';
 import { FIRE_AT, SMOKE_AT } from './vehicles/damage.js';
 import { vehicleSpec } from './vehicles/kinds.js';
@@ -185,9 +185,10 @@ export class Traffic {
 
   constructor() {
     const routes: [number, number, number, number, number][] = [
-      [0, BLOCKS, 0, BLOCKS, 3],
-      [1, BLOCKS - 1, 1, 3, 2],
+      [0, CORE_BLOCKS, 0, CORE_BLOCKS, 3],
+      [1, CORE_BLOCKS - 1, 1, 3, 2],
       [2, 3, 2, 3, 1],
+      [FIRST_BLOCK, LAST_BLOCK + 1, FIRST_BLOCK, LAST_BLOCK + 1, 4],
     ];
     for (const [west, east, north, south, count] of routes) {
       for (const clockwise of [true, false]) {

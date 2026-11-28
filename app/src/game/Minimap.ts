@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { Area } from './Area.js';
 import { BASE_PATH, HOME, MOUND, fenceLine } from './ballpark/field.js';
-import { BALLPARK_LOT, BLOCKS, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
+import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 
 const PIXELS_PER_METRE = 3;
@@ -34,8 +34,8 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
   ctx.fillRect(-CITY_HALF, -CITY_HALF, CITY_HALF * 2, CITY_HALF * 2);
 
   const half = BLOCK_SIZE / 2;
-  for (let i = 0; i < BLOCKS; i++) {
-    for (let j = 0; j < BLOCKS; j++) {
+  for (const i of BLOCK_INDICES) {
+    for (const j of BLOCK_INDICES) {
       if (inBallparkBlocks(i, j)) continue;
       const park = i === PARK_BLOCK.i && j === PARK_BLOCK.j;
       const plaza = i === PLAZA_BLOCK.i && j === PLAZA_BLOCK.j;
