@@ -43,6 +43,23 @@ board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
 every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 
+- Touch is multi-touch: the move stick and the look layer (a full-screen div
+  under the controls) each track their own pointer id with pointer capture,
+  so steering, looking and pressing buttons all work at once. Every in-game
+  button (Run, Crouch, Use, Jump, Swing, the Map, Night and Pause chips and
+  the board options) acts on `pointerdown`, never `onClick`: mobile browsers
+  drop the click of a tap made while another finger is down. Hold buttons
+  (Swing, Jump as brake) set their flag on down and clear it on up or cancel;
+  the rest use `ui/pressHandlers.ts`, which acts on down, swallows the click
+  that follows (so a Pause tap cannot also press the menu button that appears
+  under the finger) and still acts on keyboard clicks (`detail` 0). The Run
+  and Crouch toggles live on `Input` (`touchSprint`, `touchCrouch`) and the
+  buttons read their state from it when they mount.
+- Icons: `assets/favicon.svg` (a baseball with red stitching over a wooden
+  bat on the `#1d1f1c` rounded tile) is the favicon, with
+  `assets/favicon-32.png` and `assets/apple-touch-icon.png` (180 px, full
+  bleed, art at 0.86 scale) as fallbacks linked from `index.html`.
+
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
   `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
   `account/AccountProvider.tsx` provides `NO_ACCOUNT` and saving is off.
@@ -223,7 +240,8 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   lock, Shift sprint, Space jump or handbrake, C crouch (hold), E or F to use
   (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
-  Esc pauses. Touch adds Use and, while batting, Swing; dragging aims.
+  Esc pauses. Touch has a move stick, drag-to-look, Run and Crouch toggles,
+  Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -449,8 +467,15 @@ background.
 - `AndroidManifest.xml` sets `screenOrientation="sensorLandscape"`;
   `MainActivity` hides the system bars (swipe to show them) whenever the
   window gets focus.
-- Launcher icons and splash screens are drawn from `favicon.svg`'s three
-  bars (`#6fb39d` on `#1d1f1c`, splash background `#151614`).
+- Launcher icons and splash screens are PNGs rendered from `favicon.svg`'s
+  ball and bat: `ic_launcher.png` is the rounded tile at 48/72/96/144/192 px
+  (mdpi to xxxhdpi), `ic_launcher_round.png` the art at 0.82 scale on a
+  `#1d1f1c` circle, and the adaptive icon is `@mipmap/ic_launcher_foreground`
+  (transparent, 108dp, the 64-unit art scaled 0.95 into the middle so it
+  stays inside the 66dp safe zone) over `@color/ic_launcher_background`
+  (`#1D1F1C`). Splashes centre the tile at 28% of the short side on
+  `#151614`. The `drawable` launcher vectors are the unused Capacitor
+  defaults.
 - `scripts/android.mjs` (`npm run android:apk | android:run |
   android:studio`) runs `vite build --mode android` (so
   `app/.env.android.local`, written by `npm run dev:env` and pointing at the
