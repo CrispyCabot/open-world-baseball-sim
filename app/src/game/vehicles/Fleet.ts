@@ -49,6 +49,8 @@ export class Fleet {
   readonly group = new THREE.Group();
   readonly live: Vehicle[] = [];
   private readonly parked: Vehicle[] = [];
+  /** Every vehicle in the order the seeded layout made it, so its index is a stable id across loads. */
+  private readonly ordered: Vehicle[] = [];
   private readonly mesh: FleetMesh;
   private readonly random = createRandom(9031);
 
@@ -92,6 +94,14 @@ export class Fleet {
     return best;
   }
 
+  byId(id: number): Vehicle | undefined {
+    return this.ordered[id];
+  }
+
+  idOf(vehicle: Vehicle): number {
+    return this.ordered.indexOf(vehicle);
+  }
+
   /** Swaps a parked vehicle for a live model with wheels that turn, and keeps it live from then on. */
   wake(vehicle: Vehicle) {
     const index = this.parked.indexOf(vehicle);
@@ -132,6 +142,7 @@ export class Fleet {
       const vehicle = new Vehicle(spec, pick(this.random, spec.colors));
       vehicle.setPose(curb.alongX ? along : across, curb.alongX ? across : along, heading);
       this.parked.push(vehicle);
+      this.ordered.push(vehicle);
       cursor += span + gap;
     }
   }

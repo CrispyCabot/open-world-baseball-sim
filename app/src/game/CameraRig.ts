@@ -26,6 +26,15 @@ export class CameraRig {
     this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sensitivity, MIN_PITCH, MAX_PITCH);
   }
 
+  get zoomDistance(): number {
+    return this.distance;
+  }
+
+  set zoomDistance(distance: number) {
+    this.distance = THREE.MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE);
+    this.actual = this.distance;
+  }
+
   zoom(steps: number) {
     this.distance = THREE.MathUtils.clamp(this.distance * Math.pow(1.12, steps), MIN_DISTANCE, MAX_DISTANCE);
   }

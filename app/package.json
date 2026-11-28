@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@chrisbridewell/auth": "https://github.com/CrispyCabot/chrisbridewell-infrastructure/releases/download/auth-v0.1.0/chrisbridewell-auth-0.1.0.tgz",
     "@owbs/shared": "*",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
