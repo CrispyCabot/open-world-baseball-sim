@@ -4,10 +4,12 @@ A third-person open-world city game in the browser, served at
 `open-world-baseball-sim.chrisbridewell.dev`. Walk, drive any parked vehicle,
 drift, and take batting practice at the ballpark south of the park.
 
-| Path              | What it is                                          |
-| ----------------- | --------------------------------------------------- |
-| `app/`            | React + Vite + Three.js game                        |
-| `infrastructure/` | AWS CDK: Route 53 zone, S3, CloudFront, deploy role |
+| Path              | What it is                                                            |
+| ----------------- | --------------------------------------------------------------------- |
+| `packages/shared` | zod schemas shared by the app and the API                             |
+| `app/`            | React + Vite + Three.js game                                          |
+| `api/`            | Hono API on Lambda for save profiles (DynamoDB)                       |
+| `infrastructure/` | AWS CDK: DNS, S3, CloudFront, API, table, Cognito client, deploy role |
 
 ## Developing
 
@@ -15,10 +17,14 @@ Needs Node 24+.
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173
+npm run dev:env    # writes .env.local and app/.env.local from the deployed stack (needs AWS credentials)
+npm run dev        # api on http://localhost:8787, app on http://localhost:5173
 npm run typecheck
 npm run build
 ```
+
+`npm run dev:app` runs the game alone. The API needs a deployed stack, since
+it uses the real profiles table and the shared Cognito pool.
 
 ## Deploying
 

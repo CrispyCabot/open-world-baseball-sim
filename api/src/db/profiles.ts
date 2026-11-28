@@ -1,0 +1,157 @@
+import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  profileSchema,
+  profileSummarySchema,
+  type CreateProfileRequest,
+  type Profile,
+  type ProfileSummary,
+  type SaveProfileRequest,
+  type UpdateProfileRequest,
+} from '@owbs/shared';
+import { docClient, tableName } from './client.js';
+
+const PROFILE_SK_PREFIX = 'PROFILE#';
+
+const userPk = (sub: string) => `USER#${sub}`;
+const profileSk = (id: string) => `${PROFILE_SK_PREFIX}${id}`;
+const key = (sub: string, id: string) => ({ PK: userPk(sub), SK: profileSk(id) });
+
+const SUMMARY_ATTRIBUTES = ['id', 'name', 'autosave', 'money', 'playSeconds', 'createdAt', 'updatedAt'];
+
+function isConditionFailure(err: unknown): boolean {
+  return err instanceof Error && err.name === 'ConditionalCheckFailedException';
+}
+
+export async function countProfiles(sub: string): Promise<number> {
+  let count = 0;
+  let start: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient().send(
+      new QueryCommand({
+        TableName: tableName(),
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :sk)',
+        ExpressionAttributeValues: { ':pk': userPk(sub), ':sk': PROFILE_SK_PREFIX },
+        Select: 'COUNT',
+        ...(start === undefined ? {} : { ExclusiveStartKey: start }),
+      }),
+    );
+    count += result.Count ?? 0;
+    start = result.LastEvaluatedKey;
+  } while (start !== undefined);
+  return count;
+}
+
+export async function listProfiles(sub: string): Promise<ProfileSummary[]> {
+  const items: Record<string, unknown>[] = [];
+  let start: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient().send(
+      new QueryCommand({
+        TableName: tableName(),
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :sk)',
+        ExpressionAttributeValues: { ':pk': userPk(sub), ':sk': PROFILE_SK_PREFIX },
+        ProjectionExpression: SUMMARY_ATTRIBUTES.map((_, i) => `#a${i}`).join(', '),
+        ExpressionAttributeNames: Object.fromEntries(SUMMARY_ATTRIBUTES.map((name, i) => [`#a${i}`, name])),
+        ...(start === undefined ? {} : { ExclusiveStartKey: start }),
+      }),
+    );
+    items.push(...(result.Items ?? []));
+    start = result.LastEvaluatedKey;
+  } while (start !== undefined);
+  return items
+    .map((item) => profileSummarySchema.parse(item))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function createProfile(sub: string, input: CreateProfileRequest): Promise<Profile> {
+  const now = new Date().toISOString();
+  const profile: Profile = {
+    id: crypto.randomUUID(),
+    name: input.name,
+    autosave: true,
+    money: input.snapshot.money,
+    playSeconds: input.snapshot.playSeconds,
+    createdAt: now,
+    updatedAt: now,
+    controls: input.controls,
+    snapshot: input.snapshot,
+  };
+  await docClient().send(
+    new PutCommand({
+      TableName: tableName(),
+      Item: { ...key(sub, profile.id), ...profile },
+      ConditionExpression: 'attribute_not_exists(PK)',
+    }),
+  );
+  return profile;
+}
+
+export async function getProfile(sub: string, id: string): Promise<Profile | null> {
+  const result = await docClient().send(new GetCommand({ TableName: tableName(), Key: key(sub, id) }));
+  return result.Item === undefined ? null : profileSchema.parse(result.Item);
+}
+
+export async function saveProfile(sub: string, id: string, input: SaveProfileRequest): Promise<ProfileSummary | null> {
+  try {
+    const result = await docClient().send(
+      new UpdateCommand({
+        TableName: tableName(),
+        Key: key(sub, id),
+        UpdateExpression:
+          'SET controls = :controls, snapshot = :snapshot, money = :money, playSeconds = :playSeconds, updatedAt = :now',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: {
+          ':controls': input.controls,
+          ':snapshot': input.snapshot,
+          ':money': input.snapshot.money,
+          ':playSeconds': input.snapshot.playSeconds,
+          ':now': new Date().toISOString(),
+        },
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return profileSummarySchema.parse(result.Attributes);
+  } catch (err) {
+    if (isConditionFailure(err)) return null;
+    throw err;
+  }
+}
+
+export async function updateProfile(sub: string, id: string, input: UpdateProfileRequest): Promise<ProfileSummary | null> {
+  const assignments = ['updatedAt = :now'];
+  const names: Record<string, string> = {};
+  const values: Record<string, unknown> = { ':now': new Date().toISOString() };
+  if (input.name !== undefined) {
+    assignments.push('#name = :name');
+    names['#name'] = 'name';
+    values[':name'] = input.name;
+  }
+  if (input.autosave !== undefined) {
+    assignments.push('autosave = :autosave');
+    values[':autosave'] = input.autosave;
+  }
+  try {
+    const result = await docClient().send(
+      new UpdateCommand({
+        TableName: tableName(),
+        Key: key(sub, id),
+        UpdateExpression: `SET ${assignments.join(', ')}`,
+        ConditionExpression: 'attribute_exists(PK)',
+        ...(Object.keys(names).length === 0 ? {} : { ExpressionAttributeNames: names }),
+        ExpressionAttributeValues: values,
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return profileSummarySchema.parse(result.Attributes);
+  } catch (err) {
+    if (isConditionFailure(err)) return null;
+    throw err;
+  }
+}
+
+export async function deleteProfile(sub: string, id: string): Promise<boolean> {
+  const result = await docClient().send(
+    new DeleteCommand({ TableName: tableName(), Key: key(sub, id), ReturnValues: 'ALL_OLD' }),
+  );
+  return result.Attributes !== undefined;
+}

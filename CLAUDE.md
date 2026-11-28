@@ -10,8 +10,23 @@ and moved here to grow into its own app.
 
 ## Shape
 
-npm workspaces: `app` (`@owbs/app`, React 19, Vite, Three.js) and
-`infrastructure` (`@owbs/infrastructure`, CDK).
+npm workspaces, Node 24, TypeScript strict with `exactOptionalPropertyTypes`
+and `noUncheckedIndexedAccess`, zod v4.
+
+- `packages/shared` (`@owbs/shared`): the contract between app and api.
+  `controls.ts` (`controlsSchema`, `DEFAULT_CONTROLS`), `snapshot.ts`
+  (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
+  request and record schemas, `MAX_PROFILES`) and `economy.ts` (prices). The
+  api and app import it from source.
+- `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
+  `src/dev-server.ts` runs the same app locally on port 8787.
+- `app` (`@owbs/app`): React 19, Vite, Three.js.
+- `infrastructure` (`@owbs/infrastructure`): CDK. Stacks `OpenWorldBaseballSim`
+  and `OpenWorldBaseballSimBootstrap`, both in us-east-1.
+
+The root `tsconfig.json` holds project references to `api` and
+`packages/shared`; `npm run typecheck` runs `tsc --build` on them and then
+checks `infrastructure` and `app` on their own.
 
 ## Game (`app/src/`)
 
@@ -116,25 +131,111 @@ portfolio card image.
   pick on the board, left click to swing, wheel zoom, M minimap, N day or night, Esc
   pause. Touch adds Use and, while batting, Swing.
 
+## API (`api/src/`)
+
+Every route, `/health` included, requires a Cognito access token in
+`Authorization: Bearer <token>`. Errors are `{ error: { code, message } }`:
+`unauthorized` (401), `validation_error` and `invalid_json` (400),
+`not_found` (404), `too_many_profiles` (409), `internal_error` (500). Bodies
+are parsed with the shared zod schemas.
+
+| Route | Body | Response |
+|---|---|---|
+| `GET /health` | | `{ status: 'ok' }` |
+| `GET /profiles` | | `{ profiles: ProfileSummary[] }`, newest `updatedAt` first |
+| `POST /profiles` | `CreateProfileRequest` | `201` with `Profile`; `409 too_many_profiles` at `MAX_PROFILES` |
+| `GET /profiles/:id` | | `Profile` |
+| `PUT /profiles/:id/save` | `SaveProfileRequest` | `ProfileSummary` |
+| `PATCH /profiles/:id` | `UpdateProfileRequest` | `ProfileSummary` |
+| `DELETE /profiles/:id` | | `204` |
+
+A missing profile returns `404 not_found` on every `:id` route. New
+profiles start with `autosave: true`; ids come from `crypto.randomUUID()`.
+Save and patch both set `updatedAt`.
+
+- `app.ts`: CORS, then `requireAuth` on `*`, then the routes. CORS allows the
+  origins in `WEB_ORIGINS` (comma-separated, set by CDK to the web URL and the
+  CloudFront URL) plus `http://localhost:5173`, `capacitor://localhost` and
+  `https://localhost` (the Capacitor Android WebView).
+- `auth.ts`: `createAuthMiddleware` and the lazy `cognitoVerifier`
+  (`aws-jwt-verify`, `tokenUse: 'access'`, `USER_POOL_ID` and
+  `USER_POOL_CLIENT_ID`). Sets `user` (`AuthedUser`: `sub`, `username`).
+- `db/profiles.ts`: every DynamoDB call. `routes/profiles.ts`: the handlers.
+- Env vars: `TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
+  `WEB_ORIGINS`.
+
+## Auth
+
+The Cognito user pool is shared and owned by
+`CrispyCabot/chrisbridewell-infrastructure`; this app never creates one.
+`AuthConstruct` reads `/core/auth/user-pool-id` from SSM at deploy time and
+adds the `open-world-baseball-sim-web` client (no secret, SRP auth,
+authorization-code OAuth with callbacks at `<origin>/callback`, 365-day
+refresh, 1-hour access and id tokens). The app build receives
+`VITE_API_URL`, `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`.
+
+## Data model
+
+One DynamoDB table, `OpenWorldBaseballSimProfiles`: on-demand, PITR on,
+removal policy RETAIN.
+
+| PK | SK | Item |
+|---|---|---|
+| `USER#<sub>` | `PROFILE#<id>` | one save profile |
+
+A profile item holds `id`, `name`, `autosave`, `money`, `playSeconds`,
+`createdAt`, `updatedAt`, `controls` and `snapshot`. `money` and
+`playSeconds` are copied from the snapshot on every create and save, so
+`GET /profiles` is one Query that projects only the summary attributes. The
+`MAX_PROFILES` check counts the partition with `Select: COUNT`.
+
 ## Infrastructure
 
-- `OpenWorldBaseballSim`: a Route 53 public hosted zone for
-  `open-world-baseball-sim.chrisbridewell.dev`, a private S3 bucket behind CloudFront
-  (OAC) with 403/404 rewritten to `index.html` for client routing. Deployed by CI.
+- `OpenWorldBaseballSim`, deployed by CI:
+  - a Route 53 public hosted zone for `open-world-baseball-sim.chrisbridewell.dev`;
+  - `WebConstruct`: a private S3 bucket behind CloudFront (OAC) with 403/404
+    rewritten to `index.html` for client routing;
+  - `DataConstruct`: the `OpenWorldBaseballSimProfiles` table;
+  - `AuthConstruct`: the web client on the shared user pool;
+  - `ApiConstruct`: the `open-world-baseball-sim-api` Lambda (Node 24, ARM,
+    512 MB, 29 s, bundled by `NodejsFunction` from `api/src/lambda.ts`, log
+    group `/aws/lambda/open-world-baseball-sim-api` kept one month) behind
+    the `open-world-baseball-sim-api` HTTP API, whose default route sends
+    everything to the Lambda.
+  - Outputs: `ApiUrl`, `WebUrl`, `DistributionUrl`, `UserPoolId`,
+    `UserPoolClientId`, `TableName`, `WebBucketName`, `DistributionId`,
+    `ZoneNameServers`, `CustomDomainEnabled`.
 - `useCustomDomain` in `infrastructure/bin/app.ts` is a two-phase switch: the
-  zone always exists; the ACM certificate (DNS-validated in the zone) and the
-  A/AAAA aliases are added only once the zone's NS records are delegated at
-  Namecheap, or the certificate could never validate.
+  zone always exists; the ACM certificate (DNS-validated in the zone, with
+  `api.open-world-baseball-sim.chrisbridewell.dev` as a SAN), the app's A/AAAA
+  aliases, the API Gateway custom domain and its `api` A alias are added only
+  once the zone's NS records are delegated at Namecheap, or the certificate
+  could never validate. `ApiUrl` is the custom domain when the switch is on
+  and the HTTP API's execute-api endpoint otherwise.
 - `OpenWorldBaseballSimBootstrap`: the `OpenWorldBaseballSimGithubDeploy` role, deployed once by
   hand. It references the account's existing GitHub OIDC provider and trusts
   both the plain and immutable-ID subject forms for this repo.
 - The deploy job is skipped while the `AWS_REGION` variable is unset.
-- Tags: `project=open-world-baseball-sim`, `environment=prd`, plus `component`.
+- Tags: `project=open-world-baseball-sim`, `environment=prd`, plus a
+  `component` tag per construct (`dns`, `web`, `data`, `auth`, `api`).
 - No reserved Lambda concurrency anywhere: the account's concurrency limit is
-  10, and reserving any breaks deploys. The only Lambda is CDK's bucket
-  auto-delete custom resource.
+  10, and reserving any breaks deploys. The Lambdas are the API and CDK's
+  bucket auto-delete custom resource.
+- The deploy workflow reads `ApiUrl`, `UserPoolId` and `UserPoolClientId` and
+  passes them to the app build as `VITE_API_URL`, `VITE_USER_POOL_ID` and
+  `VITE_USER_POOL_CLIENT_ID`.
+
+## Local dev
+
+`npm run dev:env` reads the deployed stack's outputs (needs AWS credentials)
+into `.env.local` (`TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
+`PORT`) and `app/.env.local` (`VITE_API_URL=http://localhost:8787` and the two
+pool ids). `npm run dev` runs `dev:api` (tsx watch on `api/src/dev-server.ts`)
+and `dev:app` together; the local API talks to the deployed table.
 
 ## Checks
+
+No tests (see `chrisbridewell-infrastructure/PRACTICES.md`).
 
 - `npm run typecheck`
 - `npm run build`
