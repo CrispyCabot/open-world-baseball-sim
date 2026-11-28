@@ -5,9 +5,7 @@ Prices live in `packages/shared/src/economy.ts`. Update this table whenever they
 | Item | Cost | What you get |
 | --- | --- | --- |
 | Starting money | $1,000,000 | What every new game begins with |
-| Batting practice | $50 | 10 minutes of pitches at the ballpark, paid at the board |
-| Ground ball practice | $50 | 10 minutes of ground balls at shortstop, paid at the board |
-| Fly ball practice | $50 | 10 minutes of fly balls in centre field, paid at the board |
+| Practice time | $50 | 10 more minutes, bought at the board with Purchase practice time, usable by any practice; purchases stack |
 | Buy the ballpark | $250,000 | You own the field and every practice is free from then on |
 
 Once the ballpark is owned, the board's Ballpark Management screen sells the
@@ -44,5 +42,6 @@ Every facility is bought once and restyles itself to match each new tier.
 Everything above adds up to $745,000, which fits inside the $750,000 left
 after buying the ballpark. There is no income yet.
 
-Practice time is one clock shared by every drill: paying for any drill buys its
-minutes, and switching drills spends the time already paid for.
+Practice time is one clock shared by batting, ground ball and fly ball
+practice: buy it once at the board, then start or switch practices until it
+runs out. Owning the ballpark makes every practice free.

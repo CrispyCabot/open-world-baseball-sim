@@ -1,5 +1,6 @@
 import type { HitKind } from '../HitResult.js';
 import type { BallState } from './BallState.js';
+import type { CatchZone } from './CatchZone.js';
 import type { FielderState } from './FielderState.js';
 import type { PlayEvent } from './PlayEvent.js';
 import type { RunnerState } from './RunnerState.js';
@@ -14,6 +15,8 @@ export interface PlayState {
   /** True once the batted ball has touched the ground without being caught. */
   landed: boolean;
   caughtOnFly: boolean;
+  /** The circle a fielder has to touch to catch the batted ball on the fly, when the drill draws one. */
+  zone: CatchZone | null;
   ball: BallState;
   fielders: FielderState[];
   runners: RunnerState[];

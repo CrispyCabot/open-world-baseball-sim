@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { SPRINT_SPEED, WALK_SPEED } from '../../Player.js';
 import { BASE_PATH, BACKSTOP_Z, FIELD_HALF_WIDTH, fenceReach } from '../field.js';
-import { PATH_STEP, flyBall } from '../flight.js';
+import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BallKind } from './BallState.js';
-import { BAG_REACH, BASES_ROUND, bagPoint } from './diamond.js';
+import type { CatchZone } from './CatchZone.js';
+import { BAG_REACH, BASES_ROUND, alongBases, bagPoint } from './diamond.js';
 import type { FielderController } from './FielderController.js';
 import type { FielderIntent } from './FielderIntent.js';
 import type { FielderState } from './FielderState.js';
@@ -12,36 +13,52 @@ import type { PlayEvent } from './PlayEvent.js';
 import type { PlayState } from './PlayState.js';
 import type { RunnerController } from './RunnerController.js';
 import type { RunnerState } from './RunnerState.js';
-import { RELEASE_HEIGHT, aimThrow, throwSpeed } from './throws.js';
+import { releasePoint, throwSpeed } from './throws.js';
 
 export const RUNNER_SPEED = 7.2;
 export const BATTER_START = 0.25;
 const RUNNER_START = 0.15;
 const LEAD = 1.5;
-const DIVE_SPEED = 7;
-export const DIVE_TIME = 0.4;
-const DOWN_TIME = 0.85;
+const DIVE_SPEED = 7.5;
+const DIVE_BOOST = 2;
+const MAX_DIVE_SPEED = 10;
+const DIVE_LIFT = 2.6;
+/** Seconds in the air on a dive, from its lift. */
+export const DIVE_AIR = (2 * DIVE_LIFT) / GRAVITY;
+export const DIVE_SLIDE = 0.14;
+const GET_UP = 0.26;
+export const DIVE_TOTAL = DIVE_AIR + DIVE_SLIDE + GET_UP;
+const DIVE_ARMS = 1.5;
+const DIVE_REACH = 0.9;
+const DIVE_HEIGHT = 1.8;
+const BODY = 0.4;
 export const THROW_TIME = 0.45;
 export const THROW_RELEASE = 0.26;
 const CATCH_HEIGHT = 2.5;
-const DIVE_HEIGHT = 1.3;
+const TAG_REACH = 1;
+const ON_BAG = 0.05;
 const OWN_THROW = 0.6;
+const SAMPLES = 6;
 const ACCEL = 14;
 const TURN = 12;
 
+const IDLE: FielderIntent = { move: new THREE.Vector2(), sprint: false, dive: false, throw: null, look: null, fieldBatted: true, takeThrows: true };
 const NO_SPIN = new THREE.Vector3();
-const closest = new THREE.Vector3();
+const sample = new THREE.Vector3();
 const segment = new THREE.Vector3();
-const centre = new THREE.Vector2();
+const arms = new THREE.Vector2();
+const scratch = new THREE.Vector3();
 
-export function newFielder(id: string, spot: THREE.Vector3, heading: number): FielderState {
+export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85): FielderState {
   return {
     id,
     position: spot.clone(),
     velocity: new THREE.Vector3(),
     heading,
+    reach,
     diveAt: null,
     diveDirection: new THREE.Vector2(),
+    diveSpeed: 0,
     throwAt: null,
     throwing: null,
     readyAt: 0,
@@ -54,17 +71,25 @@ function newRunners(onBase: number[]): RunnerState[] {
   return bases.map((base) => {
     const along = base === 0 ? 0 : base * BASE_PATH + LEAD;
     const forced = bases.filter((other) => other < base).length === base;
-    return { base, along, goal: along, startAt: Infinity, forced, out: false, scored: false, touched: base };
+    return { base, along, goal: along, startAt: Infinity, forced, mustReturn: false, out: false, scored: false, touched: base };
   });
+}
+
+/** Distance on the ground from (x, z) to the segment from a to a + d. */
+function toSegment(x: number, z: number, a: THREE.Vector3, d: THREE.Vector2): number {
+  const length = d.lengthSq();
+  const t = length > 1e-9 ? THREE.MathUtils.clamp(((x - a.x) * d.x + (z - a.z) * d.y) / length, 0, 1) : 0;
+  return Math.hypot(x - (a.x + d.x * t), z - (a.z + d.y * t));
 }
 
 /**
  * Steps one play as plain data: fielders move by their controllers' intents, the ball follows deterministic
- * paths, catches happen inside fixed reaches and the umpire rules forces and bases. Nothing here is random.
+ * paths, catches happen inside fixed reaches and the umpire rules forces, tags and bases. Nothing here is random.
  */
 export class FieldingPlay {
   readonly state: PlayState;
   private readonly fielderControllers = new Map<string, FielderController>();
+  private readonly intents = new Map<string, FielderIntent>();
   private readonly runnerControllers = new Map<number, RunnerController>();
 
   constructor(onBase: number[]) {
@@ -74,6 +99,7 @@ export class FieldingPlay {
       hit: null,
       landed: false,
       caughtOnFly: false,
+      zone: null,
       ball: {
         holder: null,
         kind: null,
@@ -114,11 +140,12 @@ export class FieldingPlay {
     ball.previous.copy(ball.position);
   }
 
-  /** The batter has hit it: the ball takes the batted path and the runners go. */
-  hit(result: HitResult) {
+  /** The batter has hit it: the ball takes the batted path and the runners go. A zone makes a fly a catch by touch. */
+  hit(result: HitResult, zone: CatchZone | null = null) {
     const { state } = this;
     state.contactAt = state.clock;
     state.hit = result.kind;
+    state.zone = zone;
     this.launch('batted', result.path, PATH_STEP, result.landing);
     for (const runner of state.runners) runner.startAt = state.clock + (runner.base === 0 ? BATTER_START : RUNNER_START);
   }
@@ -132,9 +159,13 @@ export class FieldingPlay {
     state.clock += dt;
     for (const fielder of state.fielders) {
       const controller = this.fielderControllers.get(fielder.id);
-      if (controller) this.moveFielder(fielder, controller.think(state, fielder, dt), dt);
+      const intent = controller ? controller.think(state, fielder, dt) : IDLE;
+      this.intents.set(fielder.id, intent);
+      this.moveFielder(fielder, intent, dt);
     }
+    const landed = state.landed;
     this.moveBall();
+    if (!landed && state.landed) this.catchInZone();
     this.catchBall();
     for (const runner of state.runners) {
       const controller = this.runnerControllers.get(runner.base);
@@ -144,13 +175,18 @@ export class FieldingPlay {
     this.umpire();
   }
 
-  /** True while the fielder is stretched out after a dive and cannot field. */
-  down(fielder: FielderState): boolean {
-    return fielder.diveAt !== null && this.state.clock - fielder.diveAt >= DIVE_TIME && this.state.clock < fielder.readyAt;
+  private sinceDive(fielder: FielderState): number {
+    return fielder.diveAt === null ? Infinity : this.state.clock - fielder.diveAt;
   }
 
-  lunging(fielder: FielderState): boolean {
-    return fielder.diveAt !== null && this.state.clock - fielder.diveAt < DIVE_TIME;
+  /** True from take-off until the slide stops: the whole time a dive can catch. */
+  diving(fielder: FielderState): boolean {
+    return this.sinceDive(fielder) < DIVE_AIR + DIVE_SLIDE;
+  }
+
+  /** True while getting back up after a dive, when nothing can be fielded. */
+  down(fielder: FielderState): boolean {
+    return !this.diving(fielder) && fielder.diveAt !== null && this.state.clock < fielder.readyAt;
   }
 
   private moveFielder(fielder: FielderState, intent: FielderIntent, dt: number) {
@@ -159,37 +195,57 @@ export class FieldingPlay {
     const holding = this.state.ball.holder === fielder.id;
     if (fielder.diveAt !== null && now >= fielder.readyAt) fielder.diveAt = null;
     if (fielder.throwAt !== null && now - fielder.throwAt >= THROW_TIME) fielder.throwAt = null;
+    const since = this.sinceDive(fielder);
 
-    if (this.lunging(fielder) && fielder.diveAt !== null) {
-      const speed = DIVE_SPEED * (1 - (now - fielder.diveAt) / DIVE_TIME);
+    if (since < DIVE_AIR) {
+      velocity.set(fielder.diveDirection.x * fielder.diveSpeed, 0, fielder.diveDirection.y * fielder.diveSpeed);
+    } else if (since < DIVE_AIR + DIVE_SLIDE) {
+      const speed = fielder.diveSpeed * 0.5 * (1 - (since - DIVE_AIR) / DIVE_SLIDE);
       velocity.set(fielder.diveDirection.x * speed, 0, fielder.diveDirection.y * speed);
     } else if (now < fielder.readyAt || fielder.throwAt !== null) {
       velocity.set(0, 0, 0);
     } else if (intent.dive && !holding) {
-      const { move } = intent;
-      fielder.diveDirection.copy(move.lengthSq() > 0.01 ? move : new THREE.Vector2(Math.sin(fielder.heading), Math.cos(fielder.heading))).normalize();
-      fielder.diveAt = now;
-      fielder.readyAt = now + DIVE_TIME + DOWN_TIME;
-      fielder.heading = Math.atan2(fielder.diveDirection.x, fielder.diveDirection.y);
+      this.startDive(fielder, intent);
     } else if (intent.throw && holding) {
+      const { direction } = intent.throw;
       fielder.throwAt = now;
-      fielder.throwing = { target: intent.throw.target.clone(), power: intent.throw.power };
-      fielder.heading = Math.atan2(intent.throw.target.x - position.x, intent.throw.target.z - position.z);
+      fielder.throwing = { direction: direction.clone().normalize(), power: intent.throw.power };
+      if (Math.hypot(direction.x, direction.z) > 1e-3) fielder.heading = Math.atan2(direction.x, direction.z);
       velocity.set(0, 0, 0);
     } else {
-      const speed = intent.sprint ? SPRINT_SPEED : WALK_SPEED;
-      const blend = Math.min(1, ACCEL * dt);
-      velocity.x += (intent.move.x * speed - velocity.x) * blend;
-      velocity.z += (intent.move.y * speed - velocity.z) * blend;
-      if (intent.move.lengthSq() > 0.01) {
-        const target = Math.atan2(intent.move.x, intent.move.y);
-        fielder.heading += Math.atan2(Math.sin(target - fielder.heading), Math.cos(target - fielder.heading)) * Math.min(1, dt * TURN);
-      }
+      this.run(fielder, intent, dt);
     }
     position.addScaledVector(velocity, dt);
+    const air = this.sinceDive(fielder);
+    position.y = air < DIVE_AIR ? Math.max(0, DIVE_LIFT * air - 0.5 * GRAVITY * air * air) : 0;
     this.keepInside(position);
 
     if (fielder.throwing && fielder.throwAt !== null && now - fielder.throwAt >= THROW_RELEASE) this.release(fielder);
+  }
+
+  private run(fielder: FielderState, intent: FielderIntent, dt: number) {
+    const { velocity, position } = fielder;
+    const speed = intent.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const blend = Math.min(1, ACCEL * dt);
+    velocity.x += (intent.move.x * speed - velocity.x) * blend;
+    velocity.z += (intent.move.y * speed - velocity.z) * blend;
+    const moving = intent.move.lengthSq() > 0.01;
+    const { look } = intent;
+    if (!moving && !look) return;
+    const target = moving ? Math.atan2(intent.move.x, intent.move.y) : Math.atan2((look?.x ?? 0) - position.x, (look?.z ?? 0) - position.z);
+    fielder.heading += Math.atan2(Math.sin(target - fielder.heading), Math.cos(target - fielder.heading)) * Math.min(1, dt * TURN);
+  }
+
+  /** A dive is a leap: faster than a sprint, carrying on from the speed already going that way. */
+  private startDive(fielder: FielderState, intent: FielderIntent) {
+    const { move } = intent;
+    const direction = fielder.diveDirection;
+    direction.copy(move.lengthSq() > 0.01 ? move : new THREE.Vector2(Math.sin(fielder.heading), Math.cos(fielder.heading))).normalize();
+    const carried = fielder.velocity.x * direction.x + fielder.velocity.z * direction.y;
+    fielder.diveSpeed = THREE.MathUtils.clamp(carried + DIVE_BOOST, DIVE_SPEED, MAX_DIVE_SPEED);
+    fielder.diveAt = this.state.clock;
+    fielder.readyAt = this.state.clock + DIVE_TOTAL;
+    fielder.heading = Math.atan2(direction.x, direction.y);
   }
 
   private keepInside(position: THREE.Vector3) {
@@ -197,17 +253,18 @@ export class FieldingPlay {
     position.z = Math.max(BACKSTOP_Z + 0.6, position.z);
     const distance = Math.hypot(position.x, position.z);
     const limit = fenceReach(position.x, position.z) - 0.6;
-    if (distance > limit) position.multiplyScalar(limit / distance);
-    position.y = 0;
+    if (distance > limit) {
+      position.x *= limit / distance;
+      position.z *= limit / distance;
+    }
   }
 
   private release(fielder: FielderState) {
     const { throwing } = fielder;
     if (!throwing || this.state.ball.holder !== fielder.id) return;
     fielder.throwing = null;
-    const facing = new THREE.Vector3(Math.sin(fielder.heading), 0, Math.cos(fielder.heading));
-    const from = fielder.position.clone().addScaledVector(facing, 0.3).setY(RELEASE_HEIGHT);
-    const result = flyBall(from, aimThrow(from, throwing.target, throwSpeed(throwing.power)), NO_SPIN);
+    const from = releasePoint(fielder.position, throwing.direction);
+    const result = flyBall(from, throwing.direction.clone().multiplyScalar(throwSpeed(throwing.power)), NO_SPIN);
     this.launch('thrown', result.path, PATH_STEP, result.landing, fielder.id);
     this.record({ kind: 'throw', fielder: fielder.id });
   }
@@ -217,7 +274,7 @@ export class FieldingPlay {
     ball.previous.copy(ball.position);
     const holder = ball.holder ? this.fielder(ball.holder) : undefined;
     if (holder) {
-      ball.position.copy(holder.position).setY(1.1);
+      ball.position.copy(holder.position).setY(holder.position.y + 1.1);
       return;
     }
     if (!ball.kind || ball.path.length === 0) return;
@@ -230,32 +287,70 @@ export class FieldingPlay {
     if (ball.kind === 'batted' && !this.state.landed && index >= ball.landing) this.state.landed = true;
   }
 
-  /** The ball is caught when its path this frame passes within the fielder's reach: wider and lower while diving. */
+  private takes(fielder: FielderState, kind: BallKind): boolean {
+    const intent = this.intents.get(fielder.id) ?? IDLE;
+    return kind === 'batted' ? intent.fieldBatted : intent.takeThrows;
+  }
+
+  /** The ground a diving fielder covers: from the body out along the dive to the glove. */
+  private divingArms(fielder: FielderState): THREE.Vector2 {
+    return arms.copy(fielder.diveDirection).multiplyScalar(DIVE_ARMS);
+  }
+
+  /** As a zoned fly comes down, any fielder whose body touches the circle has it. */
+  private catchInZone() {
+    const { state } = this;
+    const { zone, ball } = state;
+    if (!zone || ball.holder || ball.kind !== 'batted') return;
+    for (const fielder of state.fielders) {
+      if (this.down(fielder) || !this.takes(fielder, 'batted')) continue;
+      const diving = this.diving(fielder);
+      const gap = diving
+        ? toSegment(zone.centre.x, zone.centre.z, fielder.position, this.divingArms(fielder)) - DIVE_REACH / 2
+        : Math.hypot(zone.centre.x - fielder.position.x, zone.centre.z - fielder.position.z) - BODY;
+      if (gap > zone.radius) continue;
+      this.give(fielder, true, diving, false);
+      return;
+    }
+  }
+
+  /** The ball is caught when its path this frame passes within the fielder's reach: wider, higher off the ground and out along the dive while diving. */
   private catchBall() {
     const { state } = this;
     const { ball } = state;
     if (ball.holder || (ball.kind !== 'batted' && ball.kind !== 'thrown')) return;
+    if (ball.kind === 'batted' && state.zone && !state.landed) return;
     const since = state.clock - ball.startAt;
+    segment.subVectors(ball.position, ball.previous);
     for (const fielder of state.fielders) {
       if (fielder.id === ball.thrower && since < OWN_THROW) continue;
-      if (this.down(fielder)) continue;
-      const diving = this.lunging(fielder);
-      centre.set(fielder.position.x, fielder.position.z);
-      if (diving) centre.addScaledVector(fielder.diveDirection, 0.9);
-      const reach = diving ? 1.25 : 0.85;
-      const top = diving ? DIVE_HEIGHT : CATCH_HEIGHT;
-      segment.subVectors(ball.position, ball.previous);
-      const flat = segment.x * segment.x + segment.z * segment.z;
-      const t = flat > 1e-9 ? THREE.MathUtils.clamp(((centre.x - ball.previous.x) * segment.x + (centre.y - ball.previous.z) * segment.z) / flat, 0, 1) : 1;
-      closest.copy(ball.previous).addScaledVector(segment, t);
-      if (Math.hypot(closest.x - centre.x, closest.z - centre.y) > reach || closest.y > top) continue;
-      const fly = ball.kind === 'batted' && !state.landed;
-      ball.holder = fielder.id;
-      ball.position.copy(fielder.position).setY(1.1);
-      this.record({ kind: 'catch', fielder: fielder.id, fly, diving, thrown: ball.kind === 'thrown' });
-      if (fly && state.hit !== 'ground') this.catchOnFly();
+      if (this.down(fielder) || !this.takes(fielder, ball.kind)) continue;
+      const diving = this.diving(fielder);
+      const reach = diving ? DIVE_REACH : fielder.reach;
+      const top = fielder.position.y + (diving ? DIVE_HEIGHT : CATCH_HEIGHT);
+      const along = diving ? this.divingArms(fielder) : arms.set(0, 0);
+      if (!this.passesWithin(fielder.position, along, reach, top)) continue;
+      this.give(fielder, ball.kind === 'batted' && !state.landed, diving, ball.kind === 'thrown');
       return;
     }
+  }
+
+  /** Whether the ball's segment this frame comes within `reach` of the ground segment from `from` along `along`, below `top`. */
+  private passesWithin(from: THREE.Vector3, along: THREE.Vector2, reach: number, top: number): boolean {
+    const { ball } = this.state;
+    for (let s = 0; s <= SAMPLES; s++) {
+      sample.copy(ball.previous).addScaledVector(segment, s / SAMPLES);
+      if (sample.y <= top && toSegment(sample.x, sample.z, from, along) <= reach) return true;
+    }
+    return false;
+  }
+
+  private give(fielder: FielderState, fly: boolean, diving: boolean, thrown: boolean) {
+    const { state } = this;
+    state.ball.holder = fielder.id;
+    state.ball.position.copy(fielder.position).setY(fielder.position.y + 1.1);
+    this.record({ kind: 'catch', fielder: fielder.id, fly, diving, thrown });
+    if (fly && state.hit !== 'ground') this.catchOnFly();
   }
 
   private catchOnFly() {
@@ -264,14 +359,17 @@ export class FieldingPlay {
     for (const runner of state.runners) {
       runner.forced = false;
       if (runner.base === 0) this.out(runner, 0);
+      else if (runner.along > runner.base * BASE_PATH + ON_BAG) runner.mustReturn = true;
     }
   }
 
-  private out(runner: RunnerState, base: number, margin?: number) {
+  private out(runner: RunnerState, base: number, margin?: number, how: Pick<PlayEvent, 'tag' | 'doubledOff'> = {}) {
     runner.out = true;
     runner.goal = runner.along;
     this.state.outs++;
-    this.record(margin === undefined ? { kind: 'out', runner: runner.base, base } : { kind: 'out', runner: runner.base, base, margin });
+    const event: Omit<PlayEvent, 'at'> = { kind: 'out', runner: runner.base, base, ...how };
+    if (margin !== undefined) event.margin = margin;
+    this.record(event);
   }
 
   private moveRunner(runner: RunnerState, dt: number) {
@@ -280,17 +378,34 @@ export class FieldingPlay {
     runner.along += Math.sign(gap) * Math.min(Math.abs(gap), RUNNER_SPEED * dt);
   }
 
-  /** Forces when a fielder with the ball is at the bag first, bases touched, and runs. */
+  /** Forces and double plays off a caught fly when the ball beats the runner to the bag, tags off the bag, bases touched, and runs. */
   private umpire() {
     const { state } = this;
+    if (state.contactAt === null) return;
     const holder = state.ball.holder ? this.fielder(state.ball.holder) : undefined;
-    const bag = new THREE.Vector3();
+    const bag = scratch;
     for (const runner of state.runners) {
       if (runner.out || runner.scored) continue;
       const next = runner.touched + 1;
-      if (holder && runner.forced && next === runner.base + 1 && runner.along < next * BASE_PATH && state.contactAt !== null) {
+      const start = runner.base * BASE_PATH;
+      if (runner.mustReturn && runner.along <= start + ON_BAG) runner.mustReturn = false;
+      if (holder && runner.mustReturn && holder.position.distanceTo(bagPoint(runner.base, bag)) <= BAG_REACH) {
+        this.out(runner, runner.base, (runner.along - start) / RUNNER_SPEED, { doubledOff: true });
+        continue;
+      }
+      if (holder && runner.forced && next === runner.base + 1 && runner.along < next * BASE_PATH) {
         if (holder.position.distanceTo(bagPoint(next, bag)) <= BAG_REACH) {
           this.out(runner, next, (next * BASE_PATH - runner.along) / RUNNER_SPEED);
+          continue;
+        }
+      }
+      const onBag = Math.abs(runner.along - runner.touched * BASE_PATH) < ON_BAG && !runner.mustReturn;
+      if (holder && !onBag && state.clock >= runner.startAt) {
+        const at = alongBases(runner.along, bag);
+        if (Math.hypot(at.x - holder.position.x, at.z - holder.position.z) <= TAG_REACH) {
+          const target = runner.goal >= runner.along ? next : runner.touched;
+          const waited = state.clock - this.caughtAt(holder.id);
+          this.out(runner, target, Math.abs(target * BASE_PATH - runner.along) / RUNNER_SPEED + waited, { tag: true });
           continue;
         }
       }
@@ -305,6 +420,15 @@ export class FieldingPlay {
         } else this.record({ kind: 'safe', runner: runner.base, base: next });
       }
     }
+  }
+
+  /** When the fielder last caught the ball, so a tag's margin counts how long they waited with it. */
+  private caughtAt(fielder: string): number {
+    for (let n = this.state.events.length - 1; n >= 0; n--) {
+      const event = this.state.events[n];
+      if (event?.kind === 'catch' && event.fielder === fielder) return event.at;
+    }
+    return this.state.clock;
   }
 
   /** True once nobody is still running and the ball is not in the air on a throw or a fly. */

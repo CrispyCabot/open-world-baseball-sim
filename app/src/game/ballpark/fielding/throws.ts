@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { PATH_STEP, airAcceleration } from '../flight.js';
 
-/** Throws are aimed to arrive at chest height over the target point. */
+/** Bots and automatic throws aim to arrive at chest height over the target point. */
 export const THROW_HEIGHT = 1.3;
 export const RELEASE_HEIGHT = 1.8;
+const RELEASE_AHEAD = 0.3;
 const SUB = 4;
 const LOB = 0.62;
 const LOW = -0.35;
@@ -12,6 +13,18 @@ const NO_SPIN = new THREE.Vector3();
 
 export function throwSpeed(power: number): number {
   return THREE.MathUtils.lerp(12, 38, THREE.MathUtils.clamp(power, 0, 1));
+}
+
+/** Where the ball leaves the hand for a throw along `direction` (its ground part is used). */
+export function releasePoint(position: THREE.Vector3, direction: THREE.Vector3, into = new THREE.Vector3()): THREE.Vector3 {
+  const flat = Math.hypot(direction.x, direction.z) || 1;
+  return into.set(position.x + (direction.x / flat) * RELEASE_AHEAD, position.y + RELEASE_HEIGHT, position.z + (direction.z / flat) * RELEASE_AHEAD);
+}
+
+/** A unit direction from a yaw (as fielder headings: atan2 of x over z) and an elevation above level, both in radians. */
+export function aimDirection(yaw: number, elevation: number, into = new THREE.Vector3()): THREE.Vector3 {
+  const flat = Math.cos(elevation);
+  return into.set(Math.sin(yaw) * flat, Math.sin(elevation), Math.cos(yaw) * flat);
 }
 
 function launch(direction: THREE.Vector2, speed: number, angle: number): THREE.Vector3 {
@@ -44,7 +57,8 @@ function heightAt(from: THREE.Vector3, velocity: THREE.Vector3, reach: number): 
 
 /**
  * The release velocity of a throw of the given speed that arrives at THROW_HEIGHT over the target, on the low
- * arc. A throw too weak to get there goes up at a lob angle and falls short.
+ * arc; a throw too weak to get there goes up at a lob angle and falls short. Only bots and automatic throws
+ * use it: a manual throw goes exactly where the player aims it.
  */
 export function aimThrow(from: THREE.Vector3, target: THREE.Vector3, speed: number): THREE.Vector3 {
   const direction = new THREE.Vector2(target.x - from.x, target.z - from.z);
@@ -60,4 +74,10 @@ export function aimThrow(from: THREE.Vector3, target: THREE.Vector3, speed: numb
     else high = middle;
   }
   return launch(direction, speed, (low + high) / 2);
+}
+
+/** The direction a fielder standing at `position` throws in to hit `target` at the given power. */
+export function throwToward(position: THREE.Vector3, target: THREE.Vector3, power: number): THREE.Vector3 {
+  const flat = new THREE.Vector3(target.x - position.x, 0, target.z - position.z);
+  return aimThrow(releasePoint(position, flat), target, throwSpeed(power)).normalize();
 }

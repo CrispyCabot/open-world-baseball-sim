@@ -1,10 +1,4 @@
-import {
-  DRILL_PRICES,
-  PROPERTY_PRICES,
-  STARTING_MONEY,
-  type Drill,
-  type Property,
-} from '@owbs/shared';
+import { PRACTICE_MINUTES, PRACTICE_PRICE, PROPERTY_PRICES, STARTING_MONEY, type Property } from '@owbs/shared';
 
 /** The player's money, what they own and the practice time they have paid for, shared by every drill. */
 export class Economy {
@@ -16,12 +10,15 @@ export class Economy {
     return this.owned.has(property);
   }
 
-  /** Practice is free on an owned field; otherwise it uses paid time, buying a new block when none is left. */
-  startPractice(drill: Drill): boolean {
-    if (this.owns('ballpark') || this.practiceSecondsLeft > 0) return true;
-    const { price, minutes } = DRILL_PRICES[drill];
-    if (!this.spend(price)) return false;
-    this.practiceSecondsLeft = minutes * 60;
+  /** Practice is free on an owned field; otherwise any drill runs on paid time. */
+  get canPractice(): boolean {
+    return this.owns('ballpark') || this.practiceSecondsLeft > 0;
+  }
+
+  /** Adds one block of practice time to whatever is left. */
+  buyPractice(): boolean {
+    if (this.owns('ballpark') || !this.spend(PRACTICE_PRICE)) return false;
+    this.practiceSecondsLeft += PRACTICE_MINUTES * 60;
     return true;
   }
 

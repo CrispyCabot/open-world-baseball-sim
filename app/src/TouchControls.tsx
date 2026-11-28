@@ -4,10 +4,14 @@ import { pressHandlers } from './ui/pressHandlers.js';
 
 const STICK_RADIUS = 46;
 
-export function TouchControls({ input, batting, boost, fielding, throwing }: TouchControlsProps) {
+const TAP_MOVE = 10;
+const TAP_TIME = 350;
+
+export function TouchControls({ input, batting, boost, fielding, throwing, picking }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const tap = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [sprint, setSprint] = useState(input.touchSprint);
   const [crouch, setCrouch] = useState(input.touchCrouch);
@@ -56,10 +60,18 @@ export function TouchControls({ input, batting, boost, fielding, throwing }: Tou
     if (lookPointer.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     lookPointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    tap.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp };
   };
 
   const endLook = (event: PointerEvent<HTMLDivElement>) => {
     if (lookPointer.current?.id === event.pointerId) lookPointer.current = null;
+    const start = tap.current;
+    if (start?.id !== event.pointerId) return;
+    tap.current = null;
+    const still = Math.hypot(event.clientX - start.x, event.clientY - start.y) < TAP_MOVE && event.timeStamp - start.at < TAP_TIME;
+    if (!picking || !still || event.type !== 'pointerup') return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    input.pressPick(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
   };
 
   const toggleSprint = () => {
@@ -112,7 +124,7 @@ export function TouchControls({ input, batting, boost, fielding, throwing }: Tou
             Swing
           </button>
         )}
-        {throwing && (
+        {throwing && !picking && (
           <button
             type="button"
             className="touch-button touch-button--swing"

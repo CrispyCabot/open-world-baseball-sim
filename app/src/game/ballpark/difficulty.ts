@@ -7,18 +7,18 @@ import { ZONE } from './zone.js';
 
 const lerp = THREE.MathUtils.lerp;
 
-/** 0 at the easiest difficulty, 1 at the hardest. */
-function level(difficulty: number): number {
+/** 0 at the easiest difficulty, 1 at the hardest; every drill's difficulty reads the same scale. */
+export function difficultyLevel(difficulty: number): number {
   return THREE.MathUtils.clamp((difficulty - MIN_DIFFICULTY) / (MAX_DIFFICULTY - MIN_DIFFICULTY), 0, 1);
 }
 
 export function fastballSpeed(difficulty: number): number {
-  return lerp(24, 42, level(difficulty));
+  return lerp(24, 42, difficultyLevel(difficulty));
 }
 
 /** Seconds for a held swing's power to rise from nothing to full, or fall back; faster pitching needs a quicker load. */
 export function chargeTime(difficulty: number): number {
-  return lerp(0.58, 0.2, level(difficulty));
+  return lerp(0.58, 0.2, difficultyLevel(difficulty));
 }
 
 const BAT_SCALES: [number, number][] = [
@@ -49,7 +49,7 @@ function pick<T extends string>(weights: Record<T, number>): T {
 
 /** The pitcher's choice: easy pitching is fastballs down the middle, hard pitching mixes pitches, works the corners and wastes some. */
 export function planPitch(difficulty: number): PitchPlan {
-  const t = level(difficulty);
+  const t = difficultyLevel(difficulty);
   const kind = pick<PitchKind>({ fastball: 1, curveball: 0.02 + 0.5 * t, changeup: 0.02 + 0.4 * t });
   const middle = new THREE.Vector2((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2);
   const command = lerp(0.03, 0.025, t);

@@ -3,6 +3,9 @@ import type { BoardOption } from './BoardOption.js';
 /** What the page overlay shows for the ballpark. */
 export interface BallparkHud {
   board: boolean;
+  /** The board screen's heading and the line under it. */
+  boardTitle: string;
+  boardNote: string;
   options: BoardOption[];
   owned: boolean;
   practicing: boolean;
@@ -15,12 +18,12 @@ export interface BallparkHud {
   homeRunId: number;
   notice: string;
   noticeId: number;
-  /** Batting practice difficulty, 1 to 100. */
-  difficulty: number;
   /** True while a fielding practice attempt moves the player, so touch shows Dive. */
   fielding: boolean;
   /** True while the ball is in hand and the throw is being aimed, so touch shows Throw. */
   throwing: boolean;
+  /** True while that throw is automatic: a click or tap on a fielder throws to them, so touch shows no Throw button. */
+  autoThrow: boolean;
   /** OUT or SAFE at the end of a fielding attempt. */
   ruling: string;
   rulingId: number;

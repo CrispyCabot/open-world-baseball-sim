@@ -8,6 +8,11 @@ export const SNAPSHOT_VERSION = 1;
 export const MIN_DIFFICULTY = 1;
 export const MAX_DIFFICULTY = 100;
 export const DEFAULT_DIFFICULTY = 25;
+/** Manual throws go where the player aims them; automatic throws go straight to the fielder picked. */
+export const THROW_MODES = ['manual', 'automatic'] as const;
+export type ThrowMode = (typeof THROW_MODES)[number];
+
+const difficulty = z.number().int().min(MIN_DIFFICULTY).max(MAX_DIFFICULTY).default(DEFAULT_DIFFICULTY);
 
 /** A crumple pressed into a vehicle, in the local space of its cab or trailer. */
 export const dentSchema = z.object({
@@ -69,7 +74,10 @@ export const snapshotSchema = z.object({
   bat: batStateSchema,
   night: z.boolean(),
   minimap: z.boolean(),
-  difficulty: z.number().int().min(MIN_DIFFICULTY).max(MAX_DIFFICULTY).default(DEFAULT_DIFFICULTY),
+  difficulty,
+  groundBallDifficulty: difficulty,
+  flyBallDifficulty: difficulty,
+  throwMode: z.enum(THROW_MODES).default('manual'),
   stadium: stadiumStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),

@@ -11,6 +11,7 @@ export class Input {
   private dive = false;
   private mouseSwing = false;
   private digit: number | null = null;
+  private pick: { x: number; y: number } | null = null;
   private touchMove = { x: 0, y: 0 };
   private enabled = true;
   /** Set while the controls menu waits for a key to bind; it receives the next key instead of the game. */
@@ -144,6 +145,17 @@ export class Input {
     this.dive = true;
   }
 
+  /** A tap on the screen at (x, y) in -1..1 device coordinates, up positive, for picking something in the world. */
+  pressPick(x: number, y: number) {
+    this.pick = { x, y };
+  }
+
+  takePick(): { x: number; y: number } | null {
+    const pick = this.pick;
+    this.pick = null;
+    return pick;
+  }
+
   pressJump() {
     this.jumpAt = performance.now() / 1000;
   }
@@ -196,6 +208,7 @@ export class Input {
     this.mouseSwing = false;
     this.interact = false;
     this.dive = false;
+    this.pick = null;
     this.jumpAt = -Infinity;
     this.touchMove = { x: 0, y: 0 };
     this.touchBoost = false;

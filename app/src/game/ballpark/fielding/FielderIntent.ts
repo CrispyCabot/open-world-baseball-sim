@@ -10,4 +10,10 @@ export interface FielderIntent {
   dive: boolean;
   /** Throws the ball, when this fielder has it. */
   throw: ThrowIntent | null;
+  /** A field-space point to turn toward while standing still, or null to keep facing as they are. */
+  look: THREE.Vector3 | null;
+  /** Plays the batted ball; false lets it go by, as a fielder covering a base does. */
+  fieldBatted: boolean;
+  /** Catches throws that come within reach. */
+  takeThrows: boolean;
 }
