@@ -3,22 +3,30 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { BodyPart, Finish } from './BodyPart.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 
-export type Layer = 'body' | 'glass' | 'headlight' | 'taillight';
+export type Layer = 'body' | 'glass' | 'headlight' | 'taillight' | 'glow';
 
 const FINISH_COLORS: Partial<Record<Finish, string>> = {
   dark: '#26282b',
   chrome: '#b9bec4',
   cargo: '#e9e6df',
+  glass: '#ffffff',
+  glow: '#d8fbff',
 };
 const TIRE = new THREE.Color('#1c1d1f');
 const HUB = new THREE.Color('#9aa0a6');
+const RIM = new THREE.Color('#25272b');
+const SPOKE = new THREE.Color('#c5cad0');
+const DISC = new THREE.Color('#7b7f85');
+const CALIPER = new THREE.Color('#d7261e');
+const SPOKES = 5;
 
-export const vehicleMaterials: Record<Layer, THREE.MeshStandardMaterial> = {
+export const vehicleMaterials = {
   body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#2a3946', roughness: 0.12, metalness: 0.5 }),
+  glass: new THREE.MeshStandardMaterial({ vertexColors: true, color: '#2a3946', roughness: 0.12, metalness: 0.5 }),
   headlight: new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#fff1c2', emissiveIntensity: 0.4 }),
   taillight: new THREE.MeshStandardMaterial({ color: '#a3201b', emissive: '#ff2a1a', emissiveIntensity: 0.3 }),
-};
+  glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+} satisfies Record<Layer, THREE.Material>;
 
 /** Swapped onto a burnt-out wreck's glass and lights; the body keeps its own scorched vertex colours. */
 export const charredMaterial = new THREE.MeshStandardMaterial({ color: '#141312', roughness: 0.95, metalness: 0.1 });
@@ -38,7 +46,10 @@ const LAYER_OF: Record<Finish, Layer> = {
   glass: 'glass',
   headlight: 'headlight',
   taillight: 'taillight',
+  glow: 'glow',
 };
+
+const SHADED: ReadonlySet<Layer> = new Set<Layer>(['body', 'glass', 'glow']);
 
 function colored(geometry: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -57,10 +68,58 @@ function plain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /** One wheel centred on its axle, colours baked in, ready to merge or spin. */
-export function wheelGeometry(radius: number): THREE.BufferGeometry {
+export function wheelGeometry(radius: number, sport = false): THREE.BufferGeometry {
+  if (sport) return sportWheelGeometry(radius);
   const tire = colored(new THREE.CylinderGeometry(radius, radius, 0.32, 16).rotateZ(Math.PI / 2), TIRE);
   const hub = colored(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.34, 10).rotateZ(Math.PI / 2), HUB);
   return mergeGeometries([tire, hub]);
+}
+
+/** A hollow tyre round a recessed rim with five spokes, so the brake behind them shows through. */
+function sportWheelGeometry(radius: number): THREE.BufferGeometry {
+  const half = 0.17;
+  const pieces = [
+    colored(new THREE.CylinderGeometry(radius, radius, half * 2, 28, 1, true).rotateZ(Math.PI / 2), TIRE),
+    colored(new THREE.CylinderGeometry(radius * 0.74, radius * 0.74, 0.12, 24).rotateZ(Math.PI / 2), RIM),
+  ];
+  for (const side of [-1, 1]) {
+    const face = (geometry: THREE.BufferGeometry, x: number, color: THREE.Color) =>
+      pieces.push(colored(geometry.rotateY((side * Math.PI) / 2).translate(side * x, 0, 0), color));
+    face(new THREE.RingGeometry(radius * 0.74, radius, 28), half, TIRE);
+    face(new THREE.RingGeometry(radius * 0.65, radius * 0.74, 28), half + 0.004, SPOKE);
+    for (let n = 0; n < SPOKES; n++) {
+      const spoke = new THREE.BoxGeometry(0.025, radius * 0.6, 0.07).translate(0, radius * 0.35, 0).rotateX((n * Math.PI * 2) / SPOKES);
+      pieces.push(colored(spoke.translate(side * (half - 0.005), 0, 0), SPOKE));
+    }
+    pieces.push(colored(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12).rotateZ(Math.PI / 2).translate(side * (half - 0.003), 0, 0), SPOKE));
+  }
+  return mergeGeometries(pieces);
+}
+
+/** The disc and caliper inside a sport wheel on the given side (-1 left, 1 right); they steer but never spin. */
+export function brakeGeometry(radius: number, side: number): THREE.BufferGeometry {
+  const disc = new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, 0.02, 24).rotateZ(Math.PI / 2).translate(side * 0.085, 0, 0);
+  const caliper = new THREE.BoxGeometry(0.05, radius * 0.36, radius * 0.3).translate(0, radius * 0.44, 0).rotateX(-0.9).translate(side * 0.12, 0, 0);
+  return mergeGeometries([colored(disc, DISC), colored(caliper, CALIPER)]);
+}
+
+/** Moves a box's vertices so its top face spans topZ and topX, blending down to the bottom face. */
+function taper(geometry: THREE.BufferGeometry, part: BodyPart, x0: number, x1: number) {
+  const position = geometry.getAttribute('position');
+  const [y0, y1] = part.y;
+  const [z0, z1] = part.z;
+  const [tz0, tz1] = part.topZ ?? part.z;
+  const [tx0, tx1] = part.topX ?? [x0, x1];
+  for (let i = 0; i < position.count; i++) {
+    const t = (position.getY(i) - y0) / (y1 - y0);
+    const u = (position.getZ(i) - z0) / (z1 - z0);
+    const v = (position.getX(i) - x0) / (x1 - x0);
+    const front = THREE.MathUtils.lerp(z0, tz0, t);
+    const left = THREE.MathUtils.lerp(x0, tx0, t);
+    position.setZ(i, front + u * (THREE.MathUtils.lerp(z1, tz1, t) - front));
+    position.setX(i, left + v * (THREE.MathUtils.lerp(x1, tx1, t) - left));
+  }
+  geometry.computeVertexNormals();
 }
 
 function segments(size: number, cell: number): number {
@@ -79,8 +138,10 @@ export function partsGeometry(parts: BodyPart[], width: number, paint: string, c
       (part.y[0] + part.y[1]) / 2,
       (part.z[0] + part.z[1]) / 2,
     );
+    if (part.topZ || part.topX) taper(geometry, part, x0, x1);
     const layer = LAYER_OF[part.finish];
-    const shaded = layer === 'body' ? colored(geometry, new THREE.Color(FINISH_COLORS[part.finish] ?? paintColor)) : plain(geometry);
+    const color = part.color ?? FINISH_COLORS[part.finish];
+    const shaded = SHADED.has(layer) ? colored(geometry, color ? new THREE.Color(color) : paintColor) : plain(geometry);
     buckets.set(layer, [...(buckets.get(layer) ?? []), shaded]);
   }
   const merged: Partial<Record<Layer, THREE.BufferGeometry>> = {};
@@ -100,10 +161,12 @@ export function wheelSpots(axles: number[], width: number, radius: number): [num
 /** Every layer of a vehicle with its wheels merged in, for parked or background vehicles that never animate. */
 export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
   const layers = partsGeometry(spec.parts, spec.width, paint, cell);
-  const wheel = wheelGeometry(spec.wheelRadius);
-  const wheels = wheelSpots([spec.frontAxle, ...spec.rearAxles], spec.width, spec.wheelRadius).map(([x, y, z]) =>
+  const sport = !!spec.sportWheels;
+  const wheel = wheelGeometry(spec.wheelRadius, sport);
+  const wheels = wheelSpots([spec.frontAxle, ...spec.rearAxles], spec.width, spec.wheelRadius).flatMap(([x, y, z]) => [
     wheel.clone().translate(x, y, z),
-  );
+    ...(sport ? [brakeGeometry(spec.wheelRadius, Math.sign(x)).translate(x, y, z)] : []),
+  ]);
   layers.body = mergeGeometries([layers.body, ...wheels].filter((g): g is THREE.BufferGeometry => !!g));
   return layers;
 }

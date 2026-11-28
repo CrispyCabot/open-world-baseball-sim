@@ -3,4 +3,6 @@ import type { Input } from './game/Input.js';
 export interface TouchControlsProps {
   input: Input;
   batting: boolean;
+  /** Driving something with a boost, so the Run button becomes a held Boost button. */
+  boost: boolean;
 }
