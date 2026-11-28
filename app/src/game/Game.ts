@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
 import type { BallparkHud } from './ballpark/BallparkHud.js';
+import { BallparkManagement } from './ballpark/management/BallparkManagement.js';
+import type { ManagementAction } from './ballpark/management/ManagementAction.js';
+import type { ManagementView } from './ballpark/management/ManagementView.js';
 import { CameraRig } from './CameraRig.js';
 import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
@@ -60,6 +63,7 @@ export class Game {
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
+  private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap);
   private readonly skids = new SkidMarks();
   private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
   private readonly everyone: Vehicle[] = [];
@@ -110,7 +114,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root);
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group);
     this.setNight(false);
     if (options.snapshot) this.restore(options.snapshot);
 
@@ -174,6 +178,7 @@ export class Game {
       night: this.night,
       minimap,
       stats: { ...this.stats },
+      stadium: this.stadium.state(),
       playSeconds: this.playSeconds,
     };
   }
@@ -202,6 +207,7 @@ export class Game {
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
+    this.stadium.restore(snapshot.stadium);
     this.setNight(snapshot.night);
   }
 
@@ -253,6 +259,16 @@ export class Game {
   /** Picks an option on the ballpark board, for touch screens and clicks. */
   chooseBoard(option: number) {
     this.ballpark.choose(option);
+  }
+
+  /** What the ballpark management screen shows. */
+  management(): ManagementView {
+    return this.stadium.view();
+  }
+
+  /** Makes a purchase from the management screen; returns what to tell the player. */
+  manage(action: ManagementAction): string {
+    return this.stadium.act(action);
   }
 
   closeBoard() {
@@ -376,13 +392,14 @@ export class Game {
     this.avatar.root.rotation.y = this.player.heading;
     this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround);
 
-    const free = !park.prompt && !this.ballpark.holdingBat;
+    const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
+    const free = !park.prompt && !managed?.prompt && !this.ballpark.holdingBat;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     if (nearest && interact && !park.used) {
       this.enter(nearest);
       return;
     }
-    this.setPrompt(park.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
+    this.setPrompt(park.prompt || managed?.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);

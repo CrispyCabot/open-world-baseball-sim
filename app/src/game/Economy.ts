@@ -36,7 +36,7 @@ export class Economy {
     return true;
   }
 
-  private spend(amount: number): boolean {
+  spend(amount: number): boolean {
     if (this.money < amount) return false;
     this.money -= amount;
     return true;

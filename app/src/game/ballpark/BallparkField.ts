@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bake } from '../bake.js';
+import type { FieldLook } from './FieldLook.js';
 import {
   BACKSTOP_HALF,
   BACKSTOP_HEIGHT,
@@ -23,6 +24,43 @@ const GROUND_Y = 0.012;
 
 function material(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...extra });
+}
+
+/** Today's look: a sandlot with a green fence, a chain-link backstop and plain grass. */
+export const SANDLOT_FIELD: FieldLook = {
+  dirt: '#a8774f',
+  fence: '#24452f',
+  cap: '#f2c14e',
+  capGlow: null,
+  padded: false,
+  warningTrack: false,
+  stripes: null,
+  net: '#3a4046',
+  netOpacity: 0.35,
+  backstopBase: '#24452f',
+  post: '#2d3034',
+};
+
+const TRACK_WIDTH = 4.5;
+
+function stripeTexture([a, b]: [string, string]): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = a;
+    ctx.fillRect(0, 0, 32, 64);
+    ctx.fillStyle = b;
+    ctx.fillRect(32, 0, 32, 64);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1 / 12, 1 / 12);
+  texture.rotation = Math.PI / 4;
+  return texture;
 }
 
 function boardTexture(): THREE.CanvasTexture {
@@ -64,15 +102,21 @@ export class BallparkField {
   readonly colliders: THREE.Box3[] = [];
   /** Closes the entrance while the player is carrying the bat. */
   readonly gate: THREE.Box3;
-  private readonly dirt = material('#a8774f', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  private readonly dirt: THREE.MeshStandardMaterial;
   private readonly chalk = material('#f1eee6', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  private readonly fence = material('#24452f', { roughness: 0.7 });
-  private readonly cap = material('#f2c14e', { roughness: 0.6 });
-  private readonly post = material('#2d3034', { roughness: 0.5, metalness: 0.4 });
+  private readonly fence: THREE.MeshStandardMaterial;
+  private readonly cap: THREE.MeshStandardMaterial;
+  private readonly post: THREE.MeshStandardMaterial;
   private readonly wood = material('#8a5a35');
 
-  constructor() {
+  constructor(private readonly look: FieldLook = SANDLOT_FIELD) {
+    this.dirt = material(look.dirt, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    this.fence = material(look.fence, { roughness: look.padded ? 0.95 : 0.7 });
+    this.cap = material(look.cap, { roughness: 0.6, emissive: look.capGlow ?? '#000000', emissiveIntensity: look.capGlow ? 1.6 : 0 });
+    this.post = material(look.post, { roughness: 0.5, metalness: 0.4 });
     this.buildGround();
+    if (look.stripes) this.buildStripes(look.stripes);
+    if (look.warningTrack) this.buildWarningTrack();
     this.buildFence();
     this.buildBackstop();
     this.buildBoard();
@@ -174,15 +218,44 @@ export class BallparkField {
     }
   }
 
-  private fenceRun(points: THREE.Vector2[], height: number) {
+  /** Fair territory mowed in diagonal stripes, under the infield dirt. */
+  private buildStripes(colours: [string, string]) {
+    const lawn = new THREE.MeshStandardMaterial({
+      map: stripeTexture(colours),
+      roughness: 1,
+      polygonOffset: true,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -0.5,
+    });
+    this.patch([new THREE.Vector2(0, 0), ...fenceLine()], lawn, GROUND_Y - 0.004);
+  }
+
+  /** A dirt band inside the outfield fence, so a fielder feels the wall coming. */
+  private buildWarningTrack() {
+    const track = material(this.look.dirt, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const line = fenceLine();
+    for (let n = 0; n < line.length - 1; n++) {
+      const from = line[n];
+      const to = line[n + 1];
+      if (!from || !to) continue;
+      const along = to.clone().sub(from).normalize();
+      const inward = new THREE.Vector2(-along.y, along.x);
+      if (inward.dot(from.clone().add(to).multiplyScalar(-0.5)) < 0) inward.negate();
+      const offset = inward.multiplyScalar(TRACK_WIDTH / 2 + 0.1);
+      const overlap = along.clone().multiplyScalar(0.2);
+      this.strip(from.clone().add(offset).sub(overlap), to.clone().add(offset).add(overlap), TRACK_WIDTH, track, GROUND_Y);
+    }
+  }
+
+  private fenceRun(points: THREE.Vector2[], height: number, thickness = 0.12) {
     for (let n = 0; n < points.length - 1; n++) {
       const from = points[n];
       const to = points[n + 1];
       if (!from || !to) continue;
       const length = from.distanceTo(to);
-      const panel = this.mesh(new THREE.BoxGeometry(length + 0.05, height, 0.12), this.fence, (from.x + to.x) / 2, height / 2, (from.y + to.y) / 2);
+      const panel = this.mesh(new THREE.BoxGeometry(length + 0.05, height, thickness), this.fence, (from.x + to.x) / 2, height / 2, (from.y + to.y) / 2);
       panel.rotation.y = Math.atan2(to.y - from.y, -(to.x - from.x)) + Math.PI;
-      const top = this.mesh(new THREE.BoxGeometry(length + 0.05, 0.1, 0.18), this.cap, 0, 0, 0);
+      const top = this.mesh(new THREE.BoxGeometry(length + 0.05, 0.1, thickness + 0.06), this.cap, 0, 0, 0);
       top.position.set(panel.position.x, height + 0.05, panel.position.z);
       top.rotation.y = panel.rotation.y;
       const steps = Math.max(1, Math.ceil(length / 0.6));
@@ -195,7 +268,7 @@ export class BallparkField {
   }
 
   private buildFence() {
-    this.fenceRun(fenceLine(), FENCE_HEIGHT);
+    this.fenceRun(fenceLine(), FENCE_HEIGHT, this.look.padded ? 0.4 : 0.12);
     const corner = (side: number) => new THREE.Vector2(side * FIELD_HALF_WIDTH, BACKSTOP_Z);
     this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), corner(1), foulPole(1)], FENCE_HEIGHT);
     this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), corner(-1), foulPole(-1)], FENCE_HEIGHT);
@@ -208,10 +281,11 @@ export class BallparkField {
   }
 
   private buildBackstop() {
-    const net = new THREE.MeshStandardMaterial({ color: '#3a4046', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+    const { look } = this;
+    const net = new THREE.MeshStandardMaterial({ color: look.net, transparent: true, opacity: look.netOpacity, side: THREE.DoubleSide, depthWrite: false });
     const width = BACKSTOP_HALF * 2;
     this.mesh(new THREE.PlaneGeometry(width, BACKSTOP_HEIGHT - 1), net, 0, 1 + (BACKSTOP_HEIGHT - 1) / 2, BACKSTOP_Z, false);
-    this.mesh(new THREE.BoxGeometry(width, 1, 0.3), this.fence, 0, 0.5, BACKSTOP_Z);
+    this.mesh(new THREE.BoxGeometry(width, 1, 0.3), look.backstopBase === look.fence ? this.fence : material(look.backstopBase), 0, 0.5, BACKSTOP_Z);
     this.mesh(new THREE.BoxGeometry(width, 0.12, 0.12), this.post, 0, BACKSTOP_HEIGHT, BACKSTOP_Z);
     const post = new THREE.CylinderGeometry(0.07, 0.07, BACKSTOP_HEIGHT, 8);
     for (let x = -BACKSTOP_HALF; x <= BACKSTOP_HALF + 0.01; x += 4) this.mesh(post, this.post, x, BACKSTOP_HEIGHT / 2, BACKSTOP_Z);
