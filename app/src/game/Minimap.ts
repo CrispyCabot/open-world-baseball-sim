@@ -5,7 +5,7 @@ import type { Vehicle } from './vehicles/Vehicle.js';
 
 const PIXELS_PER_METRE = 3;
 const EDGE = CITY_HALF + 12;
-const COLOURS = {
+export const MAP_COLOURS = {
   outside: '#4f6b3e',
   road: '#3b3e42',
   pavement: '#8d8a82',
@@ -19,7 +19,7 @@ const COLOURS = {
 };
 
 /** Draws the city once, from above, for the minimap to crop and turn. */
-function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
+export function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(EDGE * 2 * PIXELS_PER_METRE);
   canvas.height = canvas.width;
@@ -27,9 +27,9 @@ function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
   if (!ctx) return canvas;
   ctx.scale(PIXELS_PER_METRE, PIXELS_PER_METRE);
   ctx.translate(EDGE, EDGE);
-  ctx.fillStyle = COLOURS.outside;
+  ctx.fillStyle = MAP_COLOURS.outside;
   ctx.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2);
-  ctx.fillStyle = COLOURS.road;
+  ctx.fillStyle = MAP_COLOURS.road;
   ctx.fillRect(-CITY_HALF, -CITY_HALF, CITY_HALF * 2, CITY_HALF * 2);
 
   const half = BLOCK_SIZE / 2;
@@ -38,28 +38,28 @@ function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
       if (inBallparkBlocks(i, j)) continue;
       const park = i === PARK_BLOCK.i && j === PARK_BLOCK.j;
       const plaza = i === PLAZA_BLOCK.i && j === PLAZA_BLOCK.j;
-      ctx.fillStyle = park ? COLOURS.park : plaza ? COLOURS.plaza : COLOURS.pavement;
+      ctx.fillStyle = park ? MAP_COLOURS.park : plaza ? MAP_COLOURS.plaza : MAP_COLOURS.pavement;
       ctx.fillRect(blockCenter(i) - half, blockCenter(j) - half, BLOCK_SIZE, BLOCK_SIZE);
     }
   }
 
   const { x0, x1, z0, z1 } = BALLPARK_LOT;
-  ctx.fillStyle = COLOURS.pavement;
+  ctx.fillStyle = MAP_COLOURS.pavement;
   ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
-  ctx.fillStyle = COLOURS.grass;
+  ctx.fillStyle = MAP_COLOURS.grass;
   ctx.fillRect(x0 + 2.5, z0 + 2.5, x1 - x0 - 5, z1 - z0 - 5);
-  ctx.fillStyle = COLOURS.dirt;
+  ctx.fillStyle = MAP_COLOURS.dirt;
   ctx.beginPath();
   ctx.arc(HOME.x, HOME.z + MOUND, 29, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = COLOURS.grass;
+  ctx.fillStyle = MAP_COLOURS.grass;
   ctx.beginPath();
   ctx.moveTo(HOME.x, HOME.z + BASE_PATH * 0.25);
   ctx.lineTo(HOME.x + BASE_PATH * 0.6, HOME.z + BASE_PATH * 0.85);
   ctx.lineTo(HOME.x, HOME.z + BASE_PATH * 1.3);
   ctx.lineTo(HOME.x - BASE_PATH * 0.6, HOME.z + BASE_PATH * 0.85);
   ctx.fill();
-  ctx.strokeStyle = COLOURS.fence;
+  ctx.strokeStyle = MAP_COLOURS.fence;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   for (const point of fenceLine()) ctx.lineTo(HOME.x + point.x, HOME.z + point.y);
@@ -67,7 +67,7 @@ function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
 
   for (const box of buildings) {
     if (box.max.y < 2.5) continue;
-    ctx.fillStyle = box.max.y > 60 ? COLOURS.wall : COLOURS.building;
+    ctx.fillStyle = box.max.y > 60 ? MAP_COLOURS.wall : MAP_COLOURS.building;
     ctx.fillRect(box.min.x, box.min.z, box.max.x - box.min.x, box.max.z - box.min.z);
   }
   return canvas;
@@ -108,7 +108,7 @@ export class Minimap {
     ctx.beginPath();
     ctx.arc(radius, radius, radius - 1, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = COLOURS.outside;
+    ctx.fillStyle = MAP_COLOURS.outside;
     ctx.fillRect(0, 0, size, size);
     ctx.translate(radius, radius);
     ctx.rotate(yaw);

@@ -18,6 +18,7 @@
     "dev:api": "tsx watch --env-file-if-exists=.env.local api/src/dev-server.ts",
     "dev:app": "npm run dev --workspace @owbs/app",
     "dev": "concurrently -n api,app -c cyan,magenta \"npm:dev:api\" \"npm:dev:app\"",
+    "capture:overview": "npm run capture:overview --workspace @owbs/app",
     "android:apk": "node scripts/android.mjs apk",
     "android:run": "node scripts/android.mjs run",
     "android:studio": "node scripts/android.mjs studio"

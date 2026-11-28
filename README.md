@@ -36,6 +36,25 @@ npm run build
 `npm run dev:app` runs the game alone. The API needs a deployed stack, since
 it uses the real profiles table and the shared Cognito pool.
 
+### The Home screen image
+
+Home shows a still picture of the whole city instead of the live 3D world.
+Whenever the city's look changes (buildings, the ballpark, parked vehicles),
+take a new one and commit it:
+
+```sh
+npx playwright install chromium   # once per machine
+npm run capture:overview          # writes app/src/assets/city-overview.webp
+```
+
+The script starts the dev server, opens `/?capture=overview` in headless
+Chromium with software WebGL, renders the city from a high three-quarter angle
+at 2560x1440 and saves the result. `-- --quality 0.75`, `-- --width 1920
+--height 1080` or `-- --out src/assets/city-overview.png` change the output;
+keep it under about 600 KB. The same page works in any browser
+(`http://localhost:5173/?capture=overview&format=webp`) and downloads the file.
+Until an image is committed, Home draws a flat map of the city instead.
+
 ## Android app
 
 The Android app is the website's build inside a Capacitor shell, so it has the
