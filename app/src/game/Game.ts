@@ -175,6 +175,9 @@ export class Game {
       })),
       bat: this.ballpark.batState(),
       difficulty: this.ballpark.difficulty,
+      groundBallDifficulty: this.ballpark.groundBallDifficulty,
+      flyBallDifficulty: this.ballpark.flyBallDifficulty,
+      throwMode: this.ballpark.throwMode,
       night: this.night,
       minimap,
       stats: { ...this.stats },
@@ -206,6 +209,9 @@ export class Game {
     if (driven && !driven.wrecked) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
+    this.ballpark.groundBallDifficulty = snapshot.groundBallDifficulty;
+    this.ballpark.flyBallDifficulty = snapshot.flyBallDifficulty;
+    this.ballpark.throwMode = snapshot.throwMode;
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.stadium.restore(snapshot.stadium);
     this.setNight(snapshot.night);

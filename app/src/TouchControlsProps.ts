@@ -8,4 +8,6 @@ export interface TouchControlsProps {
   /** Fielding practice: Dive while the play is on, and Throw, held for power, while the ball is in hand. */
   fielding: boolean;
   throwing: boolean;
+  /** An automatic throw is waiting: a tap on a fielder throws to them, so there is no Throw button. */
+  picking: boolean;
 }

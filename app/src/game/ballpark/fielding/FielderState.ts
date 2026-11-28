@@ -1,16 +1,19 @@
 import type * as THREE from 'three';
 import type { ThrowIntent } from './ThrowIntent.js';
 
-/** One fielder in a play, in field space on the ground. Whether they have the ball is the ball's holder. */
+/** One fielder in a play, in field space; y is above the ground only in the air of a dive. Whether they have the ball is the ball's holder. */
 export interface FielderState {
   id: string;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   heading: number;
+  /** Metres round them a ball is caught in while standing; a first baseman's stretch reaches further. */
+  reach: number;
   /** Play clock when a dive started, until the fielder is back up. */
   diveAt: number | null;
-  /** Ground direction (x, z) of the dive. */
+  /** Ground direction (x, z) and speed of the dive. */
   diveDirection: THREE.Vector2;
+  diveSpeed: number;
   /** Play clock when a throw started, until the motion ends; the throw itself waits until the release. */
   throwAt: number | null;
   throwing: ThrowIntent | null;

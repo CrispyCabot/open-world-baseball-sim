@@ -1,3 +1,4 @@
+import type { ThrowMode } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../../Avatar.js';
 import type { BallparkStep } from '../BallparkStep.js';
@@ -7,17 +8,19 @@ import { flyBall } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
 import { PITCH_STEP, pathAt, throwPitch } from '../pitching.js';
 import type { BatterController } from './BatterController.js';
-import { FIRST_BASEMAN } from './diamond.js';
+import { CoverBot } from './CoverBot.js';
 import { runnersOn } from './drills.js';
 import type { FieldingDrill } from './FieldingDrill.js';
 import { BATTER_START, FieldingPlay, newFielder } from './FieldingPlay.js';
 import { diveAmount, FieldingView, throwPose } from './FieldingView.js';
-import { FirstBaseBot } from './FirstBaseBot.js';
 import type { PitcherController } from './PitcherController.js';
 import type { PlayerFielder } from './PlayerFielder.js';
+import { SPOTS } from './positions.js';
 import { PracticeBatterBot } from './PracticeBatterBot.js';
 import { PracticePitcherBot } from './PracticePitcherBot.js';
 import { RunnerBot } from './RunnerBot.js';
+import { releasePoint } from './throws.js';
+import type { ZoneSpec } from './ZoneSpec.js';
 
 const READY_TIME = 1.4;
 const WINDUP_TIME = 1.1;
@@ -28,6 +31,12 @@ const STANCE_ANGLE = -1.9;
 const MAX_PLAY = 12;
 const AUTO_NEXT = 4;
 const BASE_NAMES = ['home', 'first', 'second', 'third', 'home'];
+const RUNNER_NAMES = ['Batter', 'Runner from first', 'Runner from second', 'Runner from third'];
+const FIRST_BASE_REACH = 1.1;
+const SIGHT = 18;
+const SIGHT_BEHIND = 3.4;
+const SIGHT_SIDE = 0.5;
+const SIGHT_HEIGHT = 2.2;
 const RELEASE = new THREE.Vector3(0.35, PITCHER.y + 1.75, MOUND - 0.9);
 
 type Phase = 'off' | 'ready' | 'windup' | 'pitch' | 'live' | 'result' | 'hold';
@@ -53,6 +62,9 @@ export class FieldingPractice {
   callId = 0;
   ruling = '';
   rulingId = 0;
+  /** Difficulty 1 to 100 per drill, set from the board. */
+  readonly difficulty: Record<FieldingDrill['kind'], number> = { groundBalls: 25, flyBalls: 25 };
+  private mode: ThrowMode = 'manual';
   private drill: FieldingDrill | null = null;
   private controller: PlayerFielder | null = null;
   private readonly pitcher: PitcherController = new PracticePitcherBot();
@@ -65,9 +77,22 @@ export class FieldingPractice {
   private pitch: Pitch | null = null;
   private released = false;
   private turned = false;
+  private zone: ZoneSpec | null = null;
+  private readonly aimAt = new THREE.Vector3();
+  private readonly aimFrom = new THREE.Vector3();
 
   setController(controller: PlayerFielder) {
+    controller.mode = this.throwMode;
     this.controller = controller;
+  }
+
+  get throwMode(): ThrowMode {
+    return this.mode;
+  }
+
+  set throwMode(mode: ThrowMode) {
+    this.mode = mode;
+    if (this.controller) this.controller.mode = mode;
   }
 
   get active(): boolean {
@@ -135,17 +160,21 @@ export class FieldingPractice {
     const { drill } = this;
     if (!drill) return;
     const play = new FieldingPlay(runnersOn(this.attempt));
-    const toHome = Math.atan2(-drill.spot.x, -drill.spot.z);
+    const toHome = (spot: THREE.Vector3) => Math.atan2(-spot.x, -spot.z);
     if (this.controller) {
       this.controller.reset();
-      play.addFielder(newFielder(drill.position, drill.spot, toHome), this.controller);
+      play.addFielder(newFielder(drill.position, drill.spot, toHome(drill.spot)), this.controller);
     }
-    const toPlayer = Math.atan2(drill.spot.x - FIRST_BASEMAN.x, drill.spot.z - FIRST_BASEMAN.z);
-    play.addFielder(newFielder('firstBase', FIRST_BASEMAN, toPlayer), new FirstBaseBot());
-    const runner = new RunnerBot();
-    play.driveRunners(() => runner);
+    for (const position of drill.bots) {
+      const spot = SPOTS[position];
+      const heading = position === 'catcher' ? 0 : toHome(spot);
+      play.addFielder(newFielder(position, spot, heading, position === 'firstBase' ? FIRST_BASE_REACH : undefined), new CoverBot(position));
+    }
+    this.view.setFielders(drill.bots);
+    play.driveRunners(() => new RunnerBot());
     this.play = play;
-    this.batter = new PracticeBatterBot(drill, this.attempt);
+    this.batter = new PracticeBatterBot(drill, this.attempt, this.difficulty[drill.kind]);
+    this.zone = null;
     this.pitch = null;
     this.released = false;
     this.turned = false;
@@ -195,8 +224,9 @@ export class FieldingPractice {
         this.view.pitcherPose(null);
         const contactAt = play.state.contactAt ?? 0;
         batting = play.state.clock - contactAt < BATTER_START ? swingPose(1) : null;
-        const { ball } = play.state;
-        if (drill.kind === 'flyBalls' && (ball.holder !== null || play.state.landed)) this.view.showMarker(null);
+        const { ball, zone } = play.state;
+        const showing = this.zone && zone && ball.holder === null && !play.state.landed && play.state.clock - contactAt >= this.zone.delay;
+        this.view.showZone(showing && zone ? zone.centre : null, zone?.radius);
         if (play.settled || play.state.clock - contactAt > MAX_PLAY) this.finish(play, drill);
         break;
       }
@@ -214,7 +244,8 @@ export class FieldingPractice {
           this.enter('hold');
           avatar.diving(0);
           avatar.throwing(null);
-          this.view.showAim(null, FIRST_BASEMAN, null);
+          this.view.showSight(null, this.aimAt, null);
+          this.view.showTargets([], null);
           this.view.draw(dt, play.state, null, drill.position, avatar);
           return step;
         }
@@ -237,24 +268,40 @@ export class FieldingPractice {
     }
     const controller = this.controller;
     if (controller?.aiming) {
-      const target = controller.reticle;
-      this.view.showAim(self.position, target, controller.charge);
-      const dx = target.x - self.position.x;
-      const dz = target.z - self.position.z;
-      const length = Math.hypot(dx, dz) || 1;
-      const forward = new THREE.Vector3(dx / length, 0, dz / length);
-      const right = new THREE.Vector3(-forward.z, 0, forward.x);
-      step.view = {
-        from: toWorld(self.position.clone().addScaledVector(forward, -3.4).addScaledVector(right, 0.5).setY(2.2)),
-        at: toWorld(target.clone().setY(1)),
-      };
-      step.cameraYaw = Math.atan2(-forward.x, -forward.z);
-      step.prompt = 'Aim the throw with the mouse, hold left click for power, let go to throw';
+      this.aimThrow(step, controller, self.position, state);
     } else {
-      this.view.showAim(null, FIRST_BASEMAN, null);
+      this.view.showSight(null, this.aimAt, null);
+      this.view.showTargets([], null);
       step.prompt = this.prompt(drill);
     }
     return step;
+  }
+
+  /** The camera behind the thrower looking along the throw, with the sight where the throw is heading, as aimed. */
+  private aimThrow(step: BallparkStep, controller: PlayerFielder, from: THREE.Vector3, state: FieldingPlay['state']) {
+    const direction = controller.direction();
+    const release = releasePoint(from, direction, this.aimFrom);
+    this.aimAt.copy(release).addScaledVector(direction, SIGHT);
+    const flat = Math.hypot(direction.x, direction.z) || 1;
+    const forward = new THREE.Vector3(direction.x / flat, 0, direction.z / flat);
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    step.view = {
+      from: toWorld(from.clone().addScaledVector(forward, -SIGHT_BEHIND).addScaledVector(right, SIGHT_SIDE).setY(from.y + SIGHT_HEIGHT)),
+      at: toWorld(this.aimAt),
+    };
+    step.cameraYaw = Math.atan2(-forward.x, -forward.z);
+    if (controller.automatic) {
+      this.view.showSight(from, this.aimAt, null);
+      this.view.showTargets(
+        state.fielders.filter((fielder) => fielder.id !== this.drill?.position),
+        controller.pointed,
+      );
+      step.prompt = 'Point at a fielder with the mouse and left click to throw to them';
+    } else {
+      this.view.showSight(from, this.aimAt, controller.charge);
+      this.view.showTargets([], null);
+      step.prompt = 'Aim the throw with the mouse (up throws higher and further), hold left click for power, let go to throw';
+    }
   }
 
   private prompt(drill: FieldingDrill): string {
@@ -270,9 +317,11 @@ export class FieldingPractice {
     const batted = this.batter?.swing(play.state, ball, velocity);
     if (!batted) return;
     const result = flyBall(ball, batted.velocity, batted.spin);
-    play.hit(result);
+    const { drill } = this;
+    const zone = drill ? drill.zone(this.attempt, this.difficulty[drill.kind]) : null;
     const landing = result.path[result.landing];
-    if (this.drill?.kind === 'flyBalls' && landing) this.view.showMarker(landing);
+    this.zone = zone && landing ? zone : null;
+    play.hit(result, this.zone && landing ? { centre: landing.clone().setY(0), radius: this.zone.radius } : null);
     this.enter('live');
   }
 
@@ -280,13 +329,14 @@ export class FieldingPractice {
     const { state } = play;
     const batter = state.runners.find((runner) => runner.base === 0);
     const lines: string[] = [];
-    const out = batter?.out ?? false;
-    if (drill.kind === 'flyBalls') {
+    if (state.caughtOnFly) {
       const caught = state.events.find((event) => event.kind === 'catch' && event.fly);
-      lines.push(state.caughtOnFly ? (caught?.diving ? 'Diving catch! Batter out' : 'Caught it. Batter out') : out ? 'Batter out' : 'No catch. Batter safe at first');
-    } else if (out) {
+      lines.push(caught?.diving ? 'Diving catch! Batter out' : 'Caught it. Batter out');
+    } else if (batter?.out) {
       const forced = state.events.find((event) => event.kind === 'out' && event.runner === 0);
       lines.push(`Out at first by ${(forced?.margin ?? 0).toFixed(2)} s`);
+    } else if (drill.kind === 'flyBalls') {
+      lines.push(state.zone ? 'No catch. Batter safe at first' : 'Base hit');
     } else {
       const fielded = state.events.some((event) => event.kind === 'catch' && !event.thrown && event.fielder === drill.position);
       const thrown = state.events.some((event) => event.kind === 'throw');
@@ -295,14 +345,16 @@ export class FieldingPractice {
       if (!fielded) lines.push('Through for a base hit');
       else if (!thrown) lines.push('Safe at first, no throw');
       else if (taken && safe) lines.push(`Safe at first, the throw was ${(taken.at - safe.at).toFixed(2)} s late`);
-      else lines.push('Wild throw, safe at first');
+      else lines.push('Safe at first');
     }
     for (const event of state.events) {
-      if (event.kind === 'out' && event.runner !== 0 && event.base !== undefined) lines.push(`Forced out at ${BASE_NAMES[event.base] ?? 'the bag'}`);
+      if (event.kind !== 'out' || event.runner === 0 || event.runner === undefined || event.base === undefined) continue;
+      const how = event.doubledOff ? 'doubled off' : event.tag ? 'tagged out' : 'forced out';
+      lines.push(`${RUNNER_NAMES[event.runner] ?? 'Runner'} ${how} at ${BASE_NAMES[event.base] ?? 'the bag'} by ${(event.margin ?? 0).toFixed(2)} s`);
     }
     if (state.runs > 0) lines.push(`${state.runs} run${state.runs > 1 ? 's' : ''} scored`);
     this.say(lines.join('. '));
-    this.ruling = out ? 'OUT' : 'SAFE';
+    this.ruling = state.outs > 0 ? 'OUT' : 'SAFE';
     this.rulingId++;
     this.released = false;
     this.enter('result');

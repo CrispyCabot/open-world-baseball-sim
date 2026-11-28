@@ -23,7 +23,7 @@ export const FLY_BALL_TUNING = {
   /** Seconds after contact before the circle shows. */
   circleDelay: [0, 1.6] as Knob,
   /** Metres the base hits land or roll off the line to the fielder. */
-  hitSpread: [3, 13] as Knob,
+  hitSpread: [6, 14] as Knob,
 };
 
 export function tune(knob: Knob, difficulty: number): number {

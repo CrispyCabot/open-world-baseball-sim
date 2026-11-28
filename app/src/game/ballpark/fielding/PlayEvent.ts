@@ -12,6 +12,9 @@ export interface PlayEvent {
   diving?: boolean;
   /** A catch of a thrown ball rather than the batted one. */
   thrown?: boolean;
-  /** Seconds the runner was still short of the bag when forced out. */
+  /** An out made by tagging the runner off the bag, or by beating them back to it after a catch. */
+  tag?: boolean;
+  doubledOff?: boolean;
+  /** Seconds the runner was still short of the bag when put out. */
   margin?: number;
 }

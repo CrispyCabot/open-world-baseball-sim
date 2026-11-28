@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 
-/** A throw: the field-space point on the ground it is aimed over, and how hard it is thrown (0 to 1). */
+/** A throw exactly as its thrower makes it: the field-space direction it leaves the hand in (unit length, elevation included) and how hard (0 to 1). */
 export interface ThrowIntent {
-  target: THREE.Vector3;
+  direction: THREE.Vector3;
   power: number;
 }

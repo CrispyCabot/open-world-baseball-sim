@@ -386,7 +386,9 @@ export function App() {
   const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
   const boostKey = keyLabel(controls.keys.sprint[0] ?? 'ShiftLeft');
   const shownPrompt = touchDevice
-    ? prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive')
+    ? park?.autoThrow
+      ? 'Drag to look along the throw, tap a fielder to throw to them'
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive')
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ'));
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
@@ -395,7 +397,7 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} />
+        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} />
       )}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
@@ -409,11 +411,17 @@ export function App() {
       )}
       {playing && park?.board && game && (
         <div className="game__board">
-          <h2>Ballpark board</h2>
-          {park.owned && <p className="game__owned">You own this ballpark.</p>}
-          <p className="game__difficulty">Pitching difficulty {park.difficulty} of 100</p>
+          <h2>{park.boardTitle}</h2>
+          {park.boardNote && <p className="game__difficulty">{park.boardNote}</p>}
           {park.options.map((option) => (
-            <button type="button" key={option.key} className="game__option" disabled={option.disabled} {...pressHandlers(() => game.chooseBoard(option.key))}>
+            <button
+              type="button"
+              key={option.key}
+              className={`game__option${option.selected ? ' game__option--selected' : ''}`}
+              disabled={option.disabled}
+              aria-pressed={option.selected ?? undefined}
+              {...pressHandlers(() => game.chooseBoard(option.key))}
+            >
               <kbd>{option.key}</kbd>
               {option.label}
             </button>
