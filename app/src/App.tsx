@@ -10,6 +10,7 @@ import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
+import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
@@ -331,7 +332,7 @@ export function App() {
           {park.owned && <p className="game__owned">You own this ballpark.</p>}
           <p className="game__difficulty">Pitching difficulty {park.difficulty} of 100</p>
           {park.options.map((option) => (
-            <button type="button" key={option.key} className="game__option" disabled={option.disabled} onClick={() => game.chooseBoard(option.key)}>
+            <button type="button" key={option.key} className="game__option" disabled={option.disabled} {...pressHandlers(() => game.chooseBoard(option.key))}>
               <kbd>{option.key}</kbd>
               {option.label}
             </button>
@@ -353,14 +354,14 @@ export function App() {
           <span className="game__spacer" />
           {playing && (
             <>
-              <button type="button" className="game__chip" onClick={() => setMapOn((on) => !on)}>
+              <button type="button" className="game__chip" {...pressHandlers(() => setMapOn((on) => !on))}>
                 {mapOn ? 'Hide map' : 'Map'}
               </button>
-              <button type="button" className="game__chip" onClick={() => game?.input.onToggleNight()}>
+              <button type="button" className="game__chip" {...pressHandlers(() => game?.input.onToggleNight())}>
                 {night ? 'Day' : 'Night'}
               </button>
               {touchDevice && (
-                <button type="button" className="game__chip" onClick={pause}>
+                <button type="button" className="game__chip" {...pressHandlers(pause)}>
                   Pause
                 </button>
               )}
