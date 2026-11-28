@@ -1,8 +1,8 @@
-import type * as THREE from 'three';
-import type { BattedBall } from '../BattedBall.js';
-import type { PlayState } from './PlayState.js';
+import type { Count } from '../Count.js';
+import type { Pitch } from '../Pitch.js';
+import type { SwingDecision } from '../SwingDecision.js';
 
-/** Decides what the batter does with a pitch as it reaches the contact plane: a batted ball, or null to take it. */
+/** Decides what the batter does with a thrown pitch, asked once any time before it reaches the plate. */
 export interface BatterController {
-  swing(play: PlayState, ball: THREE.Vector3, velocity: THREE.Vector3): BattedBall | null;
+  swing(count: Count, pitch: Pitch): SwingDecision;
 }

@@ -6,7 +6,7 @@ import type { BatPose } from '../BatPose.js';
 import { MOUND, PITCHER, toWorld } from '../field.js';
 import { flyBall } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
-import { PITCH_STEP, pathAt, throwPitch } from '../pitching.js';
+import { PITCH_STEP, crossing, throwPitch } from '../pitching.js';
 import type { BatterController } from './BatterController.js';
 import { CoverBot } from './CoverBot.js';
 import { runnersOn } from './drills.js';
@@ -205,7 +205,8 @@ export class FieldingPractice {
         const t = since / WINDUP_TIME;
         this.view.pitcherPose(Math.min(1, t));
         if (t >= RELEASE_AT) {
-          const plan = this.pitcher.plan(play.state);
+          const plan = this.pitcher.plan({ balls: 0, strikes: 0, outs: play.state.outs });
+          if (!plan) break;
           const pitch = throwPitch(plan.kind, plan.fastball, RELEASE, plan.target);
           this.pitch = pitch;
           play.launch('pitch', pitch.path, PITCH_STEP, pitch.path.length);
@@ -315,9 +316,8 @@ export class FieldingPractice {
   }
 
   private contact(play: FieldingPlay, pitch: Pitch) {
-    const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
-    const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);
-    const batted = this.batter?.swing(play.state, ball, velocity);
+    const { ball } = crossing(pitch);
+    const batted = this.batter?.swing({ balls: 0, strikes: 0, outs: play.state.outs }, pitch).batted;
     if (!batted) return;
     const result = flyBall(ball, batted.velocity, batted.spin);
     const { drill } = this;

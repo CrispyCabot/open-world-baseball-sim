@@ -100,6 +100,7 @@ export const snapshotSchema = z.object({
   difficulty,
   groundBallDifficulty: difficulty,
   flyBallDifficulty: difficulty,
+  pitchingDifficulty: difficulty,
   throwMode: z.enum(THROW_MODES).default('manual'),
   stadium: stadiumStateSchema.prefault({}),
   playerStats: playerStatsSchema.prefault({}),

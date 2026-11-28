@@ -186,6 +186,7 @@ export class Game {
       difficulty: this.ballpark.difficulty,
       groundBallDifficulty: this.ballpark.groundBallDifficulty,
       flyBallDifficulty: this.ballpark.flyBallDifficulty,
+      pitchingDifficulty: this.ballpark.pitchingDifficulty,
       throwMode: this.ballpark.throwMode,
       night: this.night,
       minimap,
@@ -222,6 +223,7 @@ export class Game {
     this.ballpark.difficulty = snapshot.difficulty;
     this.ballpark.groundBallDifficulty = snapshot.groundBallDifficulty;
     this.ballpark.flyBallDifficulty = snapshot.flyBallDifficulty;
+    this.ballpark.pitchingDifficulty = snapshot.pitchingDifficulty;
     this.ballpark.throwMode = snapshot.throwMode;
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.stadium.restore(snapshot.stadium);
@@ -261,7 +263,7 @@ export class Game {
   /** Widens the view while boosting, so the speed reads even on a straight road. */
   private kickFov(dt: number) {
     this.fovKick += ((this.driving?.boostGlow ?? 0) - this.fovKick) * Math.min(1, dt * 4);
-    const fov = FOV + BOOST_FOV * this.fovKick;
+    const fov = this.rig.fov(FOV + BOOST_FOV * this.fovKick);
     if (Math.abs(fov - this.camera.fov) < 0.02) return;
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
@@ -276,6 +278,11 @@ export class Game {
   /** Picks an option on the ballpark board, for touch screens and clicks. */
   chooseBoard(option: number) {
     this.ballpark.choose(option);
+  }
+
+  /** Picks a pitch on the mound by its number, for the touch picker. */
+  pickPitch(key: number) {
+    this.ballpark.choose(key);
   }
 
   /** What the ballpark management screen shows. */

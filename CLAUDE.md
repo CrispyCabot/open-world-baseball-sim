@@ -87,12 +87,14 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   is visible and focused counts as an Esc press. Other unlocks pause as before.
 - Calls within `ESCAPE_PRESS_MS` of the last are the same press (a browser
   that sends both the key and the unlock), so one press never closes a screen
-  and then pauses; the unlock after a board close only re-requests the lock.
+  and then pauses. Closing a screen with Esc can relock during that same press
+  and the browser then drops the lock, so an unlock right after a press that
+  went back to play (`backToPlay`) shows the Click to resume layer.
 - `enter` sets mode `playing` at once and requests the lock. Chrome refuses a
   request without a user gesture after the user pressed Esc to unlock (and for
   about 1.25 s after), and Esc keydown is not a gesture; it allows one after
-  the page's own `exitPointerLock`, so closing Ballpark Management relocks
-  directly. On a refusal (`lockRefused`) the game keeps running with the
+  the page's own `exitPointerLock`, so closing Ballpark Management with its
+  Close button relocks directly. On a refusal (`lockRefused`) the game keeps running with the
   `game__relock` "Click to resume" layer, a full-screen button over everything
   whose pointerdown asks again (as does any other key press). Touch never locks, so none of this applies there.
 
@@ -141,11 +143,11 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   practice time, player, camera, vehicle in use, every live fleet vehicle's
   pose, damage, wreck flag and first 12 dents (by `Fleet` creation-order id),
   the bat, the difficulty of each practice (`difficulty` for batting,
-  `groundBallDifficulty`, `flyBallDifficulty`) and the `throwMode` (`manual`
+  `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, minimap, `playerStats` (Strength, Contact,
   Speed, each defaulting to 20), stats and play time. The damage
-  fields, difficulties, throw mode and stadium carry zod defaults (25, 25, 25,
+  fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves a layout 1 save to `STADIUM_LAYOUT`
   (2): west plots bought below Minor Leagues become the centre field plots, and
@@ -343,7 +345,15 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     361 ft and 269 ft, Major and Space 400 ft and 330 ft. `fenceReach(x, z)`,
     `fenceNormal`, `fenceLine`, `sideWall` and `foulPole` read it, so the
     fences, ball flight, home runs, fielders, drills and minimap all follow
-    the tier. `FieldLook.infield` is `grass` for College, Minor and Major
+    the tier. `fenceNumbers.ts` paints the distance in feet (`feet`, to the
+    foot) on the fence's inner face down each line (1.5 m fair of the pole point from `FIELD_SHAPE`, room for a bigger pole), in
+    the power alleys (30 degrees off centre), the gaps (15, left off when they
+    read the same as both neighbours, as on the 250 ft arc) and in centre,
+    read from `fenceReach`. It is one mesh with a digit atlas painted on the
+    wall's own colour (the cap colour glowing for a `capGlow` tier), each digit
+    a quad whose edges sit on the wall line, built in `buildFence`, so it is
+    rebuilt with the field on every tier change. It adds no collider.
+    `FieldLook.infield` is `grass` for College, Minor and Major
     Leagues (dirt only on the base paths, cut-outs and mound) and `dirt`
     for the rest.
   - `Ballpark.ts`: the bat (on a rack, carried in the right hand, or set
@@ -357,15 +367,16 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     line (`BallparkHud.boardTitle`, `boardNote`). The main screen: 1 Purchase
     practice time ($50 for 10 more minutes on the one clock every practice
     uses; hidden once the field is owned, when practice is free), 2 batting
-    practice, 3 ground ball practice and 4 fly ball practice (each starts or
-    stops that practice, stopping any other, and is disabled while there is
-    no time), 5 Difficulty, 6 buy the ballpark (until owned) and, once owned,
-    9 Ballpark Management (see below). The Difficulty screen keeps the board
-    open: 1 Batting, 2 Ground balls and 3 Fly balls pick which practice the
-    steps change (the picked one is `BoardOption.selected`, drawn gold) and
-    show each one's level of 100; 4 to 7 change it by -10, -1, +1 and +10 (a
-    batting step that changes the bat's size says so in a notice); 8 switches
-    throwing between Manual and Automatic (see Fielding); 9 goes back. The bat model (`bat.ts`, `reshapeBat`)
+    practice, 3 ground ball practice, 4 fly ball practice and 5 pitching
+    practice (each starts or stops that practice, stopping any other, and is
+    disabled while there is no time), 6 Difficulty, 7 buy the ballpark (until
+    owned) and, once owned, 9 Ballpark Management (see below). The Difficulty
+    screen keeps the board open: 1 Batting, 2 Ground balls, 3 Fly balls and 4
+    Pitching pick which practice the steps change (the picked one is
+    `BoardOption.selected`, drawn gold) and show each one's level of 100; 5 to
+    8 change it by -10, -1, +1 and +10 (a batting step that changes the bat's
+    size says so in a notice); 9 switches throwing between Manual and
+    Automatic (see Fielding); 0 goes back (`Input` reads digits 0 to 9). The bat model (`bat.ts`, `reshapeBat`)
     follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
@@ -388,9 +399,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     pitcher's choice: at 1 nearly all fastballs down the middle, at 100 about
     half fastballs with curveballs and changeups, corners and chase pitches
     (about 64% strikes). Only pitch choice and location are random.
-  - `pitching.ts`: `PITCHES` (fastball, changeup at 0.86 and curveball at
-    0.78 of the fastball, each with rpm and a spin axis for a right-handed
-    pitcher) and `throwPitch`, which flies the pitch with gravity, drag and
+  - `pitching.ts`: `PITCHES` (fastball, sinker at 0.97, slider at 0.88,
+    changeup at 0.86 and curveball at 0.78 of the fastball, each with rpm and
+    a spin axis for a right-handed pitcher; batting practice throws no sinkers
+    or sliders) and `throwPitch` (an optional share of the full spin, which
+    `PitchPlan.spin` carries), plus `crossing`, the ball and velocity at the
+    contact plane, which flies the pitch with gravity, drag and
     Magnus at 480 Hz, re-aims the release velocity until it crosses the
     contact plane (`CONTACT_Z`) at the planned spot, bounces it on the dirt
     and runs it to the backstop. It also makes the call and the marker spot.
@@ -443,7 +457,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   zod default so controls saved before it existed still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
-  Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
+  Use, Jump (brake while driving) and, while batting, Swing (Pitch on the mound); dragging aims.
   While fielding, Dive, and once the ball is in hand Throw (held for power)
   in manual throwing; in automatic throwing there is no Throw button and a
   tap (under 10 px and 350 ms on the look layer) on a fielder throws to them
@@ -462,8 +476,10 @@ itself is plain data.
   returns a `FielderIntent` (ground move direction, sprint, dive, jump, an optional
   `ThrowIntent`, a point to face while standing, and whether they play the
   batted ball and take throws), `RunnerController` returns a `RunnerIntent`
-  (a goal in metres round the bases), `PitcherController.plan` a `PitchPlan`
-  and `BatterController.swing` a `BattedBall` or null. The player and the bots
+  (a goal in metres round the bases), `PitcherController.plan(count)` a
+  `PitchPlan` or null (not ready yet), and `BatterController.swing(count,
+  pitch)` a `SwingDecision` (swing or take, timing, the `BattedBall` or null);
+  `Count` is balls, strikes and outs. The player and the bots
   go through the same intents, so a dive, a throw and a catch work the same
   for both. Bots set `jump` false for now.
 - A `ThrowIntent` is the throw exactly as made: the unit direction it leaves
@@ -614,6 +630,50 @@ itself is plain data.
   `fieldBatted` when it is their ball) and dives with the same intents, and
   keep outs and innings in a game state above `PlayState`.
 
+## Pitching (`app/src/game/ballpark/pitching/`)
+
+Pitching practice, board option 5: the player pitches to a bot batter on the
+practice clock, with its own difficulty (`pitchingDifficulty`). Both sides go
+through the fielding controllers, so either can later be a bot or the player.
+
+- `PlayerPitcher` (a `PitcherController`): 1 to 5 or the touch picker choose
+  4-seam fastball, sinker, curveball, slider or changeup (`PITCH_MENU`). The
+  mouse (or a drag on touch) steers the aim inside the zone area. Pressing
+  left click (or holding the touch Pitch button, `Input.touchSwing`) starts
+  the load and knocks the aim `offset` metres off at a random angle; power
+  rises over `charge` seconds, full power can be held `hold` seconds more,
+  and letting go (or running out of time) throws. The plan is the aim plus
+  `scatter`, the fastball speed from `ARM` (29 to 41 m/s by power, times
+  `throwSpeedFactor`) and a spin share that grows with power. `offset`,
+  `charge`, `hold` and `scatter` are [easiest, hardest] knobs in `tuning.ts`.
+- `BatterBot` (a `BatterController`) reads each pitch with part of its break
+  hidden (`misread` times the pitch's `DECEPTION`, plus `readSpread`),
+  swings by where it read the pitch against the zone (`zoneSwing`, `chase`
+  falling off over `chaseFalloff`) and the count (protects with two strikes,
+  takes at 3-0, more aggressive ahead), times the swing for the speed it
+  expects (it learns the pitcher's speed with `adapt` and adjusts to a speed
+  change by `adjust`, plus `timingSpread`) and meets the ball with the same
+  `batContact` as the player (`aimSpread`, `power`, `LOFT` under the ball).
+  `meet()` starts a new batter. All of it scales with the difficulty, from a
+  free swinger with a slow bat to a patient hitter who squares it up.
+- `defence.ts` `judgeBattedBall` flies the batted ball (`flyBall`, the live
+  field shape) against an imagined nine-man defence: caught in the air (a
+  foul only on a pop-up), thrown out at first against a 4.1 s runner, an
+  infield single, or a single, double or triple by where and when an
+  outfielder gets to it; over the fence is a home run.
+- `PitchingPractice` runs it: the player stands on the mound (`BallparkStep.
+  body`) with the camera behind them looking in at the zone
+  (`CameraView.fov` narrows the lens; the live ball gets a high view from
+  behind home), a crouched catcher and three bot batters taking turns in the
+  box. `TargetView` draws the zone, the gold reticle, the intended spot, a
+  power meter and a time fuse on the contact plane, and marks the last pitch.
+  It keeps the count, outs and innings, and calls balls, strikes, walks, hit
+  batters, strikeouts and batted-ball results (`ruling` STRIKEOUT, OUT, WALK,
+  HIT BY PITCH, HIT or HOME RUN). `PitchingHud` feeds `ui/PitchingBoard.tsx`,
+  the scoreboard (balls, strikes, outs, inning, K, BB, H, HR, pitch count)
+  and the pitch picker. Walking off the mound between pitches puts it on
+  hold; E resumes.
+
 ## Ballpark management (`app/src/game/ballpark/management/`)
 
 - The data is in `packages/shared/src/stadium.ts`: `STADIUM_TIERS` (Sandlot,
@@ -685,8 +745,8 @@ itself is plain data.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
   base tuning is the default player, and straight lines down to 1 and up to
   100. Strength: `batSpeedFactor` (0.93 to 1.18, exit speed) and
-  `throwSpeedFactor` (0.92 to 1.16, every fielder's throw; pitching can use
-  it). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
+  `throwSpeedFactor` (0.92 to 1.16, every fielder's throw and the player's
+  pitches). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
   scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners).
 - `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
   (`speedScale`) and `Ballpark.setPlayerStats` (bat size and strength in
@@ -808,7 +868,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball and fly ball difficulty, throw mode, ballpark level, plots, facilities and player stats |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities and player stats |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

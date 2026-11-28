@@ -7,7 +7,7 @@ const STICK_RADIUS = 46;
 const TAP_MOVE = 10;
 const TAP_TIME = 350;
 
-export function TouchControls({ input, batting, boost, fielding, throwing, picking }: TouchControlsProps) {
+export function TouchControls({ input, batting, boost, fielding, throwing, picking, pitching }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -122,6 +122,17 @@ export function TouchControls({ input, batting, boost, fielding, throwing, picki
             onPointerCancel={() => (input.touchSwing = false)}
           >
             Swing
+          </button>
+        )}
+        {pitching && (
+          <button
+            type="button"
+            className="touch-button touch-button--swing"
+            onPointerDown={() => (input.touchSwing = true)}
+            onPointerUp={() => (input.touchSwing = false)}
+            onPointerCancel={() => (input.touchSwing = false)}
+          >
+            Pitch
           </button>
         )}
         {throwing && !picking && (

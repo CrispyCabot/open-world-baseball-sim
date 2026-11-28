@@ -22,6 +22,7 @@ export class CameraRig {
   private readonly fixed: CameraView = { from: new THREE.Vector3(), at: new THREE.Vector3() };
   private readonly lookTarget = new THREE.Vector3();
   private viewBlend = 0;
+  private fixedFov: number | null = null;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -56,6 +57,12 @@ export class CameraRig {
     return new THREE.Vector2(-Math.sin(this.yaw), -Math.cos(this.yaw));
   }
 
+  /** The field of view to use: the game's own, eased toward a fixed view's while the camera is on it. */
+  fov(base: number): number {
+    if (this.fixedFov === null) return base;
+    return THREE.MathUtils.lerp(base, this.fixedFov, THREE.MathUtils.smoothstep(this.viewBlend, 0, 1));
+  }
+
   /** Orbits the target; while a fixed view is given the camera eases onto it, and back to the orbit once it is gone. */
   update(dt: number, target: THREE.Vector3, height: number, obstacles: readonly THREE.Box3[], view: CameraView | null = null) {
     this.idle += dt;
@@ -82,6 +89,7 @@ export class CameraRig {
     if (view) {
       this.fixed.from.copy(view.from);
       this.fixed.at.copy(view.at);
+      this.fixedFov = view.fov ?? null;
     }
     this.viewBlend = THREE.MathUtils.clamp(this.viewBlend + (view ? dt : -dt) / VIEW_BLEND_TIME, 0, 1);
     const blend = THREE.MathUtils.smoothstep(this.viewBlend, 0, 1);
