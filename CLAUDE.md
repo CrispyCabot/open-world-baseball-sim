@@ -33,8 +33,9 @@ checks `infrastructure` and `app` on their own.
 
 Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
 (a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
-and runs three modes: `home` (Play or Continue, New game, load a profile),
-`playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
+and runs three modes: `home` (Play or Continue, New game, load a profile, and
+All profiles, which opens the profiles list on Home itself), `playing`
+(pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
 Controls). `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
@@ -44,6 +45,40 @@ green, gold, then red and pulses on fire), the interaction prompt (with the boun
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
 every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
+
+Home never shows the 3D world: no `Game` and no WebGL renderer exist there.
+`ui/HomeBackdrop.tsx` shows `assets/city-overview.*` full-bleed (`object-fit:
+cover`) under a soft dark gradient, picked up with `import.meta.glob` so the
+format can change; with no such file it draws `overview/topDownOverview.ts`
+(the minimap's flat drawing on a 2D canvas) instead. `App` builds the `Game`
+(two animation frames after the press, so Loading paints) only when Play or
+Continue is pressed or a profile is loaded, then takes the pointer lock (or
+falls back to the pause menu if the browser refuses it). Home from the pause
+menu takes one snapshot, autosaves it, keeps it on the session for Continue,
+and disposes the `Game` and its renderer. With no `Game`, saving (page hide,
+switching profile) uses that kept snapshot.
+
+- `game/overview/`: the Home picture. `captureOverview(build, options)` calls
+  `build()` for an `OverviewScene` (a root object and the `Box3` to frame),
+  renders it once on its own renderer at 2560x1440 in daylight (the `sky.ts`
+  `DAY` mood, sun shadows over the whole city, fog only past the city) and
+  resolves the canvas as a blob (PNG unless `type` says otherwise).
+  `frameBounds` aims the camera from `OVERVIEW_VIEW`'s yaw and pitch and solves
+  exactly for the nearest position that keeps all eight corners in view with
+  the margin (0.18, so wide phones that crop the image still show the city).
+  `baseCityScene` is the starting city: `City`, the `Ballpark` and the parked
+  `Fleet`, no player, traffic or HUD. To picture another player's city, write
+  a builder that restores their snapshot into the same pieces and pass it in.
+  `runCapture` is the `?capture=overview` page (`main.tsx` skips the app):
+  `format`, `width`, `height` and `quality` come from the query and it
+  downloads `city-overview.<format>`.
+- `app/scripts/capture-overview.mjs` (`npm run capture:overview`): starts Vite
+  on 127.0.0.1:5199, opens that page in headless Chromium through Playwright
+  with SwiftShader, saves the download to `app/src/assets/city-overview.webp`
+  (`--out`, `--width`, `--height`, `--quality`, default 0.82) and warns over
+  600 KB. Re-run it and commit the image whenever the city's look changes.
+- `game/sky.ts` (sky dome, `DAY`, `NIGHT`, `SUN_OFFSET`) and `game/dispose.ts`
+  (`disposeTree`) are shared by `Game` and the capture.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
   `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
@@ -156,7 +191,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   front or on the roof. While the vehicle burns the prompt says so and E bails
   out at any speed, leaving it rolling. `stepVehicles` updates traffic, then
   hands the driven vehicle's controls to `Crashes.simulate`.
-- `game/Minimap.ts`: draws the city from above once (blocks, buildings from
+- `game/Minimap.ts`: `drawCity` draws the city from above once (blocks, buildings from
   the tall colliders, the ballpark), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
   S and W round the rim. M or the Map chip hides it.

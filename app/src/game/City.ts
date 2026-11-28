@@ -135,8 +135,8 @@ export class City {
     this.add(road, false);
 
     const grass = grassTexture();
-    grass.repeat.set(150, 150);
-    const field = new THREE.Mesh(flat(new THREE.PlaneGeometry(1200, 1200)), new THREE.MeshStandardMaterial({ map: grass, roughness: 1 }));
+    grass.repeat.set(300, 300);
+    const field = new THREE.Mesh(flat(new THREE.PlaneGeometry(2400, 2400)), new THREE.MeshStandardMaterial({ map: grass, roughness: 1 }));
     field.position.y = -0.03;
     this.add(field, false);
   }
