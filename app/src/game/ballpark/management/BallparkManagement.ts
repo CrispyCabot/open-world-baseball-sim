@@ -1,0 +1,293 @@
+import {
+  FACILITIES,
+  FACILITY_MIN_TIER,
+  FACILITY_NAMES,
+  FACILITY_PRICES,
+  PLOT_NAMES,
+  PLOT_PRICES,
+  STADIUM_TIERS,
+  TIER_NAMES,
+  TIER_PLOTS,
+  TIER_PRICES,
+  formatMoney,
+  plotTier,
+  tierIndex,
+  type Facility,
+  type Plot,
+  type StadiumState,
+  type StadiumTier,
+} from '@owbs/shared';
+import * as THREE from 'three';
+import type { Area } from '../../Area.js';
+import { bake } from '../../bake.js';
+import type { City } from '../../City.js';
+import type { ColliderGrid } from '../../ColliderGrid.js';
+import { disposeTree } from '../../dispose.js';
+import type { Economy } from '../../Economy.js';
+import type { Minimap } from '../../Minimap.js';
+import { PlotMarkers } from '../../plots/PlotMarkers.js';
+import { PLOT_SPECS, TIER_EXPANSIONS } from '../../plots/plots.js';
+import type { Fleet } from '../../vehicles/Fleet.js';
+import type { Ballpark } from '../Ballpark.js';
+import { HOME, setFieldHalfWidth, toField } from '../field.js';
+import {
+  FACILITY_BLURBS,
+  OFFICE_DOOR,
+  buildBattingCages,
+  buildDugouts,
+  buildExecutiveOffices,
+  buildLights,
+  buildWeightRoom,
+  facilityAllowed,
+} from './facilities.js';
+import type { FacilityRow } from './FacilityRow.js';
+import type { LightRig } from './LightRig.js';
+import type { ManagementAction } from './ManagementAction.js';
+import type { ManagementStep } from './ManagementStep.js';
+import type { ManagementView } from './ManagementView.js';
+import { ParkBuilder } from './ParkBuilder.js';
+import { buildStadium } from './stadium.js';
+import { FACILITY_SPOTS, TIER_LOOKS } from './tiers.js';
+import type { TierRow } from './TierRow.js';
+
+/** Always four spot lights in the scene, at zero while the lights are off, so no material ever recompiles. */
+const SPOTS = 4;
+const SPOT_LUX = 1.1;
+const SWITCH_REACH = 1.6;
+const SIGN_REACH = 3;
+const DOOR_REACH = 2.6;
+
+/** The ballpark as a business: its tier, the plots bought round it, its facilities and the lights switch. */
+export class BallparkManagement {
+  readonly group = new THREE.Group();
+  private tier: StadiumTier = 'sandlot';
+  private readonly plots = new Set<Plot>();
+  private readonly facilities = new Set<Facility>();
+  private lightsOn = false;
+  private readonly grown = new Set<StadiumTier>();
+  private readonly markers = new PlotMarkers();
+  private readonly spots: THREE.SpotLight[] = [];
+  private park: THREE.Group | null = null;
+  private parkColliders: THREE.Box3[] = [];
+  private rig: LightRig | null = null;
+  private readonly local = new THREE.Vector3();
+
+  constructor(
+    private readonly economy: Economy,
+    private readonly ballpark: Ballpark,
+    private readonly city: City,
+    private readonly fleet: Fleet,
+    private readonly grid: ColliderGrid,
+    private readonly minimap: Minimap,
+  ) {
+    for (let n = 0; n < SPOTS; n++) {
+      const spot = new THREE.SpotLight('#fff4e0', 0, 0, 0.7, 0.5, 2);
+      this.spots.push(spot);
+      this.group.add(spot, spot.target);
+    }
+    this.group.add(this.markers.group);
+    grid.add(this.markers.colliders);
+    this.refreshMarkers();
+  }
+
+  state(): StadiumState {
+    return { tier: this.tier, plots: [...this.plots], facilities: [...this.facilities], lightsOn: this.lightsOn };
+  }
+
+  restore(state: StadiumState) {
+    this.tier = state.tier;
+    for (const plot of state.plots) this.plots.add(plot);
+    for (const facility of state.facilities) this.facilities.add(facility);
+    this.lightsOn = state.lightsOn;
+    if (this.tier !== 'sandlot' || this.facilities.size > 0) this.rebuild();
+    else this.refreshMarkers();
+  }
+
+  private get owned(): boolean {
+    return this.economy.owns('ballpark');
+  }
+
+  private get nextTier(): StadiumTier | null {
+    return STADIUM_TIERS[tierIndex(this.tier) + 1] ?? null;
+  }
+
+  update(position: THREE.Vector3, interact: boolean): ManagementStep {
+    const at = toField(position, this.local);
+    const step: ManagementStep = { prompt: '', used: false };
+    this.refreshMarkers();
+    const { lightsSwitch } = FACILITY_SPOTS;
+    if (this.rig && Math.hypot(at.x - lightsSwitch.x, at.z - lightsSwitch.z) < SWITCH_REACH) {
+      step.prompt = `E  Turn the lights ${this.lightsOn ? 'off' : 'on'}`;
+      if (interact) {
+        this.lightsOn = !this.lightsOn;
+        this.applyLights();
+        this.ballpark.announce(this.lightsOn ? 'Lights on' : 'Lights off');
+        step.used = true;
+      }
+      return step;
+    }
+    if (this.facilities.has('executiveOffices') && Math.hypot(at.x - OFFICE_DOOR.x, at.z - OFFICE_DOOR.z) < DOOR_REACH) {
+      step.prompt = 'Executive offices: the doors open in a later update';
+      return step;
+    }
+    const plot = this.markers.near(position.x, position.z, SIGN_REACH);
+    if (!plot) return step;
+    const tier = TIER_NAMES[plotTier(plot)];
+    if (this.plots.has(plot)) {
+      step.prompt = `Your plot. The ballpark grows into it at ${tier}`;
+      return step;
+    }
+    if (!this.owned) {
+      step.prompt = `${PLOT_NAMES[plot]}, needed for ${tier}. Buy the ballpark first`;
+      return step;
+    }
+    step.prompt = `E  Buy the ${PLOT_NAMES[plot].toLowerCase()}: ${formatMoney(PLOT_PRICES[plot])}, needed for ${tier}`;
+    if (interact) {
+      step.used = true;
+      if (this.economy.spend(PLOT_PRICES[plot])) {
+        this.plots.add(plot);
+        this.refreshMarkers();
+        this.ballpark.announce(`Plot bought. Needed for ${tier}`);
+      } else this.ballpark.announce('Not enough money for this plot');
+    }
+    return step;
+  }
+
+  view(): ManagementView {
+    const current = tierIndex(this.tier);
+    const money = this.economy.money;
+    const tiers = STADIUM_TIERS.map((id, index): TierRow => {
+      const status = index < current ? 'built' : index === current ? 'current' : index === current + 1 ? 'next' : 'later';
+      const plots = TIER_PLOTS[id].map((plot) => ({
+        id: plot,
+        name: PLOT_NAMES[plot],
+        price: PLOT_PRICES[plot],
+        owned: this.plots.has(plot),
+        where: PLOT_SPECS[plot].where,
+      }));
+      const missing = plots.filter((plot) => !plot.owned).length;
+      const reason =
+        status !== 'next'
+          ? ''
+          : missing > 0
+            ? `Buy the ${missing === 1 ? 'plot' : `${missing} plots`} below first: walk up to the sale sign and press Use`
+            : money < TIER_PRICES[id]
+              ? 'Not enough money'
+              : '';
+      return { id, name: TIER_NAMES[id], blurb: TIER_LOOKS[id].blurb, price: TIER_PRICES[id], status, plots, canBuy: status === 'next' && reason === '', reason };
+    });
+    const facilities = FACILITIES.map((id): FacilityRow => {
+      const owned = this.facilities.has(id);
+      const allowed = facilityAllowed(id, this.tier);
+      const reason = owned ? '' : !allowed ? `Needs the ${TIER_NAMES[FACILITY_MIN_TIER[id]]} park` : money < FACILITY_PRICES[id] ? 'Not enough money' : '';
+      return { id, name: FACILITY_NAMES[id], blurb: FACILITY_BLURBS[id], price: FACILITY_PRICES[id], owned, canBuy: !owned && reason === '', reason };
+    });
+    return { money, tierName: TIER_NAMES[this.tier], tiers, facilities, lightsOwned: this.facilities.has('lights'), lightsOn: this.lightsOn };
+  }
+
+  /** Makes a purchase from the management screen and says how it went. */
+  act(action: ManagementAction): string {
+    if (!this.owned) return 'Buy the ballpark first';
+    if (action.kind === 'upgrade') {
+      const next = this.nextTier;
+      const row = this.view().tiers.find((tier) => tier.id === next);
+      if (!next || !row) return 'The ballpark is already at the top tier';
+      if (!row.canBuy || !this.economy.spend(TIER_PRICES[next])) return row.reason || 'Not enough money';
+      this.tier = next;
+      this.rebuild();
+      return `Upgraded to a ${TIER_NAMES[next]} ballpark`;
+    }
+    const { facility } = action;
+    const row = this.view().facilities.find((item) => item.id === facility);
+    if (!row || row.owned) return `${FACILITY_NAMES[facility]} already built`;
+    if (!row.canBuy || !this.economy.spend(FACILITY_PRICES[facility])) return row.reason || 'Not enough money';
+    this.facilities.add(facility);
+    this.rebuild();
+    return facility === 'lights' ? 'Lights built. The switch box is just past the backstop on the first base side' : `${FACILITY_NAMES[facility]} built`;
+  }
+
+  private refreshMarkers() {
+    const next = this.nextTier;
+    for (const plot of Object.keys(PLOT_SPECS) as Plot[]) {
+      const tier = plotTier(plot);
+      if (this.grown.has(tier)) this.markers.set(plot, 'built');
+      else if (this.plots.has(plot)) this.markers.set(plot, 'owned');
+      else this.markers.set(plot, this.owned && tier === next ? 'needed' : 'forSale');
+    }
+  }
+
+  private rebuild() {
+    const look = TIER_LOOKS[this.tier];
+    setFieldHalfWidth(look.fieldHalfWidth);
+    const field = this.ballpark.restyleField(look.field);
+    this.grid.remove(field.removed);
+    this.grid.add(field.added);
+    for (const tier of STADIUM_TIERS.slice(0, tierIndex(this.tier) + 1)) {
+      const grown = TIER_EXPANSIONS[tier];
+      if (!grown || this.grown.has(tier)) continue;
+      this.grid.remove(this.city.clearArea(grown.area, grown.blocks));
+      this.fleet.clearArea(grown.area);
+      this.grown.add(tier);
+    }
+
+    this.clearPark();
+    const builder = new ParkBuilder();
+    buildStadium(builder, look);
+    const has = (facility: Facility) => this.facilities.has(facility) && facilityAllowed(facility, this.tier);
+    this.rig = has('lights') ? buildLights(builder, this.tier, this.lightsOn) : null;
+    if (has('dugouts')) buildDugouts(builder, this.tier);
+    if (has('weightRoom')) buildWeightRoom(builder, this.tier);
+    if (has('battingCages')) buildBattingCages(builder, this.tier);
+    if (has('executiveOffices')) buildExecutiveOffices(builder, this.tier);
+    bake(builder.group);
+    this.park = builder.group;
+    this.parkColliders = builder.colliders;
+    this.group.add(this.park);
+    this.grid.add(this.parkColliders);
+    this.applyLights();
+    this.refreshMarkers();
+    const lots: Area[] = [...this.grown].flatMap((tier) => {
+      const grown = TIER_EXPANSIONS[tier];
+      return grown ? [grown.area] : [];
+    });
+    this.minimap.redraw([...this.city.colliders, ...this.parkColliders], lots);
+  }
+
+  private clearPark() {
+    if (!this.park) return;
+    this.grid.remove(this.parkColliders);
+    this.group.remove(this.park);
+    disposeTree(this.park);
+    if (this.rig) {
+      const halo = this.rig.halos[0]?.material;
+      halo?.map?.dispose();
+      halo?.dispose();
+    }
+    this.park = null;
+    this.parkColliders = [];
+  }
+
+  private applyLights() {
+    const rig = this.rig;
+    const on = !!rig && this.lightsOn;
+    const banks = rig ? [...rig.banks].sort((a, b) => a.at.z - b.at.z) : [];
+    const chosen = banks.length > SPOTS ? [...banks.slice(0, SPOTS / 2), ...banks.slice(-SPOTS / 2)] : banks;
+    this.spots.forEach((spot, index) => {
+      const bank = chosen[index];
+      if (!bank || !on) {
+        spot.intensity = 0;
+        return;
+      }
+      spot.position.copy(bank.at).add(HOME);
+      spot.target.position.copy(bank.aim).add(HOME);
+      spot.intensity = SPOT_LUX * bank.at.distanceToSquared(bank.aim);
+    });
+    if (!rig) return;
+    rig.lamp.emissiveIntensity = on ? 2.6 : 0;
+    rig.lamp.color.set(on ? '#fffaf0' : '#b9bcbf');
+    for (const halo of rig.halos) halo.visible = on;
+    rig.indicator.color.set(on ? '#2fd16b' : '#c0392b');
+    rig.indicator.emissive.set(on ? '#2fd16b' : '#c0392b');
+    rig.indicator.emissiveIntensity = on ? 1.6 : 0.5;
+  }
+}

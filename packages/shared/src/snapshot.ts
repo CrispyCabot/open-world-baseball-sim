@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DRILLS, PROPERTIES } from './economy.js';
+import { FACILITIES, PLOTS, STADIUM_TIERS } from './stadium.js';
 
 const finite = z.number().finite();
 
@@ -44,6 +45,15 @@ export const batStateSchema = z.object({
 });
 export type BatState = z.infer<typeof batStateSchema>;
 
+/** The ballpark's tier, the city plots bought for it, its facilities and whether its lights are on. */
+export const stadiumStateSchema = z.object({
+  tier: z.enum(STADIUM_TIERS).default('sandlot'),
+  plots: z.array(z.enum(PLOTS)).default([]),
+  facilities: z.array(z.enum(FACILITIES)).default([]),
+  lightsOn: z.boolean().default(false),
+});
+export type StadiumState = z.infer<typeof stadiumStateSchema>;
+
 /** Everything needed to put a game back exactly where it was saved. */
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
@@ -60,6 +70,7 @@ export const snapshotSchema = z.object({
   night: z.boolean(),
   minimap: z.boolean(),
   difficulty: z.number().int().min(MIN_DIFFICULTY).max(MAX_DIFFICULTY).default(DEFAULT_DIFFICULTY),
+  stadium: stadiumStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
 });

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { Area } from './Area.js';
 import { BASE_PATH, HOME, MOUND, fenceLine } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCKS, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
@@ -19,7 +20,7 @@ export const MAP_COLOURS = {
 };
 
 /** Draws the city once, from above, for the minimap to crop and turn. */
-export function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
+export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[] = []): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(EDGE * 2 * PIXELS_PER_METRE);
   canvas.height = canvas.width;
@@ -43,11 +44,13 @@ export function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
     }
   }
 
-  const { x0, x1, z0, z1 } = BALLPARK_LOT;
-  ctx.fillStyle = MAP_COLOURS.pavement;
-  ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
-  ctx.fillStyle = MAP_COLOURS.grass;
-  ctx.fillRect(x0 + 2.5, z0 + 2.5, x1 - x0 - 5, z1 - z0 - 5);
+  for (const lot of [BALLPARK_LOT, ...lots]) {
+    const { x0, x1, z0, z1 } = lot;
+    ctx.fillStyle = MAP_COLOURS.pavement;
+    ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
+    ctx.fillStyle = lot === BALLPARK_LOT ? MAP_COLOURS.grass : MAP_COLOURS.plaza;
+    ctx.fillRect(x0 + 2.5, z0 + 2.5, x1 - x0 - 5, z1 - z0 - 5);
+  }
   ctx.fillStyle = MAP_COLOURS.dirt;
   ctx.beginPath();
   ctx.arc(HOME.x, HOME.z + MOUND, 29, 0, Math.PI * 2);
@@ -75,11 +78,16 @@ export function drawCity(buildings: readonly THREE.Box3[]): HTMLCanvasElement {
 
 /** A round map that turns with the camera, with the player in the middle and N, E, S and W round the rim. */
 export class Minimap {
-  private readonly city: HTMLCanvasElement;
+  private city: HTMLCanvasElement;
   private canvas: HTMLCanvasElement | null = null;
 
   constructor(buildings: readonly THREE.Box3[]) {
     this.city = drawCity(buildings);
+  }
+
+  /** Draws the city again, after the ballpark has grown over some of it. */
+  redraw(buildings: readonly THREE.Box3[], lots: readonly Area[]) {
+    this.city = drawCity(buildings, lots);
   }
 
   attach(canvas: HTMLCanvasElement | null) {

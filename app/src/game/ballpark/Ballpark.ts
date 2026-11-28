@@ -14,12 +14,14 @@ import {
 } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
+import { disposeTree } from '../dispose.js';
 import type { Economy } from '../Economy.js';
 import type { Player } from '../Player.js';
 import type { BallparkHud } from './BallparkHud.js';
 import { BallparkField } from './BallparkField.js';
 import type { BallparkStep } from './BallparkStep.js';
 import type { BoardOption } from './BoardOption.js';
+import type { FieldLook } from './FieldLook.js';
 import { createBat, reshapeBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
 import { FLY_BALL_DRILL, GROUND_BALL_DRILL } from './fielding/drills.js';
@@ -35,6 +37,8 @@ const STEP_OUT = 0.4;
 const STANCE_SETTLE = 0.5;
 const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
 const ZONE_CENTRE = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
+/** The board key that opens the ballpark management screen once the ballpark is owned. */
+export const MANAGE_KEY = 9;
 const DIFFICULTY_STEPS: [number, number][] = [
   [3, -10],
   [4, -1],
@@ -58,7 +62,8 @@ function clock(seconds: number): string {
 /** Ties the field, the bat, the board and batting practice to the player. */
 export class Ballpark {
   readonly group = new THREE.Group();
-  readonly field = new BallparkField();
+  field = new BallparkField();
+  private manageId = 0;
   private readonly practice = new BattingPractice();
   private readonly fielding = new FieldingPractice();
   private readonly bat = createBat(this.practice.bat);
@@ -171,6 +176,7 @@ export class Ballpark {
       throwing: this.fielding.aiming,
       ruling: this.fielding.ruling,
       rulingId: this.fielding.rulingId,
+      manageId: this.manageId,
     };
   }
 
@@ -215,6 +221,7 @@ export class Ballpark {
             : `${name}: ${formatMoney(price)} for ${minutes} minutes`;
       options.push({ key, label, disabled: !running && !owned && left <= 0 && economy.money < price });
     }
+    if (owned) options.push({ key: MANAGE_KEY, label: 'Ballpark Management', disabled: false });
     return options;
   }
 
@@ -223,11 +230,31 @@ export class Ballpark {
     this.noticeId++;
   }
 
+  /** Shows a notice from something else at the ballpark, such as buying a plot or the lights switch. */
+  announce(text: string) {
+    this.say(text);
+  }
+
+  /** Rebuilds the field of play in a tier's look; returns the colliders that went and the ones that came. */
+  restyleField(look: FieldLook): { removed: THREE.Box3[]; added: THREE.Box3[] } {
+    const old = this.field;
+    this.field = new BallparkField(look);
+    this.group.remove(old.group);
+    disposeTree(old.group);
+    this.group.add(this.field.group);
+    return { removed: old.colliders, added: this.field.colliders };
+  }
+
   choose(option: number) {
     if (!this.boardOpen) return;
     const drill = DRILL_OPTIONS.find(([key]) => key === option)?.[1];
     if (drill) {
       this.chooseDrill(drill);
+      return;
+    }
+    if (option === MANAGE_KEY && this.economy.owns('ballpark')) {
+      this.manageId++;
+      this.boardOpen = false;
       return;
     }
     if (option === 1 && this.fielding.active) this.fielding.stop();

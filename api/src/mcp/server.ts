@@ -3,6 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   DEFAULT_DIFFICULTY,
   PROPERTIES,
+  TIER_NAMES,
   formatMoney,
   type Profile,
   type ProfileSummary,
@@ -65,6 +66,9 @@ function describeProfile(p: Profile) {
     longestHomeRunFeet: snapshot.stats.longestHomeRunFeet,
     battingPracticeSecondsLeft: Math.round(snapshot.practiceSecondsLeft),
     battingDifficulty: snapshot.difficulty ?? DEFAULT_DIFFICULTY,
+    ballparkLevel: TIER_NAMES[snapshot.stadium?.tier ?? 'sandlot'],
+    ballparkPlots: snapshot.stadium?.plots ?? [],
+    ballparkFacilities: snapshot.stadium?.facilities ?? [],
   };
 }
 
@@ -103,7 +107,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        'Summarises one save profile: money, what it owns, home runs, longest home run, play time and batting practice time left.',
+        'Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, home runs, longest home run, play time and batting practice time left.',
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },

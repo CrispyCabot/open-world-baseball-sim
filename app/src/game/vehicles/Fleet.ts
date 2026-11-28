@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Area } from '../Area.js';
 import { BLOCKS, PARK_BLOCK, PARKING_OFFSET, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
 import { createRandom, pick, type Random } from '../random.js';
 import { FleetMesh } from './FleetMesh.js';
@@ -12,6 +13,8 @@ const GAP = 2.4;
 const SHOWCASE_GAP = 3.2;
 const DENSITY = 0.45;
 const ENTER_REACH = 1.6;
+/** Where cleared vehicles go: far outside the world, so nothing ever reaches them. */
+const RETIRED = 100_000;
 
 interface Curb {
   road: number;
@@ -118,6 +121,16 @@ export class Fleet {
     vehicle.baked = false;
     this.group.add(vehicle.build(true));
     this.live.push(vehicle);
+  }
+
+  /** Takes every parked vehicle inside the area off the street for good; ones the player has moved stay. */
+  clearArea(area: Area) {
+    for (const vehicle of [...this.parked]) {
+      if (vehicle.x <= area.x0 || vehicle.x >= area.x1 || vehicle.z <= area.z0 || vehicle.z >= area.z1) continue;
+      this.parked.splice(this.parked.indexOf(vehicle), 1);
+      this.mesh.remove(vehicle);
+      vehicle.setPose(RETIRED, RETIRED, 0);
+    }
   }
 
   private place(spec: VehicleSpec, x: number, z: number, heading: number) {

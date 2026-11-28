@@ -36,8 +36,15 @@ export function feet(metres: number): number {
   return Math.round(metres / FOOT);
 }
 
-/** Half the width the fences may use, so they stay inside the lot. */
-export const FIELD_HALF_WIDTH = (BALLPARK_LOT.x1 - BALLPARK_LOT.x0) / 2 - LOT_MARGIN;
+/** Half the width the side fences stand apart at, inside the starting lot. */
+export const LOT_HALF_WIDTH = (BALLPARK_LOT.x1 - BALLPARK_LOT.x0) / 2 - LOT_MARGIN;
+
+/** Half the width the fences may use. A bigger park moves it out; every fence and the ball's flight read it live. */
+export let FIELD_HALF_WIDTH = LOT_HALF_WIDTH;
+
+export function setFieldHalfWidth(width: number) {
+  FIELD_HALF_WIDTH = width;
+}
 
 /** How far the outfield fence is from home plate in the direction of (x, z): a 250 ft arc cut off by the lot's sides. */
 export function fenceReach(x: number, z: number): number {
