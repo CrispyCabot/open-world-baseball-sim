@@ -145,7 +145,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, minimap, stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25, 25, 25,
-  manual), so older saves still load.
+  manual), so older saves still load. `StadiumState.layout` (default 1) is
+  the plot layout; `migrateStadium` moves a layout 1 save to `STADIUM_LAYOUT`
+  (2): west plots bought below Minor Leagues become the centre field plots, and
+  every built tier is given any plot it now needs.
   The stadium restores last, after the fleet's poses, because rebuilding it
   retires parked vehicles on absorbed plots.
   Traffic is not saved.
@@ -289,7 +292,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     and swaps in a live model with spinning, steering wheels, which stays live.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
   rectangular loops in both directions, driving on the right: the core's edge
-  roads (0 and 5), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
+  roads (0 and 5, detouring by road 6 past columns 4 and 5, since Minor
+  Leagues and up pave road 5 behind centre field; `EDGE_LOOP`), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
   the outermost roads (-2 and 7), 20 cars in all. New loops go after the
   existing ones so the seeded cars on the old loops stay the same. Each stops for
   the player, any live fleet vehicle in the lane, or a vehicle ahead in its
@@ -322,16 +326,31 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
   `BallparkField.ts` builds each piece (skinned dirt infield and mound, chalk,
-  a 250 ft by 8 ft outfield fence squared off where it meets the lot's sides,
-  foul poles 209 ft down the lines, side fences, a 6 m
-  backstop, the board, the bat rack) in field space (`field.ts`: origin at
+  an 8 ft outfield fence, side fences, a 6 m backstop, the board, the bat
+  rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
   or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
   are drawn larger than regulation so they read from the game camera; first
   and third sit wholly in fair territory with an edge on the foul line and
   their outer corner at the 90 ft mark.
-  - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
-    down wherever E is pressed), the board and the batter's box. The board
+  - The fence follows the live `FIELD_SHAPE` (`FieldShape`: centre and line
+    depths, a side wall's half width and how far the walls along the foul
+    lines stand off them; `Infinity` leaves a wall out), set by
+    `setFieldShape`, which also moves `CENTRE_FIELD`. The lot's shape is 250 ft
+    to centre squared off at the lot's sides (206 ft poles); Minor Leagues is
+    361 ft and 269 ft, Major and Space 400 ft and 330 ft. `fenceReach(x, z)`,
+    `fenceNormal`, `fenceLine`, `sideWall` and `foulPole` read it, so the
+    fences, ball flight, home runs, fielders, drills and minimap all follow
+    the tier. `FieldLook.infield` is `grass` for College, Minor and Major
+    Leagues (dirt only on the base paths, cut-outs and mound) and `dirt`
+    for the rest.
+  - `Ballpark.ts`: the bat (on a rack, carried in the right hand, or set
+    down wherever E is pressed). Before dugouts the rack is the field's own by
+    home; with dugouts `setRacks` takes each dugout's rack (`BatRack`), one bat
+    in each, and the field rack is hidden. E by any rack picks up its bat or
+    puts the carried one back; picking up another rack's bat returns a bat
+    left on the ground to its rack.
+    `Ballpark.ts` also has the board and the batter's box. The board
     (E opens it, E closes it) has two screens, each with a heading and a note
     line (`BallparkHud.boardTitle`, `boardNote`). The main screen: 1 Purchase
     practice time ($50 for 10 more minutes on the one clock every practice
@@ -526,8 +545,8 @@ itself is plain data.
     batter and every runner at once. `settled` is true then, or once nobody
     is running and no throw or fly is still in the air.
 - Nothing is random. Batted balls come from `flight.ts`'s `flyBall` (which,
-  like `keepInside`, reads the live `FIELD_HALF_WIDTH`, so a wider park
-  widens the play); `battedBalls.ts` makes a topspin grounder along a line or
+  like `keepInside`, reads the live `fenceReach`, so a bigger park
+  deepens the play); `battedBalls.ts` makes a topspin grounder along a line or
   solves a backspin fly's exit speed for a landing spot.
 - Difficulty knobs are pure data in `tuning.ts`, each an [easiest, hardest]
   pair read with `tune` (linear) or `tuneGeometric`:
@@ -604,37 +623,50 @@ itself is plain data.
   `Game.management()` (`ManagementView`). Buttons call `Game.manage(action)`
   (`ManagementAction`), which returns the note to show. Close or Esc returns to play.
 - `BallparkManagement.ts` owns the state and rebuilds the park on every
-  change: it sets the live `FIELD_HALF_WIDTH` in `field.ts` (an exported
-  `let`, so `flight.ts` and fielding read the new fence; only Major and Space
-  widen it from 44.5 m to 58 m), restyles `BallparkField` with the tier's
+  change: it calls `setFieldShape` with the tier's `shape` (an exported
+  `let` in `field.ts`, so `flight.ts` and fielding read the new fence),
+  restyles `BallparkField` with the tier's
   `FieldLook` (swapping its colliders in the grid), clears the city blocks of
   every tier built so far (`TIER_EXPANSIONS`), builds the stadium and the owned
   facilities with a `ParkBuilder` in field space, bakes them and adds their
   colliders to the grid. Each frame `update` handles the light switch, the
-  office door and plot buying.
+  office room prompt and plot buying.
 - `tiers.ts` is the look table: a `TierLook` per tier (field colours, palette,
   `StadiumPiece`s such as stands, scoreboards, buildings, grounds, arches,
-  halos and the Space Leagues rocket, light tower spots, dugout style) and
-  `FACILITY_SPOTS`. `stadium.ts` builds the pieces, `facilities.ts` builds
-  each facility in the tier's `FacilityStyle`. Every structure sits in foul
+  halos and the Space Leagues rocket, light tower spots, dugout style, field
+  `shape` and facility `spots`). `seats` pieces run along a line (down the
+  foul lines with `lineSeats`, behind the fence with `fenceSeats`) and `deck`
+  is a concourse slab. `stadium.ts` builds the pieces, `facilities.ts` builds
+  each facility in the tier's `FacilityStyle`. The weight room (third base
+  side) and batting cages (first base side) stand inside the walls in foul
+  ground past the dugouts, moving down the lines as the walls move out; the
+  offices stand past the right-centre fence. Every structure sits in foul
   territory or past the fence, clear of the board, bat rack, entrance and the
   fielding drill spots.
+- Dugouts are walk-in: a floor, back and end walls, a roof, a bench and a
+  front rail over the middle half, so the outer quarters are open.
 - Lights: the scene always holds 4 spot lights (intensity 0 when off), so the
   shader's light count never changes; `applyLights` aims them from the two
   nearest and two farthest towers. Lamp heads use an emissive material and
   additive halo sprites so lights read as on in daylight. The switch box is
-  just past the backstop on the first base side (`FACILITY_SPOTS.lightsSwitch`).
+  just past the backstop on the first base side (`LIGHTS_SWITCH`). The
+  offices' ceiling light is a fifth light that is always there (intensity 0
+  without offices).
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
   neighbouring block; `PlotMarkers` draws the sign and an outline, gold when a
-  plot is needed for the next tier, green once owned. The plots are core
-  blocks, so the outer rings leave two blocks of city beyond the west, east and
-  far east plots and south of the ballpark. Walk up and press E to
+  plot is needed for the next tier, green once owned. Minor Leagues needs the
+  two centre field plots south of the lot (signs on their north side) and
+  grows the field toward centre; Major Leagues needs the four west and east
+  plots, since 330 ft lines need the blocks either side; Space Leagues needs
+  the far east plots. The plots are core blocks, so the outer rings leave two
+  blocks of city beyond them. Walk up and press E to
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
   parked vehicles and colliders, and the stadium grows into it. The roads
   absorbed carry no traffic routes.
-- The executive offices are a shell for now: a building with a door and sign
-  on the west plot. Future office mechanics (staff, contracts and the like)
-  go inside it; the door prompt at `OFFICE_DOOR` is where to hook them in.
+- The executive offices hold one blank room you can walk into (a door gap,
+  walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
+  (staff, contracts and the like) go inside it; the prompt shown while
+  standing in `officeRoom.floor` is where to hook them in.
 
 ## Crashes and damage (`app/src/game/crash/`)
 

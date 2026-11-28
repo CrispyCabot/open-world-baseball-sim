@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DRILLS, PROPERTIES } from './economy.js';
-import { FACILITIES, PLOTS, STADIUM_TIERS } from './stadium.js';
+import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
 const finite = z.number().finite();
 
@@ -56,8 +56,29 @@ export const stadiumStateSchema = z.object({
   plots: z.array(z.enum(PLOTS)).default([]),
   facilities: z.array(z.enum(FACILITIES)).default([]),
   lightsOn: z.boolean().default(false),
+  layout: z.number().int().min(1).default(1),
 });
 export type StadiumState = z.infer<typeof stadiumStateSchema>;
+
+const OLD_MINOR_PLOTS: [Plot, Plot][] = [
+  ['westNorth', 'centreWest'],
+  ['westSouth', 'centreEast'],
+];
+
+/**
+ * Brings a stadium saved in an older plot layout up to date: a built tier owns every plot it now needs, and west plots
+ * bought towards Minor Leagues before it was built move to the centre field plots that Minor Leagues needs now.
+ */
+export function migrateStadium(state: StadiumState): StadiumState {
+  if (state.layout >= STADIUM_LAYOUT) return state;
+  const built = tierIndex(state.tier);
+  let plots = [...state.plots];
+  if (built < tierIndex('minorLeagues')) plots = plots.map((plot) => OLD_MINOR_PLOTS.find(([old]) => old === plot)?.[1] ?? plot);
+  for (const [tier, needed] of Object.entries(TIER_PLOTS)) {
+    if (tierIndex(tier as keyof typeof TIER_PLOTS) <= built) plots.push(...needed);
+  }
+  return { ...state, plots: [...new Set(plots)], layout: STADIUM_LAYOUT };
+}
 
 /** Everything needed to put a game back exactly where it was saved. */
 export const snapshotSchema = z.object({

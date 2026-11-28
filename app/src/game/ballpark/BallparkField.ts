@@ -11,12 +11,14 @@ import {
   BOARD,
   ENTRANCE,
   FENCE_HEIGHT,
-  FIELD_HALF_WIDTH,
+  FENCE_RADIUS,
+  FIELD_SHAPE,
   FOUL_ANGLE,
   HOME,
   MOUND,
   fenceLine,
   foulPole,
+  sideWall,
 } from './field.js';
 
 const COLLIDER_HEIGHT = 4;
@@ -29,6 +31,7 @@ function material(color: string, extra: THREE.MeshStandardMaterialParameters = {
 /** Today's look: a sandlot with a green fence, a chain-link backstop and plain grass. */
 export const SANDLOT_FIELD: FieldLook = {
   dirt: '#a8774f',
+  infield: 'dirt',
   fence: '#24452f',
   cap: '#f2c14e',
   capGlow: null,
@@ -42,6 +45,10 @@ export const SANDLOT_FIELD: FieldLook = {
 };
 
 const TRACK_WIDTH = 4.5;
+const BASE_PATH_WIDTH = 1.8;
+const BASE_CUTOUT = 2.7;
+const HOME_CIRCLE = 4;
+const GRASS_MOUND = 5.5;
 
 function stripeTexture([a, b]: [string, string]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -93,9 +100,8 @@ function boardTexture(): THREE.CanvasTexture {
 }
 
 /**
- * The static ballpark on its city lot: a skinned dirt infield, a 250 ft fence squared off by the lot's sides,
- * the backstop, the board and the bat rack. Everything is built in field space and moved to HOME, so later upgrades (stands, lights,
- * a scoreboard) can add pieces the same way.
+ * The field of play: the infield, the walls of the field shape in use (`FIELD_SHAPE`), the backstop, the board and,
+ * until the dugouts hold the bats, the bat rack. Everything is built in field space and moved to HOME.
  */
 export class BallparkField {
   readonly group = new THREE.Group();
@@ -109,18 +115,22 @@ export class BallparkField {
   private readonly post: THREE.MeshStandardMaterial;
   private readonly wood = material('#8a5a35');
 
-  constructor(private readonly look: FieldLook = SANDLOT_FIELD) {
+  constructor(
+    private readonly look: FieldLook = SANDLOT_FIELD,
+    rack = true,
+  ) {
     this.dirt = material(look.dirt, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.fence = material(look.fence, { roughness: look.padded ? 0.95 : 0.7 });
     this.cap = material(look.cap, { roughness: 0.6, emissive: look.capGlow ?? '#000000', emissiveIntensity: look.capGlow ? 1.6 : 0 });
     this.post = material(look.post, { roughness: 0.5, metalness: 0.4 });
     this.buildGround();
+    if (FIELD_SHAPE.centre > FENCE_RADIUS + 1) this.buildTurf(look.stripes?.[1] ?? '#5d9447');
     if (look.stripes) this.buildStripes(look.stripes);
     if (look.warningTrack) this.buildWarningTrack();
     this.buildFence();
     this.buildBackstop();
     this.buildBoard();
-    this.buildRack();
+    if (rack) this.buildRack();
     this.gate = this.solid(ENTRANCE[0], BACKSTOP_Z - 0.3, ENTRANCE[1], BACKSTOP_Z + 0.3, COLLIDER_HEIGHT, false);
     this.group.position.copy(HOME);
     bake(this.group);
@@ -146,7 +156,8 @@ export class BallparkField {
 
   /** A flat shape on the ground from field-space (x, z) points. */
   private patch(points: THREE.Vector2[], mat: THREE.Material, y = GROUND_Y) {
-    const shape = new THREE.Shape(points.map((point) => new THREE.Vector2(point.x, -point.y)));
+    const distinct = points.filter((point, n) => n === 0 || point.distanceTo(points[n - 1] ?? point) > 0.01);
+    const shape = new THREE.Shape(distinct.map((point) => new THREE.Vector2(point.x, -point.y)));
     this.mesh(new THREE.ShapeGeometry(shape, 24).rotateX(-Math.PI / 2), mat, 0, y, 0, false);
   }
 
@@ -175,11 +186,11 @@ export class BallparkField {
       infield.push(new THREE.Vector2(mound.x + Math.sin(angle) * reach, mound.y + Math.cos(angle) * reach));
     }
     infield.push(first);
-    this.patch(infield, this.dirt);
-    this.patch(
-      Array.from({ length: 40 }, (_, n) => new THREE.Vector2(Math.sin((n / 40) * Math.PI * 2) * 7.5, Math.cos((n / 40) * Math.PI * 2) * 7.5)),
-      this.dirt,
-    );
+    if (this.look.infield === 'grass') this.buildCutouts();
+    else {
+      this.patch(infield, this.dirt);
+      this.patch(this.circle(0, MOUND, 7.5), this.dirt);
+    }
     const path = (ENTRANCE[0] + ENTRANCE[1]) / 2;
     this.strip(new THREE.Vector2(path, BACKSTOP_Z + 1.5), new THREE.Vector2(path, BACKSTOP_Z - 3), 3, this.dirt, GROUND_Y);
 
@@ -216,6 +227,28 @@ export class BallparkField {
       this.strip(new THREE.Vector2(a, z0), new THREE.Vector2(b, z0), 0.06, this.chalk);
       this.strip(new THREE.Vector2(a, z1), new THREE.Vector2(b, z1), 0.06, this.chalk);
     }
+  }
+
+  private circle(x: number, z: number, radius: number): THREE.Vector2[] {
+    return Array.from({ length: 40 }, (_, n) => new THREE.Vector2(x + Math.sin((n / 40) * Math.PI * 2) * radius, z + Math.cos((n / 40) * Math.PI * 2) * radius));
+  }
+
+  /** A grass infield's dirt: the base paths, a cut-out round each base and home, and the mound. */
+  private buildCutouts() {
+    const corner = BASE_PATH * Math.SQRT1_2;
+    const bases = [new THREE.Vector2(0, 0), new THREE.Vector2(-corner, corner), new THREE.Vector2(0, corner * 2), new THREE.Vector2(corner, corner)];
+    bases.forEach((base, n) => {
+      const next = bases[(n + 1) % bases.length] ?? base;
+      this.strip(base, next, BASE_PATH_WIDTH, this.dirt, GROUND_Y);
+      this.patch(this.circle(base.x, base.y, n === 0 ? HOME_CIRCLE : BASE_CUTOUT), this.dirt);
+    });
+    this.patch(this.circle(0, MOUND, GRASS_MOUND), this.dirt);
+  }
+
+  /** Grass over everything inside the walls, for a park grown past the lot's own lawn. */
+  private buildTurf(colour: string) {
+    const turf = material(colour, { roughness: 1, polygonOffset: true, polygonOffsetFactor: -0.25, polygonOffsetUnits: -0.25 });
+    this.patch([...sideWall(-1), ...fenceLine(), ...sideWall(1).reverse()], turf, GROUND_Y - 0.006);
   }
 
   /** Fair territory mowed in diagonal stripes, under the infield dirt. */
@@ -269,9 +302,8 @@ export class BallparkField {
 
   private buildFence() {
     this.fenceRun(fenceLine(), FENCE_HEIGHT, this.look.padded ? 0.4 : 0.12);
-    const corner = (side: number) => new THREE.Vector2(side * FIELD_HALF_WIDTH, BACKSTOP_Z);
-    this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), corner(1), foulPole(1)], FENCE_HEIGHT);
-    this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), corner(-1), foulPole(-1)], FENCE_HEIGHT);
+    this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), ...sideWall(1)], FENCE_HEIGHT);
+    this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), ...sideWall(-1)], FENCE_HEIGHT);
 
     const pole = new THREE.CylinderGeometry(0.12, 0.15, 9, 10);
     for (const side of [-1, 1]) {

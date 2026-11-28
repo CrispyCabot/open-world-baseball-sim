@@ -1,15 +1,48 @@
 import type { StadiumTier } from '@owbs/shared';
 import { SANDLOT_FIELD } from '../BallparkField.js';
-import { LOT_HALF_WIDTH } from '../field.js';
+import { SANDLOT_SHAPE, shapeReach } from '../field.js';
+import type { FieldShape } from '../FieldShape.js';
 import type { StadiumPiece } from './StadiumPiece.js';
 import type { TierLook } from './TierLook.js';
 
-/** Field-space x of the plots' edges: the west column, the east column and the far east column, with their roads. */
-export const WEST_PLOTS = { x0: -101, x1: -47 };
-export const EAST_PLOTS = { x0: 47, x1: 101 };
+/** Field-space x of the far east column of plots with its road, which the Space Leagues launch pad takes. */
 export const FAR_EAST_PLOTS = { x0: 101, x1: 155 };
 const LOT_Z = { z0: -15, z1: 79 };
-const WIDE_FIELD = 58;
+const DEGREE = Math.PI / 180;
+
+/** A 269 ft line and a 361 ft centre field, as wide and deep as the roads round the lot and the centre field blocks allow. */
+const MINOR_SHAPE: FieldShape = { centre: 110, lines: 82, sideWall: 58, foulWidth: 22 };
+/** 330 ft down the lines and 400 ft to centre, with the blocks either side taken in. */
+const MAJOR_SHAPE: FieldShape = { centre: 121.9, lines: 100.6, sideWall: Infinity, foulWidth: 22 };
+
+/** A point by how far along a foul line it is from home and how far out into foul territory, on one side (1 is third base). */
+function offLine(side: number, along: number, out: number): [number, number] {
+  return [(side * (along + out)) / Math.SQRT2, (along - out) / Math.SQRT2];
+}
+
+/** Seats down both foul lines, from `a0` to `a1` along each line and `o0` to `o1` out from it. */
+function lineSeats(a0: number, a1: number, o0: number, o1: number, rows: number, base: number, rise: number, roof: boolean): StadiumPiece[] {
+  return [-1, 1].map((side) => ({ kind: 'seats', from: offLine(side, a0, o0), to: offLine(side, a1, o0), depth: o1 - o0, rows, base, rise, roof }));
+}
+
+function lineDeck(a0: number, a1: number, o0: number, o1: number, height: number): StadiumPiece[] {
+  return [-1, 1].map((side) => ({ kind: 'deck', from: offLine(side, a0, o0), to: offLine(side, a1, o0), depth: o1 - o0, height }));
+}
+
+/** Seats behind the outfield fence from one angle to another (degrees, positive toward left field), `gap` metres back from it. */
+function fenceSeats(shape: FieldShape, from: number, to: number, gap: number, rows: number, rise: number): StadiumPiece {
+  const at = (angle: number): [number, number] => {
+    const reach = shapeReach(shape, angle * DEGREE) + gap;
+    return [Math.sin(angle * DEGREE) * reach, Math.cos(angle * DEGREE) * reach];
+  };
+  return { kind: 'seats', from: at(from), to: at(to), depth: rows, rows, base: 1, rise, roof: false };
+}
+
+/** A scoreboard behind the outfield fence at an angle (degrees), `gap` metres back from it. */
+function fenceScoreboard(shape: FieldShape, angle: number, gap: number, width: number, height: number, raise: number, style: 'video' | 'jumbo' | 'hologram'): StadiumPiece {
+  const reach = shapeReach(shape, angle * DEGREE) + gap;
+  return { kind: 'scoreboard', x: Math.sin(angle * DEGREE) * reach, z: Math.cos(angle * DEGREE) * reach, width, height, raise, style };
+}
 
 function sideStands(x0: number, x1: number, z0: number, z1: number, rows: number, base: number, rise: number, roof: boolean): StadiumPiece[] {
   return [
@@ -22,21 +55,49 @@ function behindHome(half: number, rows: number, rise: number): StadiumPiece {
   return { kind: 'stand', x0: -half, x1: half, z0: -15, z1: -12.6, facing: 'z+', rows, base: 1, rise, roof: false, gaps: [[8.5, 17.5]] };
 }
 
-function westGrounds(): StadiumPiece[] {
-  return [
-    { kind: 'ground', ...WEST_PLOTS, ...LOT_Z, surface: 'plaza' },
-    { kind: 'ground', x0: -100, x1: -86, z0: 50, z1: 78, surface: 'lawn' },
-    { kind: 'arch', x: -80, z: -13.5, width: 10, text: 'BALLPARK' },
-  ];
-}
+/** The roads either side of the lot and the centre field blocks, paved over for Minor Leagues and up. */
+const MINOR_GROUNDS: StadiumPiece[] = [
+  { kind: 'ground', x0: -61, x1: -47, ...LOT_Z, surface: 'plaza' },
+  { kind: 'ground', x0: 47, x1: 61, ...LOT_Z, surface: 'plaza' },
+  { kind: 'ground', x0: -61, x1: 61, z0: 79, z1: 133, surface: 'plaza' },
+];
 
-function eastGrounds(): StadiumPiece[] {
-  return [
-    { kind: 'ground', ...EAST_PLOTS, ...LOT_Z, surface: 'plaza' },
-    { kind: 'ground', x0: 83, x1: 100, z0: 50, z1: 78, surface: 'parking' },
-    { kind: 'arch', x: 90, z: -13.5, width: 12, text: 'GATE B' },
-  ];
-}
+/** Major Leagues adds the blocks either side and the road along the centre field blocks. */
+const MAJOR_GROUNDS: StadiumPiece[] = [
+  { kind: 'ground', x0: -101, x1: -47, ...LOT_Z, surface: 'plaza' },
+  { kind: 'ground', x0: 47, x1: 101, ...LOT_Z, surface: 'plaza' },
+  { kind: 'ground', x0: -101, x1: 101, z0: 79, z1: 93, surface: 'plaza' },
+  { kind: 'ground', x0: -61, x1: 61, z0: 93, z1: 133, surface: 'plaza' },
+];
+
+const MINOR_PARK: StadiumPiece[] = [
+  ...MINOR_GROUNDS,
+  ...lineSeats(12, 50, 23, 33, 10, 1.5, 0.45, true),
+  behindHome(26, 3, 0.55),
+  { kind: 'building', x0: -8, x1: 8, z0: -15.2, z1: -12.8, height: 3, raise: 2.2 },
+  fenceSeats(MINOR_SHAPE, -6, -24, 3, 7, 0.45),
+  { kind: 'ground', x0: 42, x1: 60, z0: 96, z1: 131, surface: 'lawn' },
+  fenceScoreboard(MINOR_SHAPE, 14, 14, 14, 7, 3, 'video'),
+  { kind: 'arch', x: -20, z: 131.5, width: 10, text: 'BALLPARK' },
+];
+
+/** The big bowl: a lower deck, a concourse and a roofed upper deck down both lines, corner seats and outfield bleachers. */
+const MAJOR_BOWL: StadiumPiece[] = [
+  ...MAJOR_GROUNDS,
+  ...lineSeats(16, 96, 23, 37, 14, 1.5, 0.45, false),
+  ...lineDeck(19, 96, 37, 40, 7.35),
+  ...lineSeats(32, 88, 40, 52, 12, 10.5, 0.65, true),
+  behindHome(26, 3, 0.55),
+  { kind: 'building', x0: -10, x1: 10, z0: -15.2, z1: -12.8, height: 3.2, raise: 2.2 },
+  ...[-1, 1].flatMap((side): StadiumPiece[] => [
+    { kind: 'seats', from: [side * 88.5, 57], to: [side * 77, 72.5], depth: 8, rows: 8, base: 1, rise: 0.45, roof: false },
+    { kind: 'seats', from: [side * 75, 75.5], to: [side * 66, 86.6], depth: 8, rows: 8, base: 1, rise: 0.45, roof: false },
+  ]),
+  fenceSeats(MAJOR_SHAPE, 9, 24, 3, 8, 0.5),
+  fenceSeats(MAJOR_SHAPE, -9, -20, 3, 8, 0.5),
+  { kind: 'arch', x: -80, z: -13.5, width: 10, text: 'BALLPARK' },
+  { kind: 'arch', x: 90, z: -13.5, width: 12, text: 'GATE B' },
+];
 
 const SANDLOT_TOWERS: [number, number][] = [
   [-46, -14],
@@ -47,38 +108,44 @@ const SANDLOT_TOWERS: [number, number][] = [
   [46, 66],
 ];
 const MINOR_TOWERS: [number, number][] = [
-  [-61.5, -8],
-  [-61.5, 26],
-  [-61.5, 58],
-  [46, -14],
-  [46, 26],
-  [46, 66],
+  [-38.5, -10.3],
+  [-58.3, 9.5],
+  [-52, 92],
+  [38.5, -10.3],
+  [58.3, 9.5],
+  [52, 92],
 ];
 const MAJOR_TOWERS: [number, number][] = [
-  [-81.5, -8],
-  [-81.5, 26],
-  [-81.5, 58],
-  [81.5, -8],
-  [81.5, 26],
-  [81.5, 58],
+  [-70.4, -6.7],
+  [-98.6, 21.6],
+  [-64, 91],
+  [70.4, -6.7],
+  [98.6, 21.6],
+  [64, 91],
 ];
-const DUGOUT = { from: 9, to: 19, out: 7, depth: 2.6 };
+const DUGOUT = { from: 9, to: 19, out: 7, depth: 3.2 };
 
-const MAJOR_BOWL: StadiumPiece[] = [
-  ...sideStands(45, 54, -12, 36, 9, 1, 0.5, false),
-  behindHome(44, 3, 0.55),
-  { kind: 'building', x0: -16, x1: 8, z0: -15.2, z1: -12.6, height: 4, raise: 2.2 },
-  ...sideStands(60, 80, -12, 60, 14, 6, 0.75, true),
-  { kind: 'building', x0: -97, x1: -83, z0: -12, z1: 46, height: 9, sign: 'CONCOURSE', signFacing: 'x-' },
-  { kind: 'building', x0: 83, x1: 97, z0: -12, z1: 46, height: 9, sign: 'CONCOURSE', signFacing: 'x+' },
-];
+/** Inside the side fences on the lot: the weight room past the third base dugout and the cages past the first base one. */
+const LOT_SPOTS: TierLook['spots'] = {
+  weightRoom: { x0: 25, x1: 34, z0: 2, z1: 12 },
+  battingCages: { x0: -33, x1: -25, z0: 2, z1: 14 },
+  executiveOffices: { x0: -60, x1: -46, z0: 116, z1: 131 },
+};
+/** With walls along the foul lines the foul ground runs further out, so they move down the lines to stay inside them. */
+const BOWL_SPOTS: TierLook['spots'] = {
+  weightRoom: { x0: 33, x1: 42, z0: 14, z1: 24 },
+  battingCages: { x0: -42, x1: -34, z0: 14, z1: 26 },
+  executiveOffices: { x0: -60, x1: -46, z0: 116, z1: 131 },
+};
+const MAJOR_SPOTS: TierLook['spots'] = { ...BOWL_SPOTS, executiveOffices: { x0: -60, x1: -48, z0: 117, z1: 131 } };
 
 /** The tier ladder, Sandlot first. Each step dresses the field, adds stands and boards, and restyles the facilities. */
 export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
   sandlot: {
     blurb: 'A dirt infield, a chain-link backstop and a wooden board.',
     field: SANDLOT_FIELD,
-    fieldHalfWidth: LOT_HALF_WIDTH,
+    shape: SANDLOT_SHAPE,
+    spots: LOT_SPOTS,
     palette: {
       concrete: '#8f8b82',
       seat: '#7a6a55',
@@ -112,7 +179,8 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
   highSchool: {
     blurb: 'Aluminium bleachers down both lines, a simple scoreboard and a school-blue fence.',
     field: { ...SANDLOT_FIELD, dirt: '#b07a4e', fence: '#1f3d6b', backstopBase: '#1f3d6b' },
-    fieldHalfWidth: LOT_HALF_WIDTH,
+    shape: SANDLOT_SHAPE,
+    spots: LOT_SPOTS,
     palette: {
       concrete: '#9a968c',
       seat: '#c9ced3',
@@ -144,10 +212,11 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     dugout: DUGOUT,
   },
   college: {
-    blurb: 'Covered grandstands, seats behind home, a proper scoreboard, a warning track and padded walls.',
+    blurb: 'A grass infield, covered grandstands, seats behind home, a proper scoreboard, a warning track and padded walls.',
     field: {
       ...SANDLOT_FIELD,
       dirt: '#b5764a',
+      infield: 'grass',
       fence: '#1d3557',
       padded: true,
       warningTrack: true,
@@ -157,7 +226,8 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#7a3b2e',
       post: '#22262b',
     },
-    fieldHalfWidth: LOT_HALF_WIDTH,
+    shape: SANDLOT_SHAPE,
+    spots: LOT_SPOTS,
     palette: {
       concrete: '#a39f95',
       seat: '#9e2a2b',
@@ -193,10 +263,11 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     dugout: DUGOUT,
   },
   minorLeagues: {
-    blurb: 'A small stadium: seats wrap the infield, a press box, a big first-base grandstand and a concourse on the west plots.',
+    blurb: 'The field grows into the centre field plots: 269 ft lines, 361 ft to centre, covered grandstands down both lines, outfield bleachers and a video board.',
     field: {
       ...SANDLOT_FIELD,
       dirt: '#b8774a',
+      infield: 'grass',
       fence: '#1a4a2e',
       padded: true,
       warningTrack: true,
@@ -206,7 +277,8 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#6e3a2c',
       post: '#22262b',
     },
-    fieldHalfWidth: LOT_HALF_WIDTH,
+    shape: MINOR_SHAPE,
+    spots: BOWL_SPOTS,
     palette: {
       concrete: '#b0aca2',
       seat: '#1f5fa8',
@@ -220,15 +292,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       plaza: '#bdb6a6',
       lawn: '#5d9447',
     },
-    pieces: [
-      ...westGrounds(),
-      ...sideStands(34, 44, -12, 28, 10, 1, 0.45, true),
-      behindHome(33, 3, 0.55),
-      { kind: 'building', x0: -8, x1: 8, z0: -15.2, z1: -12.8, height: 3, raise: 2.2 },
-      { kind: 'stand', x0: -60, x1: -47.5, z0: -12, z1: 40, facing: 'x+', rows: 12, base: 2.5, rise: 0.6, roof: true },
-      { kind: 'building', x0: -74, x1: -63, z0: -12, z1: 46, height: 7, sign: 'CONCOURSE', signFacing: 'x-' },
-      { kind: 'scoreboard', x: 22, z: 77, width: 14, height: 7, raise: 3, style: 'video' },
-    ],
+    pieces: MINOR_PARK,
     facilities: {
       towerHeight: 28,
       tower: '#2e3238',
@@ -246,9 +310,10 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     dugout: DUGOUT,
   },
   majorLeagues: {
-    blurb: 'A full stadium on both plots: upper decks, a giant video board and a field widened to a full 250 ft arc.',
+    blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, and a giant video board.',
     field: {
       ...SANDLOT_FIELD,
+      infield: 'grass',
       fence: '#0f3b24',
       cap: '#f5d06a',
       padded: true,
@@ -259,7 +324,8 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#2a2d31',
       post: '#22262b',
     },
-    fieldHalfWidth: WIDE_FIELD,
+    shape: MAJOR_SHAPE,
+    spots: MAJOR_SPOTS,
     palette: {
       concrete: '#bdb9b0',
       seat: '#14365e',
@@ -273,7 +339,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       plaza: '#c2bcae',
       lawn: '#5d9447',
     },
-    pieces: [...westGrounds(), ...eastGrounds(), ...MAJOR_BOWL, { kind: 'scoreboard', x: 0, z: 77.8, width: 32, height: 14, raise: 6, style: 'jumbo' }],
+    pieces: [...MAJOR_BOWL, fenceScoreboard(MAJOR_SHAPE, 0, 7.5, 24, 12, 6, 'jumbo')],
     facilities: {
       towerHeight: 34,
       tower: '#22262b',
@@ -294,6 +360,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     blurb: 'A futuristic stadium with glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
     field: {
       dirt: '#c0603a',
+      infield: 'dirt',
       fence: '#1a1240',
       cap: '#7ff6ff',
       capGlow: '#38f0ff',
@@ -305,7 +372,8 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#1a1240',
       post: '#c9d1de',
     },
-    fieldHalfWidth: WIDE_FIELD,
+    shape: MAJOR_SHAPE,
+    spots: MAJOR_SPOTS,
     palette: {
       concrete: '#d8dde6',
       seat: '#3b2a6e',
@@ -320,12 +388,10 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       lawn: '#3f9a74',
     },
     pieces: [
-      ...westGrounds(),
-      ...eastGrounds(),
       { kind: 'ground', ...FAR_EAST_PLOTS, ...LOT_Z, surface: 'plaza' },
       ...MAJOR_BOWL,
-      { kind: 'scoreboard', x: 0, z: 77.8, width: 30, height: 14, raise: 7, style: 'hologram' },
-      { kind: 'halo', radius: 92, height: 48 },
+      fenceScoreboard(MAJOR_SHAPE, 0, 7.5, 24, 12, 7, 'hologram'),
+      { kind: 'halo', radius: 118, height: 52, z: 50 },
       { kind: 'rocket', x: 128, z: 30 },
       { kind: 'arch', x: 128, z: -13.5, width: 14, text: 'LAUNCH PAD' },
     ],
@@ -347,10 +413,5 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
   },
 };
 
-/** Where the facilities that are their own buildings stand, in field space. */
-export const FACILITY_SPOTS = {
-  weightRoom: { x0: 36, x1: 46, z0: 70, z1: 78 },
-  battingCages: { x0: -46, x1: -34, z0: 70.2, z1: 78.2 },
-  executiveOffices: { x0: -99, x1: -85, z0: 56, z1: 74 },
-  lightsSwitch: { x: -12.5, z: -10.5 },
-};
+/** Where the lights switch box stands, in field space, whatever the tier. */
+export const LIGHTS_SWITCH = { x: -12.5, z: -10.5 };

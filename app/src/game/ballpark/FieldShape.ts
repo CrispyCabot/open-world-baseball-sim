@@ -1,0 +1,11 @@
+/** The walls round the field of play, in metres from home plate. Infinity leaves a wall out. */
+export interface FieldShape {
+  /** To the outfield fence in straight-away centre field. */
+  centre: number;
+  /** Down each foul line to the pole; the foul territory wall past the pole keeps this distance. */
+  lines: number;
+  /** Side walls running straight out from behind home, this far either side of it. */
+  sideWall: number;
+  /** Side walls running alongside each foul line, this far off it. */
+  foulWidth: number;
+}
