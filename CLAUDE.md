@@ -63,7 +63,8 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   table and must change with them.
 - `Game.snapshot()` and the private `restore()` cover money, ownership,
   practice time, player, camera, vehicle in use, every parked vehicle's pose
-  (by `Fleet` creation-order id), the bat, night, minimap, stats and play time.
+  (by `Fleet` creation-order id), the bat, the ballpark difficulty (older
+  saves get the default), night, minimap, stats and play time.
 
 - `game/layout.ts`: the grid. 5x5 blocks of 40 m with 14 m roads; the centre
   block is the park and the block east of it is the plaza (crate climb, plank
@@ -141,27 +142,61 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   or lights slot in the same way.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
     down wherever E is pressed), the board (E opens it; 1 starts or stops
-    batting practice, $50 for 10 minutes unless the field is owned, and 2
-    buys the ballpark), and the batter's box. Carrying the bat into the
-    right-handed box locks a stance and a camera behind the plate; walking
-    steps out, and the box has to be left before it locks again. While the
-    bat is carried an invisible wall closes the entrance.
-  - `BattingPractice.ts`: a pitcher (an `Avatar` in its own colours) throws
-    25 to 29 m/s pitches at a random spot in the zone while the batter is in
-    the stance. Holding left click loads power over 0.8 s, letting go swings,
-    and contact is 0.12 s after the release. Within 0.09 s of the ball
-    reaching the plate it is hit: timing sets quality, which with power sets
-    exit speed (up to 45 m/s) and launch angle, and early pulls to left.
-  - `flight.ts` works out the whole path at contact (gravity, drag, bounces,
-    rolling, the fence from `fenceReach`, the side fences and the backstop) and classifies it as a home run,
-    fly ball, line drive, ground ball or foul. The path to the first bounce
-    is drawn with a ring where it lands and the distance in feet is called
-    out; a home run also fires `Fireworks.ts` over the fence and a banner.
+    batting practice, $50 for 10 minutes unless the field is owned, 2 buys
+    the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
+    keep the board open), and the batter's box. Carrying the bat into the
+    right-handed box locks a stance and a camera behind the plate. Walking
+    steps out only once movement keys held on the way in have been let go
+    and the stance has been held for 0.5 s (`walkLocked`, which `Game` also
+    uses to keep the player still); the box has to be left before it locks
+    again. While the bat is carried an invisible wall closes the entrance.
+  - Difficulty is 1 to 100 (`MIN_DIFFICULTY`, `MAX_DIFFICULTY`,
+    `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`) and saved in
+    the snapshot. `difficulty.ts` turns it into the fastball speed (24 to
+    42 m/s), the swing's full-load time (0.85 to 0.3 s) and `planPitch`, the
+    pitcher's choice: at 1 nearly all fastballs down the middle, at 100 about
+    half fastballs with curveballs and changeups, corners and chase pitches
+    (about 64% strikes). Only pitch choice and location are random.
+  - `pitching.ts`: `PITCHES` (fastball, changeup at 0.86 and curveball at
+    0.78 of the fastball, each with rpm and a spin axis for a right-handed
+    pitcher) and `throwPitch`, which flies the pitch with gravity, drag and
+    Magnus at 480 Hz, re-aims the release velocity until it crosses the
+    contact plane (`CONTACT_Z`) at the planned spot, bounces it on the dirt
+    and runs it to the backstop. It also makes the call and the marker spot.
+  - `zone.ts`: `ZONE` (the plate's width, 0.48 to 1.08 m high). `callPitch`
+    finds the nearest the ball's centre comes to the plate's pentagon prism
+    (ternary search per path segment, exact because the distance is convex)
+    before any bounce; within `BALL_RADIUS` is a strike.
+  - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision.
+    The aimed sweet spot against the ball on the contact plane gives the
+    along-the-bat offset (tip +0.16 m, hands -0.5 m; past either, or a
+    vertical offset beyond ball plus bat radius, is a miss) and the vertical
+    offset (the contact normal: undercut lifts with backspin, topped balls
+    go down with topspin). Bat speed is 12 to 30 m/s from power, faster
+    toward the tip; collision efficiency q falls off away from the sweet
+    spot; timing (window 0.1 s) and inside contact turn the bat toward the
+    pull field. Friction leaves part of the sliding speed and makes the spin.
+  - `BattingPractice.ts`: the pitcher, the swing and play. Mouse movement
+    (or touch drags) in the stance moves the aim, the swing takes its aim
+    when the click is let go and comes through square 0.12 s later; an early
+    hit is played out when the pitch reaches the plane. A taken or missed
+    pitch is called with its speed and kind. The next pitch comes 0.9 s after
+    a hit (the batted ball keeps flying on its own clock) or 1.2 s after a
+    pitch reaches the backstop. `StrikeZoneView.ts` draws the zone outline,
+    the bat icon (drawn from `batRadius`, so touching it means contact) and
+    the pitch marker 0.08 s before the crossing, on top of everything.
+  - `flight.ts` works out the whole path at contact (gravity, drag with
+    C_D 0.35, Magnus lift from the spin, bounces, rolling, the fence from
+    `fenceReach`, the side fences and the backstop) and classifies it as a
+    home run, fly ball, line drive, ground ball or foul. `airAcceleration` is
+    shared with pitches. The path to the first bounce is drawn with a ring
+    where it lands and the distance and exit speed are called out; a home
+    run also fires `Fireworks.ts` over the fence and a banner.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
   lock, Shift sprint, Space jump or handbrake, C crouch (hold), E or F to use
   (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
-  board, left click swings, wheel zooms, Esc pauses. Touch adds Use and, while
-  batting, Swing.
+  board, left click swings, the mouse aims the bat while batting, wheel zooms,
+  Esc pauses. Touch adds Use and, while batting, Swing; dragging aims.
 
 ## API (`api/src/`)
 
@@ -213,7 +248,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting difficulty |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

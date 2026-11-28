@@ -11,4 +11,8 @@ export interface HitResult {
   landing: number;
   /** Horizontal distance from home to the landing, in metres. */
   distance: number;
+  /** Speed off the bat in metres per second. */
+  exitSpeed: number;
+  /** Launch angle in degrees above horizontal. */
+  launch: number;
 }
