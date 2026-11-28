@@ -1,16 +1,28 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { TouchControlsProps } from './TouchControlsProps.js';
 import { pressHandlers } from './ui/pressHandlers.js';
 
 const STICK_RADIUS = 46;
 
-export function TouchControls({ input, batting }: TouchControlsProps) {
+export function TouchControls({ input, batting, boost }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [sprint, setSprint] = useState(input.touchSprint);
   const [crouch, setCrouch] = useState(input.touchCrouch);
+  const [boosting, setBoosting] = useState(false);
+
+  const holdBoost = (held: boolean) => {
+    input.touchBoost = held;
+    setBoosting(held);
+  };
+
+  useEffect(() => {
+    if (boost) return;
+    input.touchBoost = false;
+    setBoosting(false);
+  }, [boost, input]);
 
   const steer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = stick.current?.getBoundingClientRect();
@@ -100,13 +112,27 @@ export function TouchControls({ input, batting }: TouchControlsProps) {
             Swing
           </button>
         )}
-        <button
-          type="button"
-          className={`touch-button${sprint ? ' touch-button--active' : ''}`}
-          {...pressHandlers(toggleSprint)}
-        >
-          Run
-        </button>
+        {boost ? (
+          <button
+            type="button"
+            key="boost"
+            className={`touch-button touch-button--boost${boosting ? ' touch-button--active' : ''}`}
+            onPointerDown={() => holdBoost(true)}
+            onPointerUp={() => holdBoost(false)}
+            onPointerCancel={() => holdBoost(false)}
+          >
+            Boost
+          </button>
+        ) : (
+          <button
+            type="button"
+            key="run"
+            className={`touch-button${sprint ? ' touch-button--active' : ''}`}
+            {...pressHandlers(toggleSprint)}
+          >
+            Run
+          </button>
+        )}
         <button
           type="button"
           className={`touch-button${crouch ? ' touch-button--active' : ''}`}

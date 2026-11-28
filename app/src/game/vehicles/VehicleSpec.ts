@@ -1,7 +1,8 @@
 import type { BodyPart } from './BodyPart.js';
 import type { TrailerSpec } from './TrailerSpec.js';
+import type { Tuning } from './Tuning.js';
 
-export type VehicleKind = 'sedan' | 'suv' | 'pickup' | 'boxTruck' | 'bus' | 'semi' | 'semiTrailer';
+export type VehicleKind = 'sedan' | 'suv' | 'pickup' | 'boxTruck' | 'bus' | 'semi' | 'semiTrailer' | 'superCar';
 
 export interface VehicleSpec {
   kind: VehicleKind;
@@ -20,4 +21,9 @@ export interface VehicleSpec {
   /** Kilograms, cab only; a trailer adds its own. */
   mass: number;
   trailer?: TrailerSpec;
+  /** Divides crash and blast damage; 1 when left out. */
+  toughness?: number;
+  /** Spoked rims with brake discs and calipers. */
+  sportWheels?: boolean;
+  tuning?: Tuning;
 }

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { BLOCKS, PARKING_OFFSET, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
+import { BLOCKS, PARK_BLOCK, PARKING_OFFSET, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
 import { createRandom, pick, type Random } from '../random.js';
 import { FleetMesh } from './FleetMesh.js';
 import { VEHICLE_KINDS, rearReach, vehicleSpec } from './kinds.js';
 import { distanceToRect } from './rectMath.js';
 import { Vehicle } from './Vehicle.js';
-import type { VehicleKind } from './VehicleSpec.js';
+import type { VehicleKind, VehicleSpec } from './VehicleSpec.js';
 
 const SEGMENT = 16.5;
 const GAP = 2.4;
@@ -26,7 +26,13 @@ const SHOWCASE: [Curb, VehicleKind[]][] = [
   [{ road: 3, block: 3, side: -1, alongX: true }, ['semiTrailer']],
 ];
 
-/** Left empty in front of the ballpark entrance. */
+/**
+ * Across the road from the spawn, east of the ballpark entrance, facing along an empty curb.
+ * Made after every other vehicle so older saves keep their vehicle ids.
+ */
+const SUPER_CAR_SPOT = { x: blockCenter(PARK_BLOCK.i) - 4.5, z: roadCenter(3) + PARKING_OFFSET, heading: Math.PI / 2 };
+
+/** Left empty in front of the ballpark entrance, apart from the super car further east. */
 const KEEP_CLEAR: Curb[] = [{ road: 3, block: 2, side: 1, alongX: true }];
 
 function sameCurb(a: Curb, b: Curb): boolean {
@@ -34,7 +40,7 @@ function sameCurb(a: Curb, b: Curb): boolean {
 }
 
 function weightedKind(random: Random): VehicleKind {
-  const specs = [...VEHICLE_KINDS.values()];
+  const specs = [...VEHICLE_KINDS.values()].filter((spec) => spec.parkingWeight > 0);
   const total = specs.reduce((sum, spec) => sum + spec.parkingWeight, 0);
   let roll = random() * total;
   for (const spec of specs) {
@@ -67,6 +73,7 @@ export class Fleet {
         }
       }
     }
+    this.place(vehicleSpec('superCar'), SUPER_CAR_SPOT.x, SUPER_CAR_SPOT.z, SUPER_CAR_SPOT.heading);
     this.mesh = new FleetMesh(this.parked);
     this.group.add(this.mesh.group);
   }
@@ -113,6 +120,14 @@ export class Fleet {
     this.live.push(vehicle);
   }
 
+  private place(spec: VehicleSpec, x: number, z: number, heading: number) {
+    const vehicle = new Vehicle(spec, pick(this.random, spec.colors));
+    vehicle.setPose(x, z, heading);
+    vehicle.baked = true;
+    this.parked.push(vehicle);
+    this.ordered.push(vehicle);
+  }
+
   private fillCurb(curb: Curb, kinds: VehicleKind[] | null) {
     const across = roadCenter(curb.road) + curb.side * PARKING_OFFSET;
     const heading = curb.alongX ? curb.side * (Math.PI / 2) : curb.side > 0 ? Math.PI : 0;
@@ -140,11 +155,7 @@ export class Fleet {
       }
       const offset = forward > 0 ? cursor + back : cursor + front;
       const along = centre + offset;
-      const vehicle = new Vehicle(spec, pick(this.random, spec.colors));
-      vehicle.setPose(curb.alongX ? along : across, curb.alongX ? across : along, heading);
-      vehicle.baked = true;
-      this.parked.push(vehicle);
-      this.ordered.push(vehicle);
+      this.place(spec, curb.alongX ? along : across, curb.alongX ? across : along, heading);
       cursor += span + gap;
     }
   }

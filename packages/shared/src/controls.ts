@@ -20,7 +20,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   back: 'Walk back or brake',
   left: 'Walk or steer left',
   right: 'Walk or steer right',
-  sprint: 'Sprint',
+  sprint: 'Sprint, or boost in the super car',
   jump: 'Jump',
   handbrake: 'Handbrake and drift',
   crouch: 'Crouch (hold)',
