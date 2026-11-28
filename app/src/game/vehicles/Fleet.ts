@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Area } from '../Area.js';
-import { BLOCKS, PARK_BLOCK, PARKING_OFFSET, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
+import { BLOCK_INDICES, CORE_BLOCKS, PARK_BLOCK, PARKING_OFFSET, ROAD_INDICES, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
 import { createRandom, pick, type Random } from '../random.js';
 import { FleetMesh } from './FleetMesh.js';
 import { VEHICLE_KINDS, rearReach, vehicleSpec } from './kinds.js';
@@ -31,7 +31,7 @@ const SHOWCASE: [Curb, VehicleKind[]][] = [
 
 /**
  * Across the road from the spawn, east of the ballpark entrance, facing along an empty curb.
- * Made after every other vehicle so older saves keep their vehicle ids.
+ * Made after every core vehicle and before the outer rings' so older saves keep their vehicle ids.
  */
 const SUPER_CAR_SPOT = { x: blockCenter(PARK_BLOCK.i) - 4.5, z: roadCenter(3) + PARKING_OFFSET, heading: Math.PI / 2 };
 
@@ -40,6 +40,26 @@ const KEEP_CLEAR: Curb[] = [{ road: 3, block: 2, side: 1, alongX: true }];
 
 function sameCurb(a: Curb, b: Curb): boolean {
   return a.road === b.road && a.block === b.block && a.side === b.side && a.alongX === b.alongX;
+}
+
+function inCore(curb: Curb): boolean {
+  return curb.road >= 0 && curb.road <= CORE_BLOCKS && curb.block >= 0 && curb.block < CORE_BLOCKS;
+}
+
+function everyCurb(): Curb[] {
+  const curbs: Curb[] = [];
+  for (const road of ROAD_INDICES) {
+    for (const block of BLOCK_INDICES) {
+      for (const side of [-1, 1]) {
+        for (const alongX of [true, false]) {
+          const curb = { road, block, side, alongX };
+          if (SHOWCASE.some(([taken]) => sameCurb(taken, curb)) || KEEP_CLEAR.some((clear) => sameCurb(clear, curb))) continue;
+          curbs.push(curb);
+        }
+      }
+    }
+  }
+  return curbs;
 }
 
 function weightedKind(random: Random): VehicleKind {
@@ -65,18 +85,10 @@ export class Fleet {
 
   constructor() {
     for (const [curb, kinds] of SHOWCASE) this.fillCurb(curb, kinds);
-    for (let road = 0; road <= BLOCKS; road++) {
-      for (let block = 0; block < BLOCKS; block++) {
-        for (const side of [-1, 1]) {
-          for (const alongX of [true, false]) {
-            const curb = { road, block, side, alongX };
-            if (SHOWCASE.some(([taken]) => sameCurb(taken, curb)) || KEEP_CLEAR.some((clear) => sameCurb(clear, curb))) continue;
-            this.fillCurb(curb, null);
-          }
-        }
-      }
-    }
+    const curbs = everyCurb();
+    for (const curb of curbs.filter(inCore)) this.fillCurb(curb, null);
     this.place(vehicleSpec('superCar'), SUPER_CAR_SPOT.x, SUPER_CAR_SPOT.z, SUPER_CAR_SPOT.heading);
+    for (const curb of curbs.filter((curb) => !inCore(curb))) this.fillCurb(curb, null);
     this.mesh = new FleetMesh(this.parked);
     this.group.add(this.mesh.group);
   }

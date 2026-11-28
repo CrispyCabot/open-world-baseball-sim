@@ -1,19 +1,33 @@
-export const BLOCKS = 5;
 export const BLOCK_SIZE = 40;
 export const ROAD_WIDTH = 14;
 export const CURB_HEIGHT = 0.2;
-export const CITY_HALF = (BLOCKS * BLOCK_SIZE + (BLOCKS + 1) * ROAD_WIDTH) / 2;
 export const LANE_OFFSET = 2.25;
 export const PARKING_OFFSET = 5.6;
+/** The first grid of 5x5 blocks, indexed 0 to 4; every block, plot and save is placed by these indices. */
+export const CORE_BLOCKS = 5;
+/** Rings of blocks round the core, indexed below 0 and from CORE_BLOCKS up, so the core keeps its world positions. */
+export const OUTER_RINGS = 2;
+export const FIRST_BLOCK = -OUTER_RINGS;
+export const LAST_BLOCK = CORE_BLOCKS - 1 + OUTER_RINGS;
+export const BLOCK_INDICES: readonly number[] = Array.from({ length: LAST_BLOCK - FIRST_BLOCK + 1 }, (_, n) => FIRST_BLOCK + n);
+/** Road k runs along the west (or north) side of block k, so there is one more road than blocks. */
+export const ROAD_INDICES: readonly number[] = [...BLOCK_INDICES, LAST_BLOCK + 1];
+const PITCH = BLOCK_SIZE + ROAD_WIDTH;
+const CORE_HALF = (CORE_BLOCKS * BLOCK_SIZE + (CORE_BLOCKS + 1) * ROAD_WIDTH) / 2;
+export const CITY_HALF = CORE_HALF + OUTER_RINGS * PITCH;
 export const PARK_BLOCK = { i: 2, j: 2 };
 export const PLAZA_BLOCK = { i: 3, j: 2 };
 
 export function roadCenter(k: number): number {
-  return -CITY_HALF + ROAD_WIDTH / 2 + k * (BLOCK_SIZE + ROAD_WIDTH);
+  return -CORE_HALF + ROAD_WIDTH / 2 + k * PITCH;
 }
 
 export function blockCenter(i: number): number {
-  return -CITY_HALF + ROAD_WIDTH + BLOCK_SIZE / 2 + i * (BLOCK_SIZE + ROAD_WIDTH);
+  return -CORE_HALF + ROAD_WIDTH + BLOCK_SIZE / 2 + i * PITCH;
+}
+
+export function isCoreBlock(i: number, j: number): boolean {
+  return i >= 0 && i < CORE_BLOCKS && j >= 0 && j < CORE_BLOCKS;
 }
 
 /** The blocks merged into one lot for the ballpark, with the roads between them taken out. */

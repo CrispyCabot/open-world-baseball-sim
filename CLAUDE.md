@@ -126,7 +126,15 @@ switching profile) uses that kept snapshot.
   retires parked vehicles on absorbed plots.
   Traffic is not saved.
 
-- `game/layout.ts`: the grid. 5x5 blocks of 40 m with 14 m roads; the centre
+- `game/layout.ts`: the grid. 9x9 blocks of 40 m with 14 m roads, centred on
+  the world origin: the original 5x5 core (`CORE_BLOCKS`, indices 0 to 4) and
+  `OUTER_RINGS` (2) rings round it, indexed from `FIRST_BLOCK` (-2) to
+  `LAST_BLOCK` (6). `BLOCK_INDICES` and `ROAD_INDICES` (road k runs along the
+  west or north side of block k, so -2 to 7) are what every loop walks.
+  `roadCenter` and `blockCenter` are measured from the core, so a core block
+  sits where it always has and its `blockTag` stays the same; growing the city
+  means raising `OUTER_RINGS`, never re-indexing. `CITY_HALF` (250 m) is the
+  half width to the boundary wall. In the core the centre
   block is the park and the block east of it is the plaza (crate climb, plank
   bridge with a gap, a 1.3 m tunnel that needs a crouch). `BALLPARK_BLOCKS`
   merges the 2x2 blocks south and south-west of the park into one 94 m lot
@@ -137,8 +145,12 @@ switching profile) uses that kept snapshot.
   scaled so windows stay one bay per 3.2 m by 3.4 m; the emissive map lights a
   random set of windows at night. `bake.ts` then merges every plain mesh into
   one mesh per material, in the root group's own space so a baked group can
-  still be moved (about 40 draw calls); trees, lamps and road paint are
-  instanced. A seeded RNG (`random.ts`) keeps the city the same on every load.
+  still be moved (about 34 draw calls, about 66k baked vertices); trees, lamps
+  and road paint are instanced (about 8k instances). A seeded RNG
+  (`random.ts`) keeps the city the same on every load: the core blocks are
+  built first from their own seed in their original order, so their buildings
+  never change when rings are added, then the outer blocks and the boundary
+  wall and forest (one tree per 8 m of edge) from a second seed.
   Each block's meshes, colliders, trees and lamps carry a `blockTag(i, j)`;
   `bake` returns the index ranges (`BakedRange`) per tag, and
   `City.clearArea(area, blocks)` collapses those ranges, hides the block's
@@ -232,23 +244,30 @@ switching profile) uses that kept snapshot.
     dark glass, a hop when it blows), `restoreDamage()` replays saved dents.
     `rects` and `cabRect` are cached objects updated on every move.
   - `Fleet.ts`: parks vehicles along every curb by weighted kind (about 45%
-    filled), with a fixed showcase on the road south of the park: sedan, SUV,
+    filled, about 580 in all), with a fixed showcase on the road south of the park: sedan, SUV,
     pickup and box truck on the north side, semi and bus on the south side, and
     a semi with a trailer one block east. The curb in front of the ballpark
     entrance is kept clear, except for one super car parked on it east of the
     entrance, across the road from the spawn and facing east along the empty
-    curb. It is made after every other vehicle, so saves from before it
-    existed keep their `Fleet` ids. The plan is to have one super car always
+    curb. Creation order is the save id, so it is fixed: the showcase, the
+    core curbs (roads 0 to 5 along blocks 0 to 4, in their original order),
+    the super car, then the outer rings' curbs. Saves from before the super car
+    or the outer rings existed keep their `Fleet` ids. The plan is to have one super car always
     spawned somewhere in the world later; the spot by the spawn is for finding
     and testing it. Parked vehicles are `baked`; anything that hits
     or shoves one wakes it first. `all` is the creation-order list (no
     allocation), and `nearest` skips burning vehicles and wrecks.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
-    wheels whenever the driven vehicle slides. `FleetMesh.ts` merges every parked
-    vehicle into one mesh per layer; getting into one zeroes its vertex range
+    wheels whenever the driven vehicle slides. `FleetMesh.ts` merges the parked
+    vehicles into one mesh per layer for each of 3x3 patches of the city (about
+    37 meshes, about 990k vertices in all), so the camera and the sun's small
+    shadow box cull the far patches; getting into one zeroes its vertex range
     and swaps in a live model with spinning, steering wheels, which stays live.
-- `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on three
-  rectangular loops in both directions, driving on the right. Each stops for
+- `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
+  rectangular loops in both directions, driving on the right: the core's edge
+  roads (0 and 5), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
+  the outermost roads (-2 and 7), 20 cars in all. New loops go after the
+  existing ones so the seeded cars on the old loops stay the same. Each stops for
   the player, any live fleet vehicle in the lane, or a vehicle ahead in its
   lane. A cruising car (`Vehicle.cruising`) is placed along its route; a jolt
   over 0.5 m/s, fire or a wreck knocks it off, and the crash physics moves
@@ -271,7 +290,8 @@ switching profile) uses that kept snapshot.
   hands the driven vehicle's controls to `Crashes.simulate`.
 - `game/Minimap.ts`: `drawCity` draws the city from above once (blocks, buildings from
   the tall colliders, the ballpark and any absorbed plots passed as lots;
-  `redraw` repaints it after a tier change), then each frame crops it into a round
+  `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
+  the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
   S and W round the rim. M or the Map chip hides it.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
@@ -479,7 +499,9 @@ itself is plain data.
   just past the backstop on the first base side (`FACILITY_SPOTS.lightsSwitch`).
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
   neighbouring block; `PlotMarkers` draws the sign and an outline, gold when a
-  plot is needed for the next tier, green once owned. Walk up and press E to
+  plot is needed for the next tier, green once owned. The plots are core
+  blocks, so the outer rings leave two blocks of city beyond the west, east and
+  far east plots and south of the ballpark. Walk up and press E to
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
   parked vehicles and colliders, and the stadium grows into it. The roads
   absorbed carry no traffic routes.

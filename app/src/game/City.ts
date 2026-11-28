@@ -1,17 +1,21 @@
 import * as THREE from 'three';
 import {
-  BLOCKS,
+  BLOCK_INDICES,
   BLOCK_SIZE,
   CITY_HALF,
   CURB_HEIGHT,
   BALLPARK_LOT,
+  FIRST_BLOCK,
+  LAST_BLOCK,
   PARK_BLOCK,
   PLAZA_BLOCK,
+  ROAD_INDICES,
   ROAD_WIDTH,
   blockCenter,
   roadCenter,
   inBallparkBlocks,
   inBallparkLot,
+  isCoreBlock,
 } from './layout.js';
 import type { Area } from './Area.js';
 import { bake, collapse } from './bake.js';
@@ -32,6 +36,9 @@ const PALETTES: [string, string][] = [
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
 const BAY_WIDTH = 3.2;
 const FLOOR_HEIGHT = 3.4;
+const CORE_SEED = 20271;
+const OUTER_SEED = 40543;
+const BOUNDARY_TREE_SPACING = 8;
 
 export function blockTag(i: number, j: number): string {
   return `block:${i},${j}`;
@@ -78,7 +85,7 @@ export class City {
   readonly colliders: THREE.Box3[] = [];
   readonly spawn = new THREE.Vector3(blockCenter(PARK_BLOCK.i), CURB_HEIGHT, blockCenter(PARK_BLOCK.j) + 15);
 
-  private readonly random = createRandom(20271);
+  private random = createRandom(CORE_SEED);
   private readonly facadeMaterials = PALETTES.map(([wall, frame], i) => {
     const { map, emissive } = facadeTextures(wall, frame, 100 + i);
     return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.8 });
@@ -106,15 +113,11 @@ export class City {
     this.pavementMaterial.map?.repeat.set(BLOCK_SIZE / 2, BLOCK_SIZE / 2);
     this.buildGround();
     this.buildRoadMarkings();
-    for (let i = 0; i < BLOCKS; i++) {
-      for (let j = 0; j < BLOCKS; j++) {
-        if (inBallparkBlocks(i, j)) continue;
-        this.tag = blockTag(i, j);
-        this.buildBlock(i, j);
-        this.tag = null;
-      }
-    }
+    this.buildBlocks(true);
     this.buildBallparkLot();
+    // The core blocks draw from their own seed in their original order, so their buildings stay as they were.
+    this.random = createRandom(OUTER_SEED);
+    this.buildBlocks(false);
     this.buildBoundary();
     this.buildTrees();
     this.buildLamps();
@@ -221,9 +224,9 @@ export class City {
     const stripes: THREE.Matrix4[] = [];
     const turn = new THREE.Matrix4().makeRotationY(Math.PI / 2);
 
-    for (let k = 0; k <= BLOCKS; k++) {
+    for (const k of ROAD_INDICES) {
       const road = roadCenter(k);
-      for (let i = 0; i < BLOCKS; i++) {
+      for (const i of BLOCK_INDICES) {
         const start = blockCenter(i) - BLOCK_SIZE / 2 + 5;
         for (let along = start; along < start + BLOCK_SIZE - 9; along += 4.5) {
           lines.push(new THREE.Matrix4().makeTranslation(road, 0.012, along + 1));
@@ -232,16 +235,16 @@ export class City {
       }
     }
 
-    for (let k = 0; k <= BLOCKS; k++) {
-      for (let l = 0; l <= BLOCKS; l++) {
+    for (const k of ROAD_INDICES) {
+      for (const l of ROAD_INDICES) {
         const x = roadCenter(k);
         const z = roadCenter(l);
         const offset = ROAD_WIDTH / 2 + 1.8;
         for (let across = -ROAD_WIDTH / 2 + 1.2; across <= ROAD_WIDTH / 2 - 1.2; across += 1.25) {
-          if (k < BLOCKS) stripes.push(new THREE.Matrix4().makeTranslation(x + offset, 0.012, z + across).multiply(turn));
-          if (k > 0) stripes.push(new THREE.Matrix4().makeTranslation(x - offset, 0.012, z + across).multiply(turn));
-          if (l < BLOCKS) stripes.push(new THREE.Matrix4().makeTranslation(x + across, 0.012, z + offset));
-          if (l > 0) stripes.push(new THREE.Matrix4().makeTranslation(x + across, 0.012, z - offset));
+          if (k <= LAST_BLOCK) stripes.push(new THREE.Matrix4().makeTranslation(x + offset, 0.012, z + across).multiply(turn));
+          if (k > FIRST_BLOCK) stripes.push(new THREE.Matrix4().makeTranslation(x - offset, 0.012, z + across).multiply(turn));
+          if (l <= LAST_BLOCK) stripes.push(new THREE.Matrix4().makeTranslation(x + across, 0.012, z + offset));
+          if (l > FIRST_BLOCK) stripes.push(new THREE.Matrix4().makeTranslation(x + across, 0.012, z - offset));
         }
       }
     }
@@ -257,6 +260,17 @@ export class City {
     };
     instanced(new THREE.PlaneGeometry(0.18, 2.2), lines);
     instanced(new THREE.PlaneGeometry(0.6, 3), stripes);
+  }
+
+  private buildBlocks(core: boolean) {
+    for (const i of BLOCK_INDICES) {
+      for (const j of BLOCK_INDICES) {
+        if (isCoreBlock(i, j) !== core || inBallparkBlocks(i, j)) continue;
+        this.tag = blockTag(i, j);
+        this.buildBlock(i, j);
+        this.tag = null;
+      }
+    }
   }
 
   private buildBlock(i: number, j: number) {
@@ -540,7 +554,8 @@ export class City {
       this.box(this.concreteMaterial, x, z, w, d, 0, 1.2, false);
       this.solid(x, z, w, d, 0, 80);
     }
-    for (let n = 0; n < 160; n++) {
+    const trees = Math.round(((CITY_HALF * 2 + 40) * 4) / BOUNDARY_TREE_SPACING);
+    for (let n = 0; n < trees; n++) {
       const along = between(this.random, -CITY_HALF - 20, CITY_HALF + 20);
       const out = CITY_HALF + between(this.random, 5, 30);
       const side = n % 4;
