@@ -10,7 +10,9 @@ import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
+import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
+import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 
@@ -55,6 +57,8 @@ export function App() {
   const [session, setSession] = useState<Session>({ key: 0, profileId: null, snapshot: null });
   const [controls, setControls] = useState<Controls>(DEFAULT_CONTROLS);
   const [game, setGame] = useState<Game | null>(null);
+  const [running, setRunning] = useState(false);
+  const [homeProfiles, setHomeProfiles] = useState(false);
   const [mode, setMode] = useState<Mode>('home');
   const [tab, setTab] = useState<Tab>('game');
   const [started, setStarted] = useState(false);
@@ -72,40 +76,60 @@ export function App() {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const latest = useRef({ game, controls, mapOn, profiles });
-  latest.current = { game, controls, mapOn, profiles };
+  const playOnStart = useRef(false);
+  const latest = useRef({ game, controls, mapOn, profiles, session });
+  latest.current = { game, controls, mapOn, profiles, session };
   const active = profiles.list.find((profile) => profile.id === session.profileId) ?? null;
+
+  const enter = (instance: Game) => {
+    if (touchDevice) setMode('playing');
+    else instance.canvas.requestPointerLock()?.catch(() => setMode('paused'));
+  };
 
   useEffect(() => {
     const element = container.current;
-    if (!element) return;
-    const instance = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot });
-    instance.input.onToggleNight = () => {
-      instance.setNight(!instance.night);
-      setNight(instance.night);
-    };
-    instance.input.onToggleMap = () => setMapOn((on) => !on);
-    instance.onPrompt = setPrompt;
-    instance.onBallpark = setPark;
-    instance.onStatus = setStatus;
-    instance.start();
-    setNight(instance.night);
-    setMapOn(session.snapshot?.minimap ?? true);
-    setPark(null);
-    setGame(instance);
-
+    if (!element || !running) return;
+    let instance: Game | null = null;
     const onLockChange = () => {
-      const locked = document.pointerLockElement === instance.canvas;
+      const locked = !!instance && document.pointerLockElement === instance.canvas;
       setMode((current) => (locked ? 'playing' : current === 'playing' ? 'paused' : current));
       if (!locked) setTab('game');
     };
-    document.addEventListener('pointerlockchange', onLockChange);
-    return () => {
-      document.removeEventListener('pointerlockchange', onLockChange);
-      if (document.pointerLockElement === instance.canvas) document.exitPointerLock();
-      instance.dispose();
+    const build = () => {
+      const built = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot });
+      instance = built;
+      built.input.onToggleNight = () => {
+        built.setNight(!built.night);
+        setNight(built.night);
+      };
+      built.input.onToggleMap = () => setMapOn((on) => !on);
+      built.onPrompt = setPrompt;
+      built.onBallpark = setPark;
+      built.onStatus = setStatus;
+      built.start();
+      setNight(built.night);
+      setMapOn(session.snapshot?.minimap ?? true);
+      setPark(null);
+      setGame(built);
+      document.addEventListener('pointerlockchange', onLockChange);
+      if (playOnStart.current) {
+        playOnStart.current = false;
+        enter(built);
+      }
     };
-  }, [session.key]);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(build);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (!instance) return;
+      const built = instance;
+      document.removeEventListener('pointerlockchange', onLockChange);
+      if (document.pointerLockElement === built.canvas) document.exitPointerLock();
+      built.dispose();
+      setGame((current) => (current === built ? null : current));
+    };
+  }, [session.key, running]);
 
   useEffect(() => {
     game?.setPaused(mode !== 'playing');
@@ -145,13 +169,13 @@ export function App() {
   }, [noticeId]);
 
   const saveData = useCallback(() => {
-    const { game: current, controls: bindings, mapOn: minimap } = latest.current;
-    return current ? { controls: bindings, snapshot: current.snapshot(minimap) } : null;
+    const { game: current, controls: bindings, mapOn: minimap, session: { snapshot } } = latest.current;
+    if (current) return { controls: bindings, snapshot: current.snapshot(minimap) };
+    return snapshot ? { controls: bindings, snapshot } : null;
   }, []);
 
   const saveTo = useCallback(
-    async (id: string, keepalive = false) => {
-      const data = saveData();
+    async (id: string, keepalive = false, data = saveData()) => {
       if (!data) return;
       const summary = await latest.current.profiles.save(id, data, keepalive);
       setMenuNote(`Saved to ${summary.name}.`);
@@ -248,6 +272,8 @@ export function App() {
       rememberProfile(id);
       setControls(profile.controls);
       setSession((current) => ({ key: current.key + 1, profileId: id, snapshot: profile.snapshot }));
+      setRunning(true);
+      setHomeProfiles(false);
       setChoosing(false);
       setStarted(true);
       setMode('paused');
@@ -275,8 +301,12 @@ export function App() {
   const resume = () => {
     setMenuNote('');
     setChoosing(false);
-    if (touchDevice) setMode('playing');
-    else game?.canvas.requestPointerLock()?.catch(() => undefined);
+    if (game) {
+      enter(game);
+      return;
+    }
+    playOnStart.current = true;
+    setRunning(true);
   };
 
   const pause = () => {
@@ -286,7 +316,10 @@ export function App() {
   };
 
   const goHome = () => {
-    if (autosaving && session.profileId) void saveTo(session.profileId).catch(() => undefined);
+    const data = saveData();
+    if (autosaving && session.profileId && data) void saveTo(session.profileId, false, data).catch(() => undefined);
+    if (data) setSession((current) => ({ ...current, snapshot: data.snapshot }));
+    setRunning(false);
     setMode('home');
     setMenuNote('');
     setChoosing(false);
@@ -302,6 +335,7 @@ export function App() {
     setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null }));
     setControls(DEFAULT_CONTROLS);
     setStarted(false);
+    playOnStart.current = false;
     rememberProfile(null);
   };
 
@@ -316,6 +350,7 @@ export function App() {
 
   return (
     <div className="game" ref={container}>
+      {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
         <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} />
       )}
@@ -334,7 +369,7 @@ export function App() {
           {park.owned && <p className="game__owned">You own this ballpark.</p>}
           <p className="game__difficulty">Pitching difficulty {park.difficulty} of 100</p>
           {park.options.map((option) => (
-            <button type="button" key={option.key} className="game__option" disabled={option.disabled} onClick={() => game.chooseBoard(option.key)}>
+            <button type="button" key={option.key} className="game__option" disabled={option.disabled} {...pressHandlers(() => game.chooseBoard(option.key))}>
               <kbd>{option.key}</kbd>
               {option.label}
             </button>
@@ -362,14 +397,14 @@ export function App() {
           <span className="game__spacer" />
           {playing && (
             <>
-              <button type="button" className="game__chip" onClick={() => setMapOn((on) => !on)}>
+              <button type="button" className="game__chip" {...pressHandlers(() => setMapOn((on) => !on))}>
                 {mapOn ? 'Hide map' : 'Map'}
               </button>
-              <button type="button" className="game__chip" onClick={() => game?.input.onToggleNight()}>
+              <button type="button" className="game__chip" {...pressHandlers(() => game?.input.onToggleNight())}>
                 {night ? 'Day' : 'Night'}
               </button>
               {touchDevice && (
-                <button type="button" className="game__chip" onClick={pause}>
+                <button type="button" className="game__chip" {...pressHandlers(pause)}>
                   Pause
                 </button>
               )}
@@ -378,8 +413,32 @@ export function App() {
         </div>
       )}
 
-      {mode === 'home' && (
-        <div className="game__panel">
+      {mode === 'home' && homeProfiles && (
+        <div className="game__panel game__panel--home">
+          <div className="game__card menu">
+            <div className="menu__row">
+              <h2 className="menu__title">Profiles</h2>
+              <button type="button" className="menu__link" onClick={() => setHomeProfiles(false)}>
+                Back
+              </button>
+            </div>
+            <ProfilesPanel
+              account={account}
+              profiles={profiles}
+              activeId={session.profileId}
+              choosing={false}
+              busy={busy}
+              onLoad={(id) => void load(id)}
+              onSaveOver={(id) => void saveOver(id)}
+              onSaveNew={(name) => void saveNew(name)}
+              onSignIn={() => setSigningIn(true)}
+            />
+          </div>
+        </div>
+      )}
+
+      {mode === 'home' && !homeProfiles && (
+        <div className="game__panel game__panel--home">
           <div className="game__card">
             <h1>Open World Baseball Sim</h1>
             <p>
@@ -387,8 +446,8 @@ export function App() {
               the blocks just south of the park: pay for batting practice at the board, or buy the whole field.
             </p>
             <div className="menu__stack">
-              <button type="button" className="game__play" onClick={resume} disabled={!game}>
-                {!game ? 'Loading' : started ? 'Continue' : 'Play'}
+              <button type="button" className="game__play" onClick={resume} disabled={running && !game}>
+                {running && !game ? 'Loading' : started ? 'Continue' : 'Play'}
               </button>
               {started && (
                 <button type="button" className="menu__button" onClick={newGame}>
@@ -404,10 +463,7 @@ export function App() {
                 <button
                   type="button"
                   className="menu__link"
-                  onClick={() => {
-                    setMode('paused');
-                    setTab('profiles');
-                  }}
+                  onClick={() => setHomeProfiles(true)}
                 >
                   All profiles
                 </button>

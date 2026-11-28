@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "capture:overview": "node scripts/capture-overview.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
@@ -23,6 +24,7 @@
     "@types/react-dom": "^19.2.3",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.0.4",
+    "playwright": "^1.56.1",
     "vite": "^8.1.5"
   }
 }

@@ -33,8 +33,9 @@ checks `infrastructure` and `app` on their own.
 
 Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
 (a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
-and runs three modes: `home` (Play or Continue, New game, load a profile),
-`playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
+and runs three modes: `home` (Play or Continue, New game, load a profile, and
+All profiles, which opens the profiles list on Home itself), `playing`
+(pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
 Controls). `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
@@ -44,6 +45,57 @@ green, gold, then red and pulses on fire), the interaction prompt (with the boun
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
 every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
+
+- Touch is multi-touch: the move stick and the look layer (a full-screen div
+  under the controls) each track their own pointer id with pointer capture,
+  so steering, looking and pressing buttons all work at once. Every in-game
+  button (Run, Crouch, Use, Jump, Swing, the Map, Night and Pause chips and
+  the board options) acts on `pointerdown`, never `onClick`: mobile browsers
+  drop the click of a tap made while another finger is down. Hold buttons
+  (Swing, Jump as brake) set their flag on down and clear it on up or cancel;
+  the rest use `ui/pressHandlers.ts`, which acts on down, swallows the click
+  that follows (so a Pause tap cannot also press the menu button that appears
+  under the finger) and still acts on keyboard clicks (`detail` 0). The Run
+  and Crouch toggles live on `Input` (`touchSprint`, `touchCrouch`) and the
+  buttons read their state from it when they mount.
+- Icons: `assets/favicon.svg` (a baseball with red stitching over a wooden
+  bat on the `#1d1f1c` rounded tile) is the favicon, with
+  `assets/favicon-32.png` and `assets/apple-touch-icon.png` (180 px, full
+  bleed, art at 0.86 scale) as fallbacks linked from `index.html`.
+
+Home never shows the 3D world: no `Game` and no WebGL renderer exist there.
+`ui/HomeBackdrop.tsx` shows `assets/city-overview.*` full-bleed (`object-fit:
+cover`) under a soft dark gradient, picked up with `import.meta.glob` so the
+format can change; with no such file it draws `overview/topDownOverview.ts`
+(the minimap's flat drawing on a 2D canvas) instead. `App` builds the `Game`
+(two animation frames after the press, so Loading paints) only when Play or
+Continue is pressed or a profile is loaded, then takes the pointer lock (or
+falls back to the pause menu if the browser refuses it). Home from the pause
+menu takes one snapshot, autosaves it, keeps it on the session for Continue,
+and disposes the `Game` and its renderer. With no `Game`, saving (page hide,
+switching profile) uses that kept snapshot.
+
+- `game/overview/`: the Home picture. `captureOverview(build, options)` calls
+  `build()` for an `OverviewScene` (a root object and the `Box3` to frame),
+  renders it once on its own renderer at 2560x1440 in daylight (the `sky.ts`
+  `DAY` mood, sun shadows over the whole city, fog only past the city) and
+  resolves the canvas as a blob (PNG unless `type` says otherwise).
+  `frameBounds` aims the camera from `OVERVIEW_VIEW`'s yaw and pitch and solves
+  exactly for the nearest position that keeps all eight corners in view with
+  the margin (0.18, so wide phones that crop the image still show the city).
+  `baseCityScene` is the starting city: `City`, the `Ballpark` and the parked
+  `Fleet`, no player, traffic or HUD. To picture another player's city, write
+  a builder that restores their snapshot into the same pieces and pass it in.
+  `runCapture` is the `?capture=overview` page (`main.tsx` skips the app):
+  `format`, `width`, `height` and `quality` come from the query and it
+  downloads `city-overview.<format>`.
+- `app/scripts/capture-overview.mjs` (`npm run capture:overview`): starts Vite
+  on 127.0.0.1:5199, opens that page in headless Chromium through Playwright
+  with SwiftShader, saves the download to `app/src/assets/city-overview.webp`
+  (`--out`, `--width`, `--height`, `--quality`, default 0.82) and warns over
+  600 KB. Re-run it and commit the image whenever the city's look changes.
+- `game/sky.ts` (sky dome, `DAY`, `NIGHT`, `SUN_OFFSET`) and `game/dispose.ts`
+  (`disposeTree`) are shared by `Game` and the capture.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
   `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
@@ -189,7 +241,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   front or on the roof. While the vehicle burns the prompt says so and E bails
   out at any speed, leaving it rolling. `stepVehicles` updates traffic, then
   hands the driven vehicle's controls to `Crashes.simulate`.
-- `game/Minimap.ts`: draws the city from above once (blocks, buildings from
+- `game/Minimap.ts`: `drawCity` draws the city from above once (blocks, buildings from
   the tall colliders, the ballpark), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
   S and W round the rim. M or the Map chip hides it.
@@ -209,7 +261,9 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     down wherever E is pressed), the board (E opens it; 1 starts or stops
     batting practice, $50 for 10 minutes unless the field is owned, 2 buys
     the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
-    keep the board open), and the batter's box. Carrying the bat into the
+    keep the board open; a step that changes the bat's size says so in a
+    notice), and the batter's box. The bat model (`bat.ts`, `reshapeBat`)
+    follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
     looking at the zone's centre on the contact plane, so the pitcher stands
@@ -223,8 +277,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   - Difficulty is 1 to 100 (`MIN_DIFFICULTY`, `MAX_DIFFICULTY`,
     `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`) and saved in
     the snapshot. `difficulty.ts` turns it into the fastball speed (24 to
-    42 m/s), the swing's load time (`chargeTime`, 0.85 to 0.3 s from no power
-    to full and the same back down) and `planPitch`, the
+    42 m/s), the swing's load time (`chargeTime`, 0.58 to 0.2 s from no power
+    to full and the same back down), the bat's size (`batScale`: a barrel 2x
+    up to difficulty 25, 1.7x to 50, 1.35x to 75 and the regular bat above)
+    and `planPitch`, the
     pitcher's choice: at 1 nearly all fastballs down the middle, at 100 about
     half fastballs with curveballs and changeups, corners and chase pitches
     (about 64% strikes). Only pitch choice and location are random.
@@ -238,9 +294,14 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     finds the nearest the ball's centre comes to the plate's pentagon prism
     (ternary search per path segment, exact because the distance is convex)
     before any bounce; within `BALL_RADIUS` is a strike.
-  - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision.
+  - `BatShape.ts`: the bat's dimensions from the sweet spot for a scale
+    (1 is the regular 0.86 m bat): the barrel's radius and the collision
+    efficiency's falloff (the sweet zone) grow by the scale, the length (tip,
+    hands, knob) by its square root, and the handle stays as it is.
+  - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision
+    against a `BatShape`.
     The aimed sweet spot against the ball on the contact plane gives the
-    along-the-bat offset (tip +0.16 m, hands -0.5 m; past either, or a
+    along-the-bat offset (regular bat: tip +0.16 m, hands -0.5 m; past either, or a
     vertical offset beyond ball plus bat radius, is a miss) and the vertical
     offset (the contact normal: undercut lifts with backspin, topped balls
     go down with topspin). Bat speed is 12 to 30 m/s from power, faster
@@ -254,10 +315,13 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     swing takes that power (at least 0.15) and its aim
     when the click is let go and comes through square 0.12 s later; an early
     hit is played out when the pitch reaches the plane. A taken or missed
-    pitch is called with its speed and kind. The next pitch comes 0.9 s after
+    pitch is called with its speed and kind. Once a pitch is done (played as a
+    hit, or at the backstop) the swing resets: the aim goes back to the zone's
+    centre, any load is dropped and a held button has to be let go and pressed
+    again to load. The next pitch comes 0.9 s after
     a hit (the batted ball keeps flying on its own clock) or 1.2 s after a
     pitch reaches the backstop. `StrikeZoneView.ts` draws the zone outline,
-    the bat icon (drawn from `batRadius`, so touching it means contact,
+    the bat icon (drawn from the `BatShape` via `setBat`, so touching it means contact,
     see-through so the pitch shows behind it), the pitch marker 0.08 s before
     the crossing, and the vertical power meter beside the zone on the -X side
     (the right as the camera sees it), filling bottom to top from green to
@@ -273,8 +337,9 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   lock, Shift sprint (boost in the super car), Space jump or handbrake, C crouch (hold), E or F to use
   (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
-  Esc pauses. Touch adds Use and, while batting, Swing; dragging aims. In the
-  super car the Run button becomes a held Boost button.
+  Esc pauses. Touch has a move stick, drag-to-look, Run and Crouch toggles,
+  Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
+  In the super car the Run button becomes a held Boost button.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -503,8 +568,15 @@ background.
 - `AndroidManifest.xml` sets `screenOrientation="sensorLandscape"`;
   `MainActivity` hides the system bars (swipe to show them) whenever the
   window gets focus.
-- Launcher icons and splash screens are drawn from `favicon.svg`'s three
-  bars (`#6fb39d` on `#1d1f1c`, splash background `#151614`).
+- Launcher icons and splash screens are PNGs rendered from `favicon.svg`'s
+  ball and bat: `ic_launcher.png` is the rounded tile at 48/72/96/144/192 px
+  (mdpi to xxxhdpi), `ic_launcher_round.png` the art at 0.82 scale on a
+  `#1d1f1c` circle, and the adaptive icon is `@mipmap/ic_launcher_foreground`
+  (transparent, 108dp, the 64-unit art scaled 0.95 into the middle so it
+  stays inside the 66dp safe zone) over `@color/ic_launcher_background`
+  (`#1D1F1C`). Splashes centre the tile at 28% of the short side on
+  `#151614`. The `drawable` launcher vectors are the unused Capacitor
+  defaults.
 - `scripts/android.mjs` (`npm run android:apk | android:run |
   android:studio`) runs `vite build --mode android` (so
   `app/.env.android.local`, written by `npm run dev:env` and pointing at the

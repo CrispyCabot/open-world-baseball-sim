@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { TouchControlsProps } from './TouchControlsProps.js';
+import { pressHandlers } from './ui/pressHandlers.js';
 
 const STICK_RADIUS = 46;
 
 export function TouchControls({ input, batting, boost }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
+  const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const [sprint, setSprint] = useState(false);
-  const [crouch, setCrouch] = useState(false);
+  const [sprint, setSprint] = useState(input.touchSprint);
+  const [crouch, setCrouch] = useState(input.touchCrouch);
   const [boosting, setBoosting] = useState(false);
 
   const holdBoost = (held: boolean) => {
@@ -36,14 +38,38 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
     input.setTouchMove(x / STICK_RADIUS, -y / STICK_RADIUS);
   };
 
-  const release = () => {
+  const startSteer = (event: PointerEvent<HTMLDivElement>) => {
+    if (stickPointer.current !== null) return;
+    stickPointer.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    steer(event);
+  };
+
+  const release = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerId !== stickPointer.current) return;
+    stickPointer.current = null;
     setKnob({ x: 0, y: 0 });
     input.setTouchMove(0, 0);
   };
 
   const startLook = (event: PointerEvent<HTMLDivElement>) => {
+    if (lookPointer.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     lookPointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+
+  const endLook = (event: PointerEvent<HTMLDivElement>) => {
+    if (lookPointer.current?.id === event.pointerId) lookPointer.current = null;
+  };
+
+  const toggleSprint = () => {
+    input.touchSprint = !input.touchSprint;
+    setSprint(input.touchSprint);
+  };
+
+  const toggleCrouch = () => {
+    input.touchCrouch = !input.touchCrouch;
+    setCrouch(input.touchCrouch);
   };
 
   const moveLook = (event: PointerEvent<HTMLDivElement>) => {
@@ -59,18 +85,15 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
         style={{ position: 'absolute', inset: 0 }}
         onPointerDown={startLook}
         onPointerMove={moveLook}
-        onPointerUp={() => (lookPointer.current = null)}
-        onPointerCancel={() => (lookPointer.current = null)}
+        onPointerUp={endLook}
+        onPointerCancel={endLook}
       />
       <div
         ref={stick}
         className="touch-stick"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          steer(event);
-        }}
+        onPointerDown={startSteer}
         onPointerMove={(event) => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) steer(event);
+          if (event.pointerId === stickPointer.current) steer(event);
         }}
         onPointerUp={release}
         onPointerCancel={release}
@@ -97,7 +120,6 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
             onPointerDown={() => holdBoost(true)}
             onPointerUp={() => holdBoost(false)}
             onPointerCancel={() => holdBoost(false)}
-            onPointerLeave={() => holdBoost(false)}
           >
             Boost
           </button>
@@ -106,10 +128,7 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
             type="button"
             key="run"
             className={`touch-button${sprint ? ' touch-button--active' : ''}`}
-            onClick={() => {
-              input.touchSprint = !sprint;
-              setSprint(!sprint);
-            }}
+            {...pressHandlers(toggleSprint)}
           >
             Run
           </button>
@@ -117,14 +136,11 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
         <button
           type="button"
           className={`touch-button${crouch ? ' touch-button--active' : ''}`}
-          onClick={() => {
-            input.touchCrouch = !crouch;
-            setCrouch(!crouch);
-          }}
+          {...pressHandlers(toggleCrouch)}
         >
           Crouch
         </button>
-        <button type="button" className="touch-button" onPointerDown={() => input.pressInteract()}>
+        <button type="button" className="touch-button" {...pressHandlers(() => input.pressInteract())}>
           Use
         </button>
         <button

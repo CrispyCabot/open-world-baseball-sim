@@ -7,12 +7,14 @@ import { CameraRig } from './CameraRig.js';
 import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
+import { disposeTree } from './dispose.js';
 import { Economy } from './Economy.js';
 import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
 import { Minimap } from './Minimap.js';
 import { Player } from './Player.js';
+import { DAY, NIGHT, SUN_OFFSET, skyDome } from './sky.js';
 import { Traffic } from './Traffic.js';
 import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
@@ -21,9 +23,6 @@ import { SkidMarks } from './vehicles/SkidMarks.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
 
-const DAY = { top: '#5e9fd6', bottom: '#e9dcc6', fog: '#d9d6cc', sky: 1.1, sun: 2.4, sunColor: '#fff1dc' };
-const NIGHT = { top: '#060b1a', bottom: '#1d2740', fog: '#141b2c', sky: 0.18, sun: 0.25, sunColor: '#9fb4ff' };
-const SUN_OFFSET = new THREE.Vector3(-40, 70, 30);
 const EXIT_SPEED = 4;
 const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
@@ -34,28 +33,6 @@ const BOOST_FOV = 11;
 /** Three decimals is plenty for a save and keeps it small. */
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;
-}
-
-function skyDome(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } },
-    vertexShader: `varying vec3 vPosition;
-      void main() {
-        vPosition = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `uniform vec3 top;
-      uniform vec3 bottom;
-      varying vec3 vPosition;
-      void main() {
-        float h = clamp(normalize(vPosition).y * 1.6, 0.0, 1.0);
-        gl_FragColor = vec4(mix(bottom, top, h), 1.0);
-      }`,
-  });
-  return new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), material);
 }
 
 export class Game {
@@ -240,16 +217,7 @@ export class Game {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.input.dispose();
-    this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
-        const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
-          material.dispose();
-        }
-      }
-    });
+    disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

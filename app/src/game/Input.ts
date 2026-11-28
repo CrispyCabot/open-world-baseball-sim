@@ -186,6 +186,8 @@ export class Input {
     this.jumpAt = -Infinity;
     this.touchMove = { x: 0, y: 0 };
     this.touchBoost = false;
+    this.touchBrake = false;
+    this.touchSwing = false;
   };
 
   private readonly mouseDown = (event: MouseEvent) => {

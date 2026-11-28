@@ -15,7 +15,7 @@ import type { BallparkHud } from './BallparkHud.js';
 import { BallparkField } from './BallparkField.js';
 import type { BallparkStep } from './BallparkStep.js';
 import type { BoardOption } from './BoardOption.js';
-import { createBat } from './bat.js';
+import { createBat, reshapeBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, STANCE, toField, toWorld } from './field.js';
 import { ZONE } from './zone.js';
@@ -45,7 +45,8 @@ export class Ballpark {
   readonly group = new THREE.Group();
   readonly field = new BallparkField();
   private readonly practice = new BattingPractice();
-  private readonly bat = createBat();
+  private readonly bat = createBat(this.practice.bat);
+  private batScale = this.practice.bat.scale;
   private place: BatPlace = 'rack';
   private readonly dropped = new THREE.Vector3();
   private batting = false;
@@ -85,6 +86,21 @@ export class Ballpark {
 
   set difficulty(value: number) {
     this.practice.difficulty = value;
+    this.fitBat();
+  }
+
+  /** Keeps the carried bat the size batting practice swings at this difficulty; true when it changed. */
+  private fitBat(): boolean {
+    const { bat } = this.practice;
+    if (bat.scale === this.batScale) return false;
+    this.batScale = bat.scale;
+    reshapeBat(this.bat, bat);
+    if (this.place === 'ground') this.layDown();
+    return true;
+  }
+
+  private layDown() {
+    this.bat.position.copy(this.dropped).y += 0.002 + this.practice.bat.radius(this.practice.bat.tip);
   }
 
   /** Screen movement while in the stance moves the bat over the plate instead of the camera. */
@@ -165,7 +181,9 @@ export class Ballpark {
       else this.say('Not enough money to buy the ballpark');
     } else {
       const step = DIFFICULTY_STEPS.find(([key]) => key === option);
-      if (step) this.practice.difficulty += step[1];
+      if (!step) return;
+      this.practice.difficulty += step[1];
+      if (this.fitBat()) this.say(this.batScale === 1 ? 'Regular bat at this difficulty' : `Bigger bat at this difficulty: barrel ${this.batScale}x`);
       return;
     }
     this.boardOpen = false;
@@ -187,7 +205,7 @@ export class Ballpark {
       this.place = 'ground';
       this.group.add(this.bat);
       this.dropped.set(state.x, state.y, state.z);
-      this.bat.position.copy(this.dropped).add(new THREE.Vector3(0, 0.035, 0));
+      this.layDown();
       this.bat.rotation.set(0, state.heading + Math.PI / 2, 0);
     } else if (state.place === 'held') {
       this.place = 'held';
@@ -301,7 +319,7 @@ export class Ballpark {
     this.place = 'ground';
     this.group.add(this.bat);
     this.dropped.copy(player.position).add(new THREE.Vector3(Math.sin(player.heading) * 0.6, 0, Math.cos(player.heading) * 0.6));
-    this.bat.position.copy(this.dropped).add(new THREE.Vector3(0, 0.035, 0));
+    this.layDown();
     this.bat.rotation.set(0, player.heading + Math.PI / 2, 0);
   }
 }

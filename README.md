@@ -8,7 +8,8 @@ smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held, at a
-difficulty from 1 to 100 set on the ballpark board. Playing
+difficulty from 1 to 100 set on the ballpark board (easier pitching also hands
+you a bigger bat). Every pitch starts from a centred bat and an empty meter. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
@@ -36,11 +37,33 @@ npm run build
 `npm run dev:app` runs the game alone. The API needs a deployed stack, since
 it uses the real profiles table and the shared Cognito pool.
 
+### The Home screen image
+
+Home shows a still picture of the whole city instead of the live 3D world.
+Whenever the city's look changes (buildings, the ballpark, parked vehicles),
+take a new one and commit it:
+
+```sh
+npx playwright install chromium   # once per machine
+npm run capture:overview          # writes app/src/assets/city-overview.webp
+```
+
+The script starts the dev server, opens `/?capture=overview` in headless
+Chromium with software WebGL, renders the city from a high three-quarter angle
+at 2560x1440 and saves the result. `-- --quality 0.75`, `-- --width 1920
+--height 1080` or `-- --out src/assets/city-overview.png` change the output;
+keep it under about 600 KB. The same page works in any browser
+(`http://localhost:5173/?capture=overview&format=webp`) and downloads the file.
+Until an image is committed, Home draws a flat map of the city instead.
+
 ## Android app
 
 The Android app is the website's build inside a Capacitor shell, so it has the
 same game, touch controls, accounts and save profiles, talking to the live API.
-It runs in landscape with the system bars hidden.
+It runs in landscape with the system bars hidden. The touch controls are
+multi-touch: steer with the stick, drag to look and tap any button at once.
+The launcher icon, splash and favicon are the baseball and bat in
+`app/src/assets/favicon.svg`, rendered to PNGs.
 
 ### Installing
 
