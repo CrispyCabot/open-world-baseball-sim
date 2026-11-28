@@ -516,14 +516,14 @@ itself is plain data.
     take-off. In the air and the slide anything within catch range is caught:
     0.9 m round the ground segment from the body 1.5 m out along the dive,
     up to 1.8 m above the body. Only getting up cannot field.
-  - A jump goes straight up at 3.3 m/s (0.67 s in the air, 0.55 m high),
+  - A jump goes straight up at 5 m/s (1.02 s in the air, 1.27 m high),
     carrying the ground speed it left with and steering nothing until it
     lands; `jumpAt` and `jumpLift` are on `FielderState`, and nothing can be
     started or thrown in the air. In the air the glove reaches `JUMP_GLOVE`
-    (2.75 m) above the feet instead of 2.5 m, so a timed jump peaks at 3.3 m.
+    (2.75 m) above the feet instead of 2.5 m, so a timed jump peaks at 4 m.
     A jump within 1.2 m of the outfield wall (`fenceReach`, live) plants a
     foot on it: the lift is raised, if needed, so the glove clears the live
-    `FENCE_HEIGHT` by 0.75 m, so a taller wall stays robbable.
+    `FENCE_HEIGHT` by 1.2 m, so a taller wall stays robbable.
     `gloveOverWall()` gives how far over the top a jump there reaches.
   - Standing catches: the ball's segment this frame within the fielder's
     reach and below 2.5 m (2.75 m above the feet in a jump). For the batted
