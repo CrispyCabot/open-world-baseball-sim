@@ -18,7 +18,18 @@ export function fastballSpeed(difficulty: number): number {
 
 /** Seconds for a held swing's power to rise from nothing to full, or fall back; faster pitching needs a quicker load. */
 export function chargeTime(difficulty: number): number {
-  return lerp(0.85, 0.3, level(difficulty));
+  return lerp(0.58, 0.2, level(difficulty));
+}
+
+const BAT_SCALES: [number, number][] = [
+  [25, 2],
+  [50, 1.7],
+  [75, 1.35],
+];
+
+/** How much bigger than a regular bat the batter swings: the top quarter of difficulty is a regular bat. */
+export function batScale(difficulty: number): number {
+  return BAT_SCALES.find(([upTo]) => difficulty <= upTo)?.[1] ?? 1;
 }
 
 function gaussian(): number {

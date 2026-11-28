@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONTACT_Z } from './field.js';
+import { BatShape } from './BatShape.js';
 import { BALL_RADIUS } from './flight.js';
-import { BAT_HANDS, BAT_KNOB, BAT_TIP, batRadius } from './swing.js';
 import { ZONE } from './zone.js';
 
 const ON_TOP = 20;
@@ -16,11 +16,11 @@ function overlay(color: string, opacity: number): THREE.MeshBasicMaterial {
 }
 
 /** The outline of the bat from knob to tip in the contact plane, with the tip toward -X like the batter's barrel. */
-function batOutline(from: number, to: number): THREE.ShapeGeometry {
+function batOutline(shape: BatShape, from: number, to: number): THREE.ShapeGeometry {
   const steps = 24;
   const along = Array.from({ length: steps + 1 }, (_, n) => from + ((to - from) * n) / steps);
-  const top = along.map((s) => new THREE.Vector2(-s, batRadius(s)));
-  const bottom = along.map((s) => new THREE.Vector2(-s, -batRadius(s))).reverse();
+  const top = along.map((s) => new THREE.Vector2(-s, shape.radius(s)));
+  const bottom = along.map((s) => new THREE.Vector2(-s, -shape.radius(s))).reverse();
   return new THREE.ShapeGeometry(new THREE.Shape([...top, ...bottom]));
 }
 
@@ -29,6 +29,9 @@ export class StrikeZoneView {
   readonly group = new THREE.Group();
   private readonly bat = new THREE.Group();
   private readonly marker = new THREE.Group();
+  private readonly barrel = new THREE.Mesh(new THREE.BufferGeometry(), overlay('#d7a965', 0.55));
+  private readonly hands = new THREE.Mesh(new THREE.BufferGeometry(), overlay('#26282b', 0.6));
+  private readonly sweet = new THREE.Mesh(new THREE.BufferGeometry(), overlay('#f2c14e', 0.95));
   private readonly powerMaterial = overlay(WEAK.getStyle(), 0.95);
   private readonly powerBar: THREE.Mesh;
 
@@ -44,9 +47,8 @@ export class StrikeZoneView {
       new THREE.LineBasicMaterial({ color: '#f1eee6', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }),
     );
 
-    const barrel = new THREE.Mesh(batOutline(BAT_HANDS, BAT_TIP), overlay('#d7a965', 0.55));
-    const hands = new THREE.Mesh(batOutline(BAT_KNOB, BAT_HANDS), overlay('#26282b', 0.6));
-    const sweet = new THREE.Mesh(new THREE.PlaneGeometry(0.006, batRadius(0) * 2), overlay('#f2c14e', 0.95));
+    const { barrel, hands, sweet } = this;
+    this.setBat(new BatShape());
     this.bat.add(barrel, hands, sweet);
 
     const ring = new THREE.Mesh(new THREE.RingGeometry(BALL_RADIUS * 0.82, BALL_RADIUS, 24), overlay('#1b1c1a', 0.9));
@@ -78,6 +80,13 @@ export class StrikeZoneView {
 
   setVisible(visible: boolean) {
     this.group.visible = visible;
+  }
+
+  setBat(shape: BatShape) {
+    for (const mesh of [this.barrel, this.hands, this.sweet]) mesh.geometry.dispose();
+    this.barrel.geometry = batOutline(shape, shape.hands, shape.tip);
+    this.hands.geometry = batOutline(shape, shape.knob, shape.hands);
+    this.sweet.geometry = new THREE.PlaneGeometry(0.006, shape.radius(0) * 2);
   }
 
   /** aim is the sweet spot's (x, height) on the contact plane. */
