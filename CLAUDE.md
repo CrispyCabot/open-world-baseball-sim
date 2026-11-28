@@ -37,7 +37,8 @@ and runs three modes: `home` (Play or Continue, New game, load a profile),
 `playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save and Home; Profiles; Controls). `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
-and practice clock chips, the interaction prompt (with the bound use key), the
+and practice clock chips, a vehicle health chip while driving (a bar that goes
+green, gold, then red and pulses on fire), the interaction prompt (with the bound use key), the
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
 every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
@@ -62,9 +63,11 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   the prices in `packages/shared/src/economy.ts`. `ECONOMY.md` is the price
   table and must change with them.
 - `Game.snapshot()` and the private `restore()` cover money, ownership,
-  practice time, player, camera, vehicle in use, every parked vehicle's pose
-  (by `Fleet` creation-order id), the bat, the ballpark difficulty (older
-  saves get the default), night, minimap, stats and play time.
+  practice time, player, camera, vehicle in use, every live fleet vehicle's
+  pose, damage, wreck flag and first 12 dents (by `Fleet` creation-order id),
+  the bat, the ballpark difficulty, night, minimap, stats and play time. The
+  damage fields and difficulty carry zod defaults, so older saves still load.
+  Traffic is not saved.
 
 - `game/layout.ts`: the grid. 5x5 blocks of 40 m with 14 m roads; the centre
   block is the park and the block east of it is the plaza (crate climb, plank
@@ -93,9 +96,13 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     semi, semi with a box trailer). A body is a list of `BodyPart` boxes in
     vehicle space (facing +Z, origin on the ground at the centre) with a
     finish (paint, dark trim, chrome, cargo, glass, head or tail light), plus
-    axles, wheel radius, handling and a parking weight.
+    axles, wheel radius, handling, a parking weight and a mass in kg (a
+    trailer adds its own).
   - `model.ts`: turns parts into one geometry per material layer, painting
-    with vertex colours so every vehicle shares four materials.
+    with vertex colours so every vehicle shares four materials. A `cell` size
+    cuts each box into pieces so a live model has vertices to crumple; the
+    merged parked mesh stays coarse. `charredMaterial` replaces a wreck's glass
+    and lights.
   - `Vehicle.ts`: pose, oriented rects (`Rect`, `rectMath.ts` for the
     separating-axis test) and AABB collider slices about 1.1 m long whose
     heights follow the body, so the player can climb onto a hood or a trailer.
@@ -105,28 +112,48 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     vehicles), which lets the body keep its momentum while it turns, so the
     sideways part becomes `slip`, the yaw gets stronger and the pivot moves
     forward; traction comes back when it is let go, more slowly while
-    throttle and steering are held for a power slide. A hit on a tall static box or another vehicle undoes the
-    step and bounces the speed back.
+    throttle and steering are held for a power slide. `drive()` itself
+    never checks for hits; `crash/` resolves them after every substep. It adds
+    `spin` (yaw from impacts) and slows top speed, acceleration and steering
+    with damage (`damage.ts` `wear`), plus a pull to one side. `coast()` moves
+    a vehicle nobody drives: braked as if parked, with sideways and spin grip,
+    keeping its world velocity while it turns. The trailer's axles always roll
+    towards wherever the hitch went, so a shoved rig swings its trailer.
+    `dent()` crumples the cab or trailer near a world point (`crumple.ts`),
+    `scorch()` darkens the paint, `wreck()` makes the charred hulk (flat tyres,
+    dark glass, a hop when it blows), `restoreDamage()` replays saved dents.
+    `rects` and `cabRect` are cached objects updated on every move.
   - `Fleet.ts`: parks vehicles along every curb by weighted kind (about 45%
     filled), with a fixed showcase on the road south of the park: sedan, SUV,
     pickup and box truck on the north side, semi and bus on the south side, and
     a semi with a trailer one block east. The curb in front of the ballpark
-    entrance is kept clear.
+    entrance is kept clear. Parked vehicles are `baked`; anything that hits
+    or shoves one wakes it first. `all` is the creation-order list (no
+    allocation), and `nearest` skips burning vehicles and wrecks.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
     wheels whenever the driven vehicle slides. `FleetMesh.ts` merges every parked
     vehicle into one mesh per layer; getting into one zeroes its vertex range
     and swaps in a live model with spinning, steering wheels, which stays live.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on three
   rectangular loops in both directions, driving on the right. Each stops for
-  the player, any vehicle the player has driven and left in the lane, or a
-  vehicle ahead in its lane.
+  the player, any live fleet vehicle in the lane, or a vehicle ahead in its
+  lane. A cruising car (`Vehicle.cruising`) is placed along its route; a jolt
+  over 0.5 m/s, fire or a wreck knocks it off, and the crash physics moves
+  it. Once it has been still for 2.5 s it pulls back into its lane (easing
+  the sideways offset away) if it is within 3.5 m of its route and facing
+  the same way and not on fire; otherwise it is stranded. A wreck older than
+  25 s or a car stranded for 40 s is swapped for a fresh one on a side of its
+  loop at least 70 m from the player, once the player is 70 m away from it.
+  Smoking cars limp along at 6 m/s.
 - `Game.ts` runs walking or driving. Walking near a vehicle's cab shows a
   prompt and E gets in; driving uses W and S for throttle and brake (reverse
   once stopped), A and D to steer and Space as a handbrake that drifts. The
   camera pulls back with the rig's length and swings behind the direction of
   travel when the mouse is still. E
   under 4 m/s gets out on the driver's side, else the other side, behind, in
-  front or on the roof.
+  front or on the roof. While the vehicle burns the prompt says so and E bails
+  out at any speed, leaving it rolling. `stepVehicles` updates traffic, then
+  hands the driven vehicle's controls to `Crashes.simulate`.
 - `game/Minimap.ts`: draws the city from above once (blocks, buildings from
   the tall colliders, the ballpark), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
@@ -197,6 +224,59 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses. Touch adds Use and, while batting, Swing; dragging aims.
+
+## Crashes and damage (`app/src/game/crash/`)
+
+`Game` owns one `Crashes`. Each frame `simulate()` collects the movers (the
+driven vehicle, every cruising traffic car and anything still rolling,
+sliding or spinning), splits the frame into up to 8 substeps so nothing moves
+more than 0.3 m per step, drives or coasts each mover, and calls
+`Collisions.resolve()`. A vehicle hit in a substep joins the movers for the
+rest of the frame. `update()` then runs damage states and effects.
+
+- `rectContact.ts`: separating-axis test between two oriented rects that
+  returns a `Contact` (normal from the first to the second, depth, and a
+  contact point: the deepest corner, or the middle of the overlap when two
+  edges lie flush).
+- `Collisions.ts`: mover against static boxes from the `ColliderGrid` (same
+  height filter as before: taller than 0.35 m above the vehicle and not
+  overhead) and mover against every other vehicle within reach. Each contact
+  is pushed apart by inverse mass, then gets a normal impulse with
+  restitution (0.12 between vehicles, 0.1 off walls) and a friction impulse
+  (0.45, 0.35) at the contact point, using each vehicle's mass and yaw
+  inertia, so a heavy vehicle shoves a light one and off-centre hits spin.
+  Two cruising traffic cars never collide with each other, and cruising cars
+  ignore walls. Every contact records an `Impact` per vehicle (the change in
+  speed it caused, the direction into the vehicle, how fast the surfaces slid)
+  into a fixed pool, and raises `Vehicle.jolt` for traffic to notice.
+- Damage (`vehicles/damage.ts`): 0 to 100. An impact over 2 m/s of change
+  adds `0.2 * (dv - 2)^2` scaled down for heavier vehicles, and over 1.8 m/s
+  it dents (depth and radius grow with dv, lighter vehicles crumple more).
+  Smoke from 35 (grey) and 65 (dark), fire at 100. Rough guide for a sedan:
+  a 15 m/s rear-end adds about 7, a 25 m/s wall hit sets it on fire.
+- A burning vehicle's fuse is 7 to 11 s (shortened by further hits); the
+  flames start over the engine (the rear for a bus) and spread along the body
+  while the paint scorches. Then it explodes: flash, fireball, black smoke,
+  ground dust, sparks, flying debris, a shockwave ring, a scorch decal and a
+  light flash. Every vehicle within 11 m (more for heavy ones) is shoved away,
+  dented on the side facing the blast and takes up to 70 damage, so close
+  neighbours can chain. `onExplosion` lets `Game` throw the player out of the
+  vehicle that blew, knock a nearby player off their feet and shake the
+  camera. The hulk burns for 16 s and smokes for 55 s.
+- `crumple.ts`: moves vertices within a radius of the hit along the hit
+  direction with a smooth falloff, a little positional-hash jitter so panels
+  buckle (shared corners hash the same, so faces stay joined), a slight sag,
+  and a limit 35% past the centre so dents cannot pass through the body. It
+  runs only on impacts, over one vehicle's geometry.
+- `Effects.ts`: `Particles.ts` pools (1400 glowing, 1800 smoke) of soft round
+  point sprites updated on the CPU into preallocated buffers, with fog handled
+  in the shader; `LOOKS` are the particle presets. `Debris.ts` is an instanced
+  pool of 160 chunks with gravity and bounces. Also three shockwave rings, 40
+  scorch decals in a ring buffer, and two point lights that follow the
+  brightest fires near the camera (the first one is borrowed for an
+  explosion flash). The light count never changes, so shaders never recompile.
+- Camera shake (`Crashes.shake`) comes from hard hits on the driven vehicle
+  and explosions; `Game.shakeCamera` offsets the camera after the rig.
 
 ## API (`api/src/`)
 

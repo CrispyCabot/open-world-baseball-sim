@@ -117,7 +117,7 @@ export class Minimap {
 
     for (const vehicle of vehicles) {
       if (Math.abs(vehicle.x - x) > range * 1.5 || Math.abs(vehicle.z - z) > range * 1.5) continue;
-      ctx.fillStyle = vehicle === driving ? '#f2c14e' : vehicle.paint;
+      ctx.fillStyle = vehicle === driving ? '#f2c14e' : vehicle.wrecked ? '#2b2724' : vehicle.burning ? '#ff6a1f' : vehicle.paint;
       for (const rect of vehicle.rects) {
         ctx.save();
         ctx.translate(rect.x - x, rect.z - z);

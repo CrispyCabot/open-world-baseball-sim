@@ -71,20 +71,20 @@ export class Fleet {
     this.group.add(this.mesh.group);
   }
 
-  get all(): Vehicle[] {
-    return [...this.parked, ...this.live];
+  get all(): readonly Vehicle[] {
+    return this.ordered;
   }
 
   colliders(x: number, z: number, reach: number): THREE.Box3[] {
     return this.all.filter((vehicle) => Math.hypot(vehicle.x - x, vehicle.z - z) < reach + 18).flatMap((vehicle) => vehicle.colliders);
   }
 
-  /** The closest vehicle whose cab is within reach of the player. */
+  /** The closest drivable vehicle whose cab is within reach of the player; wrecks and burning ones don't count. */
   nearest(x: number, z: number): Vehicle | null {
     let best: Vehicle | null = null;
     let bestDistance = ENTER_REACH;
     for (const vehicle of this.all) {
-      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10) continue;
+      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || vehicle.wrecked || vehicle.burning) continue;
       const distance = distanceToRect(vehicle.cabRect, x, z);
       if (distance < bestDistance) {
         best = vehicle;
@@ -108,6 +108,7 @@ export class Fleet {
     if (index < 0) return;
     this.parked.splice(index, 1);
     this.mesh.remove(vehicle);
+    vehicle.baked = false;
     this.group.add(vehicle.build(true));
     this.live.push(vehicle);
   }
@@ -141,6 +142,7 @@ export class Fleet {
       const along = centre + offset;
       const vehicle = new Vehicle(spec, pick(this.random, spec.colors));
       vehicle.setPose(curb.alongX ? along : across, curb.alongX ? across : along, heading);
+      vehicle.baked = true;
       this.parked.push(vehicle);
       this.ordered.push(vehicle);
       cursor += span + gap;

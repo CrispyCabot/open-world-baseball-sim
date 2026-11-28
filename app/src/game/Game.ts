@@ -6,6 +6,7 @@ import type { BallparkHud } from './ballpark/BallparkHud.js';
 import { CameraRig } from './CameraRig.js';
 import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
+import { Crashes } from './crash/Crashes.js';
 import { Economy } from './Economy.js';
 import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
@@ -13,9 +14,9 @@ import { Input } from './Input.js';
 import { Minimap } from './Minimap.js';
 import { Player } from './Player.js';
 import { Traffic } from './Traffic.js';
+import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
 import { rearReach } from './vehicles/kinds.js';
-import { boxRect, rectsOverlap } from './vehicles/rectMath.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
@@ -26,6 +27,12 @@ const SUN_OFFSET = new THREE.Vector3(-40, 70, 30);
 const EXIT_SPEED = 4;
 const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
+const THROWN_SPEED = 11;
+
+/** Three decimals is plenty for a save and keeps it small. */
+function round(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
 
 function skyDome(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
   const material = new THREE.ShaderMaterial({
@@ -73,11 +80,13 @@ export class Game {
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly skids = new SkidMarks();
+  private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
+  private readonly everyone: Vehicle[] = [];
+  private readonly control: Drive = { throttle: 0, steer: 0, handbrake: false };
   private ballparkHud = '';
   private driving: Vehicle | null = null;
   private prompt = '';
   private readonly world: VehicleWorld = {
-    blocked: (vehicle) => this.vehicleBlocked(vehicle),
     ground: (x, z, y) => this.groundAt(x, z, y),
   };
   private readonly avatar = new Avatar();
@@ -105,6 +114,7 @@ export class Game {
     this.input.setControls(options.controls);
     this.input.setEnabled(false);
     this.input.onToggleNight = () => this.setNight(!this.night);
+    this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
 
     this.player = new Player(this.city.spawn);
     this.player.heading = 0;
@@ -115,7 +125,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.avatar.root);
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root);
     this.setNight(false);
     if (options.snapshot) this.restore(options.snapshot);
 
@@ -154,7 +164,25 @@ export class Game {
       player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
       camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
       driving: driving ? fleet.idOf(driving) : null,
-      vehicles: fleet.live.map((vehicle) => ({ id: fleet.idOf(vehicle), x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading })),
+      vehicles: fleet.live.map((vehicle) => ({
+        id: fleet.idOf(vehicle),
+        x: vehicle.x,
+        y: vehicle.y,
+        z: vehicle.z,
+        heading: vehicle.heading,
+        damage: Math.round(vehicle.damage * 10) / 10,
+        wrecked: vehicle.wrecked,
+        dents: vehicle.dents.map((dent) => ({
+          trailer: dent.trailer,
+          x: round(dent.x),
+          y: round(dent.y),
+          z: round(dent.z),
+          dx: round(dent.dx),
+          dz: round(dent.dz),
+          depth: round(dent.depth),
+          radius: round(dent.radius),
+        })),
+      })),
       bat: this.ballpark.batState(),
       difficulty: this.ballpark.difficulty,
       night: this.night,
@@ -176,6 +204,7 @@ export class Game {
       if (!vehicle) continue;
       fleet.wake(vehicle);
       vehicle.setPose(pose.x, pose.z, pose.heading, pose.y);
+      vehicle.restoreDamage(pose.damage, pose.wrecked, pose.dents);
     }
     const { player } = snapshot;
     this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
@@ -183,7 +212,7 @@ export class Game {
     this.rig.pitch = snapshot.camera.pitch;
     this.rig.zoomDistance = snapshot.camera.distance;
     const driven = snapshot.driving === null ? undefined : fleet.byId(snapshot.driving);
-    if (driven) this.enter(driven);
+    if (driven && !driven.wrecked) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
     if (snapshot.practicing) this.ballpark.resumePractice();
@@ -200,6 +229,7 @@ export class Game {
     this.sun.intensity = mood.sun;
     this.sun.color.set(mood.sunColor);
     this.city.setNight(night);
+    this.crashes.setNight(night);
   }
 
   dispose() {
@@ -225,6 +255,7 @@ export class Game {
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / Math.max(1, clientHeight);
     this.camera.updateProjectionMatrix();
+    this.crashes.resize(this.renderer.getDrawingBufferSize(new THREE.Vector2()).y, this.camera.fov);
   }
 
   /** Where to draw the minimap, or null while it is hidden. */
@@ -260,8 +291,11 @@ export class Game {
     this.rig.zoom(this.input.takeZoom());
     const interact = this.input.takeInteract();
 
+    this.stepVehicles(dt);
     if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact);
+    this.crashes.update(dt, this.everyone, this.camera, this.fog);
+    this.shakeCamera();
 
     const { position } = this.player;
     this.sky.position.copy(this.camera.position);
@@ -275,7 +309,7 @@ export class Game {
       this.rig.yaw,
       driving ? driving.heading : this.player.heading,
       driving ? DRIVING_MAP_RANGE : MAP_RANGE,
-      [...this.fleet.all, ...this.traffic.vehicles],
+      this.everyone,
       driving,
     );
 
@@ -294,8 +328,14 @@ export class Game {
   }
 
   private emitStatus() {
-    const status: GameStatus = { money: this.economy.money, homeRuns: this.stats.homeRuns };
-    const key = `${status.money}:${status.homeRuns}`;
+    const driving = this.driving;
+    const status: GameStatus = {
+      money: this.economy.money,
+      homeRuns: this.stats.homeRuns,
+      vehicleHealth: driving ? Math.max(0, Math.round(100 - driving.damage)) : null,
+      onFire: !!driving?.burning,
+    };
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -308,7 +348,6 @@ export class Game {
 
     const { position } = this.player;
     this.skids.update(null);
-    this.traffic.update(dt, [new THREE.Vector2(position.x, position.z), ...this.fleet.live.flatMap((vehicle) => vehicle.points())]);
     const moving = move.x * move.x + move.y * move.y > 0.16;
     const now = performance.now() / 1000;
     if (this.ballpark.inStance && (!moving || this.ballpark.walkLocked)) this.input.takeJump(now, 0);
@@ -351,16 +390,31 @@ export class Game {
     this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16));
   }
 
+  /** Traffic first, then every vehicle that moves, in substeps, with their crashes resolved. */
+  private stepVehicles(dt: number) {
+    const { everyone, fleet, traffic, driving, player } = this;
+    everyone.length = 0;
+    for (const vehicle of fleet.all) everyone.push(vehicle);
+    for (const vehicle of traffic.vehicles) everyone.push(vehicle);
+    const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
+    if (!driving) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
+    traffic.update(dt, obstacles, player.position);
+    if (driving) {
+      const move = this.input.move();
+      this.control.throttle = move.y;
+      this.control.steer = move.x;
+      this.control.handbrake = this.input.handbrake();
+    }
+    this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world);
+  }
+
   private stepDriving(dt: number, vehicle: Vehicle, interact: boolean) {
-    const move = this.input.move();
-    vehicle.drive(dt, { throttle: move.y, steer: move.x, handbrake: this.input.handbrake() }, this.world);
-    this.traffic.update(dt, this.fleet.live.flatMap((other) => other.points()));
     this.player.position.set(vehicle.x, vehicle.y, vehicle.z);
     this.skids.update(vehicle);
 
     const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
-    if (interact && slow && this.exit(vehicle)) return;
-    this.setPrompt(slow ? 'E  Get out' : '');
+    if (interact && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
+    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : slow ? 'E  Get out' : '');
     this.rig.follow(vehicle.travelHeading, dt);
     this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
     this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));
@@ -372,7 +426,8 @@ export class Game {
     this.avatar.root.visible = false;
   }
 
-  private exit(vehicle: Vehicle): boolean {
+  /** Gets out, on foot, next to the vehicle; bailing out of a moving one leaves it rolling. */
+  private exit(vehicle: Vehicle, bail = false): boolean {
     const { spec, heading } = vehicle;
     const forward = new THREE.Vector2(Math.sin(heading), Math.cos(heading));
     const left = new THREE.Vector2(Math.cos(heading), -Math.sin(heading));
@@ -392,7 +447,7 @@ export class Game {
       if (this.player.fits(spot, colliders)) break;
       spot.set(vehicle.x, vehicle.y + vehicle.height, vehicle.z);
     }
-    vehicle.stop();
+    if (!bail) vehicle.stop();
     this.driving = null;
     this.player.placeAt(spot, heading);
     this.avatar.root.visible = true;
@@ -407,21 +462,29 @@ export class Game {
     ];
   }
 
-  private vehicleBlocked(vehicle: Vehicle): boolean {
-    const others = [...this.fleet.all, ...this.traffic.vehicles];
-    const scratch: THREE.Box3[] = [];
-    for (const rect of vehicle.rects) {
-      scratch.length = 0;
-      for (const box of this.grid.near(rect.x, rect.z, Math.hypot(rect.hx, rect.hz), scratch)) {
-        if (box.max.y <= vehicle.y + 0.35 || box.min.y >= vehicle.y + vehicle.height) continue;
-        if (rectsOverlap(rect, boxRect(box))) return true;
-      }
-      for (const other of others) {
-        if (other === vehicle || Math.abs(other.x - rect.x) > 30 || Math.abs(other.z - rect.z) > 30) continue;
-        if (other.rects.some((theirs) => rectsOverlap(rect, theirs))) return true;
-      }
-    }
-    return false;
+  /** An explosion throws the player out of the vehicle that blew and knocks them off their feet nearby. */
+  private blast(vehicle: Vehicle, x: number, z: number, radius: number) {
+    if (vehicle === this.driving) this.exit(vehicle, true);
+    const { position, velocity } = this.player;
+    const dx = position.x - x;
+    const dz = position.z - z;
+    const distance = Math.hypot(dx, dz);
+    this.crashes.shake = Math.max(this.crashes.shake, THREE.MathUtils.clamp(1.2 - distance / 40, 0, 1.1));
+    if (distance >= radius) return;
+    const force = 1 - distance / radius;
+    const away = distance > 0.01 ? 1 / distance : 0;
+    velocity.x += (away ? dx * away : 1) * THROWN_SPEED * force;
+    velocity.z += (away ? dz * away : 0) * THROWN_SPEED * force;
+    velocity.y = Math.max(velocity.y, 9 * force);
+    this.player.onGround = false;
+  }
+
+  private shakeCamera() {
+    const shake = this.crashes.shake;
+    if (shake < 0.002) return;
+    this.camera.position.x += (Math.random() - 0.5) * shake;
+    this.camera.position.y += (Math.random() - 0.5) * shake;
+    this.camera.position.z += (Math.random() - 0.5) * shake;
   }
 
   /** The top of whatever low surface (road, curb, ramp) is under a point, ignoring anything too tall to drive up. */

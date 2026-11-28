@@ -17,5 +17,7 @@ export interface VehicleSpec {
   acceleration: number;
   maxSteer: number;
   parkingWeight: number;
+  /** Kilograms, cab only; a trailer adds its own. */
+  mass: number;
   trailer?: TrailerSpec;
 }
