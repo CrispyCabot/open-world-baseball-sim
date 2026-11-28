@@ -46,7 +46,7 @@ and world positions, so saves and plot purchases stay valid when it changes.
 Esc pauses while you play. On any open screen (the pause menu, the board and
 its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
-that, a "Click to resume" hint shows and a click picks it back up.
+that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |
