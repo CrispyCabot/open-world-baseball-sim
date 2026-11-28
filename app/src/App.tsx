@@ -6,6 +6,8 @@ import './App.css';
 import { useAccount } from './account/AccountContext.js';
 import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
+import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
+import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { Session } from './Session.js';
@@ -14,9 +16,10 @@ import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
+import { ManagementPanel } from './ui/ManagementPanel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 
-type Mode = 'home' | 'playing' | 'paused';
+type Mode = 'home' | 'playing' | 'paused' | 'managing';
 type Tab = 'game' | 'profiles' | 'controls';
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -71,6 +74,8 @@ export function App() {
   const [homeRun, setHomeRun] = useState<number | null>(null);
   const [ruling, setRuling] = useState('');
   const [notice, setNotice] = useState('');
+  const [manage, setManage] = useState<ManagementView | null>(null);
+  const [manageNote, setManageNote] = useState('');
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [pendingSave, setPendingSave] = useState(false);
@@ -176,6 +181,35 @@ export function App() {
     const timer = window.setTimeout(() => setNotice(''), 3600);
     return () => window.clearTimeout(timer);
   }, [noticeId]);
+
+  const manageId = park?.manageId ?? 0;
+  useEffect(() => {
+    if (!manageId || !game) return;
+    setManage(game.management());
+    setManageNote('');
+    setMode('managing');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }, [manageId]);
+
+  const closeManage = () => {
+    setManage(null);
+    if (game) enter(game);
+  };
+
+  const manageAct = (action: ManagementAction) => {
+    if (!game) return;
+    setManageNote(game.manage(action));
+    setManage(game.management());
+  };
+
+  useEffect(() => {
+    if (mode !== 'managing') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code === 'Escape') closeManage();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const saveData = useCallback(() => {
     const { game: current, controls: bindings, mapOn: minimap, session: { snapshot } } = latest.current;
@@ -549,6 +583,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

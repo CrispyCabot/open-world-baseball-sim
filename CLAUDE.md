@@ -119,8 +119,11 @@ switching profile) uses that kept snapshot.
 - `Game.snapshot()` and the private `restore()` cover money, ownership,
   practice time, player, camera, vehicle in use, every live fleet vehicle's
   pose, damage, wreck flag and first 12 dents (by `Fleet` creation-order id),
-  the bat, the ballpark difficulty, night, minimap, stats and play time. The
-  damage fields and difficulty carry zod defaults, so older saves still load.
+  the bat, the ballpark difficulty, the stadium (`StadiumState`: tier, plots,
+  facilities, lights on), night, minimap, stats and play time. The damage
+  fields, difficulty and stadium carry zod defaults, so older saves still load.
+  The stadium restores last, after the fleet's poses, because rebuilding it
+  retires parked vehicles on absorbed plots.
   Traffic is not saved.
 
 - `game/layout.ts`: the grid. 5x5 blocks of 40 m with 14 m roads; the centre
@@ -136,6 +139,12 @@ switching profile) uses that kept snapshot.
   one mesh per material, in the root group's own space so a baked group can
   still be moved (about 40 draw calls); trees, lamps and road paint are
   instanced. A seeded RNG (`random.ts`) keeps the city the same on every load.
+  Each block's meshes, colliders, trees and lamps carry a `blockTag(i, j)`;
+  `bake` returns the index ranges (`BakedRange`) per tag, and
+  `City.clearArea(area, blocks)` collapses those ranges, hides the block's
+  instances and road paint inside the `Area`, and returns the colliders it
+  took out so the grid can drop them. `Fleet.clearArea` retires parked
+  vehicles there.
 - `game/Player.ts`: an axis-aligned box resolved one axis at a time against
   the colliders. Steps up to 0.45 m (curbs, benches), coyote time and a jump
   buffer, crouch shrinks the box and stays on while something is overhead.
@@ -162,7 +171,8 @@ switching profile) uses that kept snapshot.
 - `game/CameraRig.ts`: orbit camera that ray-casts against the colliders and
   pulls in when a wall is between it and the player.
 - `game/ColliderGrid.ts`: the city's static colliders bucketed in 8 m cells,
-  so the player, camera and driven vehicle only test what is nearby.
+  so the player, camera and driven vehicle only test what is nearby. `add` and
+  `remove` change it at run time (stadium rebuilds).
 - `game/vehicles/`: every vehicle.
   - `kinds.ts`: a `VehicleSpec` per kind (sedan, SUV, pickup, box truck, bus,
     semi, semi with a box trailer, super car). A body is a list of `BodyPart`
@@ -260,7 +270,8 @@ switching profile) uses that kept snapshot.
   out at any speed, leaving it rolling. `stepVehicles` updates traffic, then
   hands the driven vehicle's controls to `Crashes.simulate`.
 - `game/Minimap.ts`: `drawCity` draws the city from above once (blocks, buildings from
-  the tall colliders, the ballpark), then each frame crops it into a round
+  the tall colliders, the ballpark and any absorbed plots passed as lots;
+  `redraw` repaints it after a tier change), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
   S and W round the rim. M or the Map chip hides it.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
@@ -281,7 +292,8 @@ switching profile) uses that kept snapshot.
     the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
     keep the board open; a step that changes the bat's size says so in a
     notice; 7 and 8 start or stop ground ball and fly ball practice, see
-    Fielding below), and the batter's box. The bat model (`bat.ts`, `reshapeBat`)
+    Fielding below; once owned, 9 opens Ballpark Management, see below), and
+    the batter's box. The bat model (`bat.ts`, `reshapeBat`)
     follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
@@ -432,6 +444,49 @@ itself is plain data.
   (they return a `ThrowIntent` the same way), add tag plays next to the force
   check, and keep outs and innings in a game state above `PlayState`.
 
+## Ballpark management (`app/src/game/ballpark/management/`)
+
+- The data is in `packages/shared/src/stadium.ts`: `STADIUM_TIERS` (Sandlot,
+  High School, College, Minor Leagues, Major Leagues, Space Leagues), `PLOTS`,
+  `FACILITIES` (lights, dugouts, weight room, batting cages, executive
+  offices), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
+  (executive offices need Minor Leagues). Prices are in `economy.ts`
+  (`TIER_PRICES`, `PLOT_PRICES`, `FACILITY_PRICES`) and `ECONOMY.md`.
+- Board option 9 bumps `BallparkHud.manageId`; `App` exits pointer lock, sets
+  mode `managing` and shows `ui/ManagementPanel.tsx` from
+  `Game.management()` (`ManagementView`). Buttons call `Game.manage(action)`
+  (`ManagementAction`), which returns the note to show. Close or Esc returns to play.
+- `BallparkManagement.ts` owns the state and rebuilds the park on every
+  change: it sets the live `FIELD_HALF_WIDTH` in `field.ts` (an exported
+  `let`, so `flight.ts` and fielding read the new fence; only Major and Space
+  widen it from 44.5 m to 58 m), restyles `BallparkField` with the tier's
+  `FieldLook` (swapping its colliders in the grid), clears the city blocks of
+  every tier built so far (`TIER_EXPANSIONS`), builds the stadium and the owned
+  facilities with a `ParkBuilder` in field space, bakes them and adds their
+  colliders to the grid. Each frame `update` handles the light switch, the
+  office door and plot buying.
+- `tiers.ts` is the look table: a `TierLook` per tier (field colours, palette,
+  `StadiumPiece`s such as stands, scoreboards, buildings, grounds, arches,
+  halos and the Space Leagues rocket, light tower spots, dugout style) and
+  `FACILITY_SPOTS`. `stadium.ts` builds the pieces, `facilities.ts` builds
+  each facility in the tier's `FacilityStyle`. Every structure sits in foul
+  territory or past the fence, clear of the board, bat rack, entrance and the
+  fielding drill spots.
+- Lights: the scene always holds 4 spot lights (intensity 0 when off), so the
+  shader's light count never changes; `applyLights` aims them from the two
+  nearest and two farthest towers. Lamp heads use an emissive material and
+  additive halo sprites so lights read as on in daylight. The switch box is
+  just past the backstop on the first base side (`FACILITY_SPOTS.lightsSwitch`).
+- Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
+  neighbouring block; `PlotMarkers` draws the sign and an outline, gold when a
+  plot is needed for the next tier, green once owned. Walk up and press E to
+  buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
+  parked vehicles and colliders, and the stadium grows into it. The roads
+  absorbed carry no traffic routes.
+- The executive offices are a shell for now: a building with a door and sign
+  on the west plot. Future office mechanics (staff, contracts and the like)
+  go inside it; the door prompt at `OFFICE_DOOR` is where to hook them in.
+
 ## Crashes and damage (`app/src/game/crash/`)
 
 `Game` owns one `Crashes`. Each frame `simulate()` collects the movers (the
@@ -538,7 +593,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting difficulty |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting difficulty, ballpark level, plots and facilities |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

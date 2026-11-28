@@ -8,6 +8,10 @@ export class ColliderGrid {
   private readonly seen = new Set<THREE.Box3>();
 
   constructor(boxes: readonly THREE.Box3[]) {
+    this.add(boxes);
+  }
+
+  add(boxes: readonly THREE.Box3[]) {
     for (const box of boxes) {
       for (let cx = Math.floor(box.min.x / CELL); cx <= Math.floor(box.max.x / CELL); cx++) {
         for (let cz = Math.floor(box.min.z / CELL); cz <= Math.floor(box.max.z / CELL); cz++) {
@@ -15,6 +19,19 @@ export class ColliderGrid {
           const cell = this.cells.get(key);
           if (cell) cell.push(box);
           else this.cells.set(key, [box]);
+        }
+      }
+    }
+  }
+
+  remove(boxes: readonly THREE.Box3[]) {
+    const gone = new Set(boxes);
+    for (const box of boxes) {
+      for (let cx = Math.floor(box.min.x / CELL); cx <= Math.floor(box.max.x / CELL); cx++) {
+        for (let cz = Math.floor(box.min.z / CELL); cz <= Math.floor(box.max.z / CELL); cz++) {
+          const key = `${cx},${cz}`;
+          const cell = this.cells.get(key);
+          if (cell) this.cells.set(key, cell.filter((kept) => !gone.has(kept)));
         }
       }
     }

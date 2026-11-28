@@ -24,4 +24,6 @@ export interface BallparkHud {
   /** OUT or SAFE at the end of a fielding attempt. */
   ruling: string;
   rulingId: number;
+  /** Goes up each time the board's Ballpark management option is picked, which opens the management screen. */
+  manageId: number;
 }

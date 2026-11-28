@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { BakedRange } from './BakedRange.js';
 
 function slice(geometry: THREE.BufferGeometry, start: number, count: number): THREE.BufferGeometry {
   const part = new THREE.BufferGeometry();
@@ -10,12 +11,16 @@ function slice(geometry: THREE.BufferGeometry, start: number, count: number): TH
   return part;
 }
 
-/** Merges every plain mesh under root into one mesh per material, so a static scene costs a few draw calls. */
-export function bake(root: THREE.Group): void {
+/**
+ * Merges every plain mesh under root into one mesh per material, so a static scene costs a few draw calls.
+ * Meshes with a string `userData.tag` are tracked: the result lists where each tag's vertices ended up.
+ */
+export function bake(root: THREE.Group): Map<string, BakedRange[]> {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
   const local = new THREE.Matrix4();
-  const buckets = new Map<string, { material: THREE.Material; castShadow: boolean; parts: THREE.BufferGeometry[] }>();
+  const buckets = new Map<string, { material: THREE.Material; castShadow: boolean; parts: THREE.BufferGeometry[]; tags: (string | null)[] }>();
+  const ranges = new Map<string, BakedRange[]>();
   const baked: THREE.Mesh[] = [];
 
   root.traverse((object) => {
@@ -29,21 +34,41 @@ export function bake(root: THREE.Group): void {
           return material ? [[material, slice(flat, group.start, group.count)] as [THREE.Material, THREE.BufferGeometry]] : [];
         })
       : [[object.material as THREE.Material, flat]];
+    const tag = typeof object.userData.tag === 'string' ? object.userData.tag : null;
     for (const [material, part] of pieces) {
       const key = `${material.uuid}:${object.castShadow}`;
-      const bucket = buckets.get(key) ?? { material, castShadow: object.castShadow, parts: [] };
+      const bucket = buckets.get(key) ?? { material, castShadow: object.castShadow, parts: [], tags: [] };
       bucket.parts.push(part);
+      bucket.tags.push(tag);
       buckets.set(key, bucket);
     }
   });
 
   for (const mesh of baked) mesh.removeFromParent();
-  for (const { material, castShadow, parts } of buckets.values()) {
+  for (const { material, castShadow, parts, tags } of buckets.values()) {
     const merged = mergeGeometries(parts);
     if (!merged) continue;
     const mesh = new THREE.Mesh(merged, material);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     root.add(mesh);
+    let start = 0;
+    parts.forEach((part, index) => {
+      const count = part.getAttribute('position').count;
+      const tag = tags[index];
+      if (tag) ranges.set(tag, [...(ranges.get(tag) ?? []), { mesh, start, count }]);
+      start += count;
+    });
+  }
+  return ranges;
+}
+
+/** Folds the given baked vertices onto one point, so they draw nothing. */
+export function collapse(ranges: readonly BakedRange[]) {
+  for (const { mesh, start, count } of ranges) {
+    const position = mesh.geometry.getAttribute('position');
+    if (!(position instanceof THREE.BufferAttribute)) continue;
+    (position.array as Float32Array).fill(0, start * 3, (start + count) * 3);
+    position.needsUpdate = true;
   }
 }
