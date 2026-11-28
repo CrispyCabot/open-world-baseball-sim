@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bake } from '../bake.js';
 import type { FieldLook } from './FieldLook.js';
+import { fenceNumbers } from './fenceNumbers.js';
 import {
   BACKSTOP_HALF,
   BACKSTOP_HEIGHT,
@@ -301,7 +302,9 @@ export class BallparkField {
   }
 
   private buildFence() {
-    this.fenceRun(fenceLine(), FENCE_HEIGHT, this.look.padded ? 0.4 : 0.12);
+    const thickness = this.look.padded ? 0.4 : 0.12;
+    this.fenceRun(fenceLine(), FENCE_HEIGHT, thickness);
+    this.group.add(fenceNumbers(this.look, thickness));
     this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), ...sideWall(1)], FENCE_HEIGHT);
     this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), ...sideWall(-1)], FENCE_HEIGHT);
 

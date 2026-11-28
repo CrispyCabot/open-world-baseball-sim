@@ -341,7 +341,15 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     361 ft and 269 ft, Major and Space 400 ft and 330 ft. `fenceReach(x, z)`,
     `fenceNormal`, `fenceLine`, `sideWall` and `foulPole` read it, so the
     fences, ball flight, home runs, fielders, drills and minimap all follow
-    the tier. `FieldLook.infield` is `grass` for College, Minor and Major
+    the tier. `fenceNumbers.ts` paints the distance in feet (`feet`, to the
+    foot) on the fence's inner face down each line (just fair of the pole), in
+    the power alleys (30 degrees off centre), the gaps (15, left off when they
+    read the same as both neighbours, as on the 250 ft arc) and in centre,
+    read from `fenceReach`. It is one mesh with a digit atlas painted on the
+    wall's own colour (the cap colour glowing for a `capGlow` tier), each digit
+    a quad whose edges sit on the wall line, built in `buildFence`, so it is
+    rebuilt with the field on every tier change. It adds no collider.
+    `FieldLook.infield` is `grass` for College, Minor and Major
     Leagues (dirt only on the base paths, cut-outs and mound) and `dirt`
     for the rest.
   - `Ballpark.ts`: the bat (on a rack, carried in the right hand, or set
