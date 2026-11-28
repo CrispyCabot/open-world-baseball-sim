@@ -1,42 +1,80 @@
-import { useEffect, useRef, useState } from 'react';
+import { SignInScreen } from '@chrisbridewell/auth';
+import '@chrisbridewell/auth/styles.css';
+import { DEFAULT_CONTROLS, formatMoney, type Controls } from '@owbs/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
+import { useAccount } from './account/AccountContext.js';
+import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import { Game } from './game/Game.js';
+import type { GameStatus } from './game/GameStatus.js';
+import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
+import { ControlsPanel } from './ui/ControlsPanel.js';
+import { keyLabel } from './ui/keyLabel.js';
+import { ProfilesPanel } from './ui/ProfilesPanel.js';
 
-const KEYS: [string, string][] = [
-  ['W A S D', 'Walk, or drive and steer'],
-  ['Mouse', 'Look around'],
-  ['Shift', 'Sprint'],
-  ['Space', 'Jump, or handbrake and drift when driving'],
-  ['C', 'Crouch (hold)'],
-  ['E', 'Get in or out, pick up or set down the bat, read the board'],
-  ['Left click', 'Hold to load a swing, let go to swing'],
-  ['1', 'Pick an option on the board'],
-  ['Wheel', 'Zoom the camera'],
-  ['M', 'Minimap on or off'],
-  ['N', 'Day or night'],
-  ['Esc', 'Pause'],
-];
+type Mode = 'home' | 'playing' | 'paused';
+type Tab = 'game' | 'profiles' | 'controls';
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const AUTOSAVE_MS = 60_000;
+const LAST_PROFILE_KEY = 'owbs:last-profile';
+
+function rememberProfile(id: string | null) {
+  try {
+    if (id) localStorage.setItem(LAST_PROFILE_KEY, id);
+    else localStorage.removeItem(LAST_PROFILE_KEY);
+  } catch {
+    return;
+  }
+}
+
+function lastProfile(): string | null {
+  try {
+    return localStorage.getItem(LAST_PROFILE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 
 export function App() {
+  const account = useAccount();
+  const profiles = useProfiles(account);
   const container = useRef<HTMLDivElement>(null);
+  const map = useRef<HTMLCanvasElement>(null);
+  const [session, setSession] = useState<Session>({ key: 0, profileId: null, snapshot: null });
+  const [controls, setControls] = useState<Controls>(DEFAULT_CONTROLS);
   const [game, setGame] = useState<Game | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [mode, setMode] = useState<Mode>('home');
+  const [tab, setTab] = useState<Tab>('game');
+  const [started, setStarted] = useState(false);
   const [night, setNight] = useState(false);
+  const [mapOn, setMapOn] = useState(true);
   const [prompt, setPrompt] = useState('');
   const [park, setPark] = useState<BallparkHud | null>(null);
+  const [status, setStatus] = useState<GameStatus | null>(null);
   const [call, setCall] = useState('');
   const [homeRun, setHomeRun] = useState<number | null>(null);
-  const [mapOn, setMapOn] = useState(true);
-  const map = useRef<HTMLCanvasElement>(null);
+  const [notice, setNotice] = useState('');
+  const [menuNote, setMenuNote] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+  const [pendingSave, setPendingSave] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const latest = useRef({ game, controls, mapOn, profiles });
+  latest.current = { game, controls, mapOn, profiles };
+  const active = profiles.list.find((profile) => profile.id === session.profileId) ?? null;
 
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    const instance = new Game(element);
+    const instance = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot });
     instance.input.onToggleNight = () => {
       instance.setNight(!instance.night);
       setNight(instance.night);
@@ -44,21 +82,38 @@ export function App() {
     instance.input.onToggleMap = () => setMapOn((on) => !on);
     instance.onPrompt = setPrompt;
     instance.onBallpark = setPark;
+    instance.onStatus = setStatus;
     instance.start();
+    setNight(instance.night);
+    setMapOn(session.snapshot?.minimap ?? true);
+    setPark(null);
     setGame(instance);
 
-    const onLockChange = () => setPlaying(document.pointerLockElement === instance.canvas);
+    const onLockChange = () => {
+      const locked = document.pointerLockElement === instance.canvas;
+      setMode((current) => (locked ? 'playing' : current === 'playing' ? 'paused' : current));
+      if (!locked) setTab('game');
+    };
     document.addEventListener('pointerlockchange', onLockChange);
     return () => {
       document.removeEventListener('pointerlockchange', onLockChange);
       if (document.pointerLockElement === instance.canvas) document.exitPointerLock();
       instance.dispose();
     };
-  }, []);
+  }, [session.key]);
 
   useEffect(() => {
-    game?.setMinimap(playing && mapOn ? map.current : null);
-  }, [game, playing, mapOn]);
+    game?.setPaused(mode !== 'playing');
+    if (mode === 'playing') setStarted(true);
+  }, [game, mode]);
+
+  useEffect(() => {
+    game?.input.setControls(controls);
+  }, [game, controls]);
+
+  useEffect(() => {
+    game?.setMinimap(mode === 'playing' && mapOn ? map.current : null);
+  }, [game, mode, mapOn]);
 
   const callId = park?.callId ?? 0;
   useEffect(() => {
@@ -76,27 +131,188 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [homeRunId]);
 
-  const play = () => {
-    if (touchDevice) setPlaying(true);
+  const noticeId = park?.noticeId ?? 0;
+  useEffect(() => {
+    if (!noticeId || !park) return;
+    setNotice(park.notice);
+    const timer = window.setTimeout(() => setNotice(''), 3600);
+    return () => window.clearTimeout(timer);
+  }, [noticeId]);
+
+  const saveData = useCallback(() => {
+    const { game: current, controls: bindings, mapOn: minimap } = latest.current;
+    return current ? { controls: bindings, snapshot: current.snapshot(minimap) } : null;
+  }, []);
+
+  const saveTo = useCallback(
+    async (id: string, keepalive = false) => {
+      const data = saveData();
+      if (!data) return;
+      const summary = await latest.current.profiles.save(id, data, keepalive);
+      setMenuNote(`Saved to ${summary.name}.`);
+    },
+    [saveData],
+  );
+
+  const attach = (id: string) => {
+    setSession((current) => ({ ...current, profileId: id }));
+    rememberProfile(id);
+    setChoosing(false);
+  };
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch {
+      return;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = () =>
+    run(async () => {
+      setMenuNote('');
+      if (!account.available) {
+        setMenuNote("Saving isn't set up on this copy of the game.");
+        return;
+      }
+      if (account.status !== 'signed-in') {
+        setPendingSave(true);
+        setSigningIn(true);
+        return;
+      }
+      if (session.profileId) {
+        await saveTo(session.profileId);
+        return;
+      }
+      const list = await profiles.refresh();
+      const data = saveData();
+      if (!data) return;
+      if (list.length === 0) {
+        const summary = await profiles.create('Default', data);
+        attach(summary.id);
+        setMenuNote('Saved to a new profile called Default. Autosave is on.');
+        return;
+      }
+      setChoosing(true);
+      setTab('profiles');
+    });
+
+  useEffect(() => {
+    if (!pendingSave || account.status !== 'signed-in') return;
+    setPendingSave(false);
+    setSigningIn(false);
+    void save();
+  }, [pendingSave, account.status]);
+
+  useEffect(() => {
+    if (account.status === 'signed-out' && session.profileId) {
+      setSession((current) => ({ ...current, profileId: null }));
+      rememberProfile(null);
+    }
+  }, [account.status]);
+
+  const autosaving = Boolean(active?.autosave);
+  useEffect(() => {
+    if (!autosaving || !session.profileId || mode === 'home') return;
+    const id = session.profileId;
+    const timer = window.setInterval(() => void saveTo(id).catch(() => undefined), AUTOSAVE_MS);
+    return () => window.clearInterval(timer);
+  }, [autosaving, session.profileId, mode, saveTo]);
+
+  useEffect(() => {
+    if (autosaving && session.profileId && mode === 'paused') void saveTo(session.profileId).catch(() => undefined);
+  }, [mode]);
+
+  useEffect(() => {
+    if (!autosaving || !session.profileId) return;
+    const id = session.profileId;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void saveTo(id, true).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [autosaving, session.profileId, saveTo]);
+
+  const load = (id: string) =>
+    run(async () => {
+      if (session.profileId && active?.autosave) await saveTo(session.profileId);
+      const profile = await profiles.load(id);
+      rememberProfile(id);
+      setControls(profile.controls);
+      setSession((current) => ({ key: current.key + 1, profileId: id, snapshot: profile.snapshot }));
+      setChoosing(false);
+      setStarted(true);
+      setMode('paused');
+      setTab('game');
+      setMenuNote(`Loaded ${profile.name}.`);
+    });
+
+  const saveOver = (id: string) =>
+    run(async () => {
+      await saveTo(id);
+      attach(id);
+      setTab('game');
+    });
+
+  const saveNew = (name: string) =>
+    run(async () => {
+      const data = saveData();
+      if (!data) return;
+      const summary = await profiles.create(name, data);
+      attach(summary.id);
+      setMenuNote(`Saved to ${summary.name}. Autosave is on.`);
+      setTab('game');
+    });
+
+  const resume = () => {
+    setMenuNote('');
+    setChoosing(false);
+    if (touchDevice) setMode('playing');
     else game?.canvas.requestPointerLock()?.catch(() => undefined);
   };
 
-  const toggleNight = () => {
-    game?.input.onToggleNight();
+  const pause = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    setMode('paused');
+    setTab('game');
   };
+
+  const goHome = () => {
+    if (autosaving && session.profileId) void saveTo(session.profileId).catch(() => undefined);
+    setMode('home');
+    setMenuNote('');
+    setChoosing(false);
+  };
+
+  const newGame = () => {
+    setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null }));
+    setControls(DEFAULT_CONTROLS);
+    setStarted(false);
+    rememberProfile(null);
+  };
+
+  const remembered = profiles.list.find((profile) => profile.id === lastProfile()) ?? null;
+  const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
+  const shownPrompt = touchDevice
+    ? prompt.replace(/^E\s+/, '').replace('left click', 'Swing')
+    : prompt.replace(/^E\s+/, `${useKey}  `);
+  const playing = mode === 'playing';
+  const signedIn = account.status === 'signed-in';
 
   return (
     <div className="game" ref={container}>
       {game && touchDevice && playing && <TouchControls input={game.input} batting={park?.batting ?? false} />}
-      {playing && prompt && !park?.board && (
-        <div className="game__prompt">{touchDevice ? prompt.replace(/^E\s+/, '').replace('left click', 'Swing') : prompt}</div>
-      )}
+      {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && park?.batting && park.power >= 0 && (
         <div className="game__meter">
           <div className="game__meter-fill" style={{ width: `${Math.round(park.power * 100)}%` }} />
         </div>
       )}
       {playing && call && <div className="game__call">{call}</div>}
+      {playing && notice && <div className="game__notice">{notice}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">
           <strong>HOME RUN!</strong>
@@ -106,46 +322,160 @@ export function App() {
       {playing && park?.board && game && (
         <div className="game__board">
           <h2>Ballpark board</h2>
-          <button type="button" className="game__option" onClick={() => game.chooseBoard(1)}>
-            <kbd>1</kbd>
-            {park.practicing ? 'Stop batting practice' : 'Batting practice'}
-          </button>
-          <p>{touchDevice ? 'Tap Use to close.' : 'Press E to close.'}</p>
+          {park.owned && <p className="game__owned">You own this ballpark.</p>}
+          {park.options.map((option) => (
+            <button type="button" key={option.key} className="game__option" disabled={option.disabled} onClick={() => game.chooseBoard(option.key)}>
+              <kbd>{option.key}</kbd>
+              {option.label}
+            </button>
+          ))}
+          <p>{touchDevice ? 'Tap Use to close.' : `Press ${useKey} to close.`}</p>
         </div>
       )}
       {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
-      <div className="game__hud">
-        <span className="game__spacer" />
-        <button type="button" className="game__chip" onClick={() => setMapOn((on) => !on)}>
-          {mapOn ? 'Hide map' : 'Map'}
-        </button>
-        <button type="button" className="game__chip" onClick={toggleNight}>
-          {night ? 'Day' : 'Night'}
-        </button>
-      </div>
-      {!playing && (
+      {mode !== 'home' && (
+        <div className="game__hud">
+          {status && <span className="game__money">{formatMoney(status.money)}</span>}
+          {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
+          <span className="game__spacer" />
+          {playing && (
+            <>
+              <button type="button" className="game__chip" onClick={() => setMapOn((on) => !on)}>
+                {mapOn ? 'Hide map' : 'Map'}
+              </button>
+              <button type="button" className="game__chip" onClick={() => game?.input.onToggleNight()}>
+                {night ? 'Day' : 'Night'}
+              </button>
+              {touchDevice && (
+                <button type="button" className="game__chip" onClick={pause}>
+                  Pause
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {mode === 'home' && (
         <div className="game__panel">
           <div className="game__card">
             <h1>Open World Baseball Sim</h1>
             <p>
-              Explore the city on foot, or walk up to any parked car, truck or bus and drive it away. Hold the handbrake
-              in a turn to drift. Traffic stops when you get in its way. The ballpark fills the blocks just south of the
-              park: grab the bat, read the board and take batting practice.
+              Explore the city on foot, or walk up to any parked car, truck or bus and drive it away. The ballpark fills
+              the blocks just south of the park: pay for batting practice at the board, or buy the whole field.
             </p>
-            {!touchDevice && (
-              <dl className="game__keys">
-                {KEYS.map(([key, action]) => (
-                  <div key={key} style={{ display: 'contents' }}>
-                    <dt>{key}</dt>
-                    <dd>{action}</dd>
-                  </div>
-                ))}
-              </dl>
+            <div className="menu__stack">
+              <button type="button" className="game__play" onClick={resume} disabled={!game}>
+                {!game ? 'Loading' : started ? 'Continue' : 'Play'}
+              </button>
+              {started && (
+                <button type="button" className="menu__button" onClick={newGame}>
+                  New game
+                </button>
+              )}
+              {signedIn && remembered && remembered.id !== session.profileId && (
+                <button type="button" className="menu__button" disabled={busy} onClick={() => void load(remembered.id)}>
+                  Load {remembered.name}
+                </button>
+              )}
+              {signedIn && profiles.list.length > 0 && (
+                <button
+                  type="button"
+                  className="menu__link"
+                  onClick={() => {
+                    setMode('paused');
+                    setTab('profiles');
+                  }}
+                >
+                  All profiles
+                </button>
+              )}
+              {account.available && account.status === 'signed-out' && (
+                <button type="button" className="menu__link" onClick={() => setSigningIn(true)}>
+                  Sign in to load a save
+                </button>
+              )}
+            </div>
+            {!signedIn && <p className="menu__hint">No account needed to play. Without one the game starts over on every refresh.</p>}
+          </div>
+        </div>
+      )}
+
+      {mode === 'paused' && game && (
+        <div className="game__panel">
+          <div className="game__card menu">
+            <div className="menu__tabs" role="tablist">
+              {(['game', 'profiles', 'controls'] as const).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === name}
+                  className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
+                  onClick={() => setTab(name)}
+                >
+                  {name === 'game' ? 'Paused' : name === 'profiles' ? 'Profiles' : 'Controls'}
+                </button>
+              ))}
+            </div>
+            {tab === 'game' && (
+              <div className="menu__stack">
+                {active && (
+                  <p className="menu__hint">
+                    Playing {active.name}
+                    {active.autosave ? ', autosave on' : ''}
+                  </p>
+                )}
+                <button type="button" className="game__play" onClick={resume}>
+                  Resume
+                </button>
+                <button type="button" className="menu__button" onClick={() => void save()} disabled={busy}>
+                  {busy ? 'Saving' : 'Save'}
+                </button>
+                <button type="button" className="menu__button" onClick={goHome}>
+                  Home
+                </button>
+                {menuNote && <p className="menu__notice">{menuNote}</p>}
+                {profiles.error && <p className="menu__error">{profiles.error}</p>}
+              </div>
             )}
-            {touchDevice && <p>Drag the left pad to walk or drive and anywhere else to look around. Tap Use beside a vehicle to get in.</p>}
-            <button type="button" className="game__play" onClick={play} disabled={!game}>
-              {game ? 'Play' : 'Loading'}
-            </button>
+            {tab === 'profiles' && (
+              <ProfilesPanel
+                account={account}
+                profiles={profiles}
+                activeId={session.profileId}
+                choosing={choosing}
+                busy={busy}
+                onLoad={(id) => void load(id)}
+                onSaveOver={(id) => void saveOver(id)}
+                onSaveNew={(name) => void saveNew(name)}
+                onSignIn={() => setSigningIn(true)}
+              />
+            )}
+            {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
+          </div>
+        </div>
+      )}
+
+      {signingIn && account.available && !signedIn && (
+        <div className="game__panel game__panel--top">
+          <div className="signin">
+            <SignInScreen
+              appName="Open World Baseball Sim"
+              footer={
+                <button
+                  type="button"
+                  className="menu__link"
+                  onClick={() => {
+                    setSigningIn(false);
+                    setPendingSave(false);
+                  }}
+                >
+                  Not now
+                </button>
+              }
+              onSignedIn={() => setSigningIn(false)}
+            />
           </div>
         </div>
       )}

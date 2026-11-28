@@ -1,9 +1,12 @@
+import { BATTING_PRACTICE_MINUTES, BATTING_PRACTICE_PRICE, BALLPARK_PRICE, formatMoney, type BatState } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
+import type { Economy } from '../Economy.js';
 import type { Player } from '../Player.js';
 import type { BallparkHud } from './BallparkHud.js';
 import { BallparkField } from './BallparkField.js';
 import type { BallparkStep } from './BallparkStep.js';
+import type { BoardOption } from './BoardOption.js';
 import { createBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, STANCE, toField, toWorld } from './field.js';
@@ -13,6 +16,11 @@ const BOARD_REACH = 3.2;
 const STEP_OUT = 0.4;
 
 type BatPlace = 'rack' | 'ground' | 'held';
+
+function clock(seconds: number): string {
+  const whole = Math.ceil(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
 
 /** Ties the field, the bat, the board and batting practice to the player. */
 export class Ballpark {
@@ -26,8 +34,10 @@ export class Ballpark {
   private mustLeaveBox = false;
   private boardOpen = false;
   private readonly local = new THREE.Vector3();
+  private notice = '';
+  private noticeId = 0;
 
-  constructor() {
+  constructor(private readonly economy: Economy) {
     this.group.add(this.field.group, this.practice.group);
     this.putOnRack();
   }
@@ -50,17 +60,52 @@ export class Ballpark {
   }
 
   hud(power: number): BallparkHud {
-    const { practice } = this;
+    const { practice, economy } = this;
+    const owned = economy.owns('ballpark');
     return {
       board: this.boardOpen,
+      options: this.boardOpen ? this.options() : [],
+      owned,
       practicing: practice.practicing,
+      timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting,
       power,
       call: practice.call,
       callId: practice.callId,
       homeRunFeet: practice.homeRunFeet,
       homeRunId: practice.homeRunId,
+      notice: this.notice,
+      noticeId: this.noticeId,
     };
+  }
+
+  get practicing(): boolean {
+    return this.practice.practicing;
+  }
+
+  private options(): BoardOption[] {
+    const { economy } = this;
+    const owned = economy.owns('ballpark');
+    const left = economy.practiceSecondsLeft;
+    const practice = this.practice.practicing
+      ? 'Stop batting practice'
+      : owned
+        ? 'Batting practice, free on your field'
+        : left > 0
+          ? `Resume batting practice, ${clock(left)} left`
+          : `Batting practice: ${formatMoney(BATTING_PRACTICE_PRICE)} for ${BATTING_PRACTICE_MINUTES} minutes`;
+    const options: BoardOption[] = [
+      { key: 1, label: practice, disabled: !this.practice.practicing && !owned && left <= 0 && economy.money < BATTING_PRACTICE_PRICE },
+    ];
+    if (!owned) {
+      options.push({ key: 2, label: `Buy the ballpark: ${formatMoney(BALLPARK_PRICE)}`, disabled: economy.money < BALLPARK_PRICE });
+    }
+    return options;
+  }
+
+  private say(text: string) {
+    this.notice = text;
+    this.noticeId++;
   }
 
   get charge(): number {
@@ -69,8 +114,39 @@ export class Ballpark {
 
   choose(option: number) {
     if (!this.boardOpen) return;
-    if (option === 1) this.practice.setActive(!this.practice.practicing);
+    if (option === 1) {
+      if (this.practice.practicing) this.practice.setActive(false);
+      else if (this.economy.startPractice()) this.practice.setActive(true);
+      else this.say('Not enough money for batting practice');
+    } else if (option === 2 && !this.economy.owns('ballpark')) {
+      if (this.economy.buy('ballpark')) this.say('The ballpark is yours. Batting practice is free from now on');
+      else this.say('Not enough money to buy the ballpark');
+    } else return;
     this.boardOpen = false;
+  }
+
+  /** Starts practice straight away when loading a save that was mid-session. */
+  resumePractice() {
+    if (this.economy.owns('ballpark') || this.economy.practiceSecondsLeft > 0) this.practice.setActive(true);
+  }
+
+  batState(): BatState {
+    const position = this.place === 'ground' ? this.dropped : toWorld(BAT_RACK, new THREE.Vector3());
+    return { place: this.place, x: position.x, y: position.y, z: position.z, heading: this.bat.rotation.y - Math.PI / 2 };
+  }
+
+  /** Puts the bat back where a save left it; a held bat goes back into the hand. */
+  restoreBat(state: BatState, avatar: Avatar) {
+    if (state.place === 'ground') {
+      this.place = 'ground';
+      this.group.add(this.bat);
+      this.dropped.set(state.x, state.y, state.z);
+      this.bat.position.copy(this.dropped).add(new THREE.Vector3(0, 0.035, 0));
+      this.bat.rotation.set(0, state.heading + Math.PI / 2, 0);
+    } else if (state.place === 'held') {
+      this.place = 'held';
+      this.attach(avatar.hand);
+    } else this.putOnRack();
   }
 
   closeBoard() {
@@ -91,6 +167,10 @@ export class Ballpark {
       this.boardOpen = false;
     }
 
+    if (this.practice.practicing && !this.economy.tickPractice(dt)) {
+      this.practice.setActive(false);
+      this.say('Batting practice time is up. Pay at the board for more');
+    }
     const pose = this.practice.update(dt, this.batting, swinging);
     if (this.batting) {
       this.attach(avatar.grip);

@@ -8,6 +8,8 @@ export const BALLPARK_PRICE = 250_000;
 export const PROPERTIES = ['ballpark'] as const;
 export type Property = (typeof PROPERTIES)[number];
 
+export const PROPERTY_PRICES: Record<Property, number> = { ballpark: BALLPARK_PRICE };
+
 export function formatMoney(amount: number): string {
   return `$${Math.round(amount).toLocaleString('en-US')}`;
 }

@@ -30,10 +30,39 @@ checks `infrastructure` and `app` on their own.
 
 ## Game (`app/src/`)
 
-Plain Three.js driven from `App.tsx`, which mounts a `Game`, shows the
-start and pause card and the interaction prompt, and swaps in `TouchControls`
-on coarse-pointer devices. `App.css` holds every style (`--cw-` variables), and `preview.svg` is the
-portfolio card image.
+Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
+(a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
+and runs three modes: `home` (Play or Continue, New game, load a profile),
+`playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
+Save and Home; Profiles; Controls). `Game.setPaused` stops the simulation and
+`Input.setEnabled` stops input while a menu is open. It also shows the money
+and practice clock chips, the interaction prompt (with the bound use key), the
+board's options from `BallparkHud.options`, board notices, and swaps in
+`TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
+every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
+
+- Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
+  `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
+  `account/AccountProvider.tsx` provides `NO_ACCOUNT` and saving is off.
+  Otherwise it wraps `CognitoAuthProvider` from `@chrisbridewell/auth` and
+  exposes `useAccount()` (status, email, access token, sign out).
+- `api/ProfilesClient.ts` calls the API with the access token;
+  `account/useProfiles.ts` keeps the profile list newest first.
+- Save while signed out opens `SignInScreen`, then saves: to the profile in
+  use, else to a new `Default` when there are none, else the Profiles tab asks
+  which to save over or to save as new. Without a save a refresh starts over.
+- Autosave (on by default per profile) saves every 60 s, on pause, on Home,
+  before switching profile and when the page is hidden (`keepalive`). The last
+  profile id is kept in localStorage only to offer "Load <name>" on Home.
+- `ui/ControlsPanel.tsx` rebinds up to three keys per `Action` through
+  `Input.capture`; mouse sensitivity and invert Y are there too. Controls are
+  saved with the profile. Mouse, click, wheel, digits and Esc stay fixed.
+- `game/Economy.ts`: money, owned properties and paid practice time, using
+  the prices in `packages/shared/src/economy.ts`. `ECONOMY.md` is the price
+  table and must change with them.
+- `Game.snapshot()` and the private `restore()` cover money, ownership,
+  practice time, player, camera, vehicle in use, every parked vehicle's pose
+  (by `Fleet` creation-order id), the bat, night, minimap, stats and play time.
 
 - `game/layout.ts`: the grid. 5x5 blocks of 40 m with 14 m roads; the centre
   block is the park and the block east of it is the plaza (crate climb, plank
@@ -110,8 +139,9 @@ portfolio card image.
   home, +Z to centre field, +X to third base) and new pieces such as stands
   or lights slot in the same way.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
-    down wherever E is pressed), the board (E opens it, 1 toggles batting
-    practice), and the batter's box. Carrying the bat into the
+    down wherever E is pressed), the board (E opens it; 1 starts or stops
+    batting practice, $50 for 10 minutes unless the field is owned, and 2
+    buys the ballpark), and the batter's box. Carrying the bat into the
     right-handed box locks a stance and a camera behind the plate; walking
     steps out, and the box has to be left before it locks again. While the
     bat is carried an invisible wall closes the entrance.
@@ -126,10 +156,11 @@ portfolio card image.
     fly ball, line drive, ground ball or foul. The path to the first bounce
     is drawn with a ring where it lands and the distance in feet is called
     out; a home run also fires `Fireworks.ts` over the fence and a banner.
-- Controls: WASD or arrows, mouse with pointer lock, Shift sprint, Space jump
-  or handbrake, C crouch (hold), E or F to use (vehicles, bat, board), 1 to
-  pick on the board, left click to swing, wheel zoom, M minimap, N day or night, Esc
-  pause. Touch adds Use and, while batting, Swing.
+- Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
+  lock, Shift sprint, Space jump or handbrake, C crouch (hold), E or F to use
+  (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
+  board, left click swings, wheel zooms, Esc pauses. Touch adds Use and, while
+  batting, Swing.
 
 ## API (`api/src/`)
 

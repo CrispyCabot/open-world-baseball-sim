@@ -1,3 +1,4 @@
+import { SNAPSHOT_VERSION, type Snapshot } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
@@ -5,6 +6,9 @@ import type { BallparkHud } from './ballpark/BallparkHud.js';
 import { CameraRig } from './CameraRig.js';
 import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
+import { Economy } from './Economy.js';
+import type { GameOptions } from './GameOptions.js';
+import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
 import { Minimap } from './Minimap.js';
 import { Player } from './Player.js';
@@ -50,6 +54,14 @@ export class Game {
   night = false;
   onPrompt: (text: string) => void = () => {};
   onBallpark: (hud: BallparkHud) => void = () => {};
+  onStatus: (status: GameStatus) => void = () => {};
+  /** While paused the world stands still and only redraws. */
+  paused = true;
+  readonly economy = new Economy();
+  private readonly stats = { homeRuns: 0, longestHomeRunFeet: 0 };
+  private playSeconds = 0;
+  private lastHomeRun = 0;
+  private status = '';
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
@@ -57,7 +69,7 @@ export class Game {
   private readonly city = new City();
   private readonly traffic = new Traffic();
   private readonly fleet = new Fleet();
-  private readonly ballpark = new Ballpark();
+  private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly skids = new SkidMarks();
@@ -79,7 +91,10 @@ export class Game {
   private frame = 0;
   private readonly wish = new THREE.Vector2();
 
-  constructor(private readonly container: HTMLElement) {
+  constructor(
+    private readonly container: HTMLElement,
+    options: GameOptions,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -87,6 +102,8 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
+    this.input.setControls(options.controls);
+    this.input.setEnabled(false);
     this.input.onToggleNight = () => this.setNight(!this.night);
 
     this.player = new Player(this.city.spawn);
@@ -100,6 +117,7 @@ export class Game {
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
     this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.avatar.root);
     this.setNight(false);
+    if (options.snapshot) this.restore(options.snapshot);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -117,6 +135,57 @@ export class Game {
       this.step(Math.min(this.clock.getDelta(), 0.05));
     };
     tick();
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    this.input.setEnabled(!paused);
+  }
+
+  /** The whole game as it stands, for saving. The minimap's visibility lives on the page, so it is passed in. */
+  snapshot(minimap: boolean): Snapshot {
+    const { player, rig, fleet, economy, driving } = this;
+    return {
+      version: SNAPSHOT_VERSION,
+      money: economy.money,
+      owned: [...economy.owned],
+      practiceSecondsLeft: economy.practiceSecondsLeft,
+      practicing: this.ballpark.practicing,
+      player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
+      camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
+      driving: driving ? fleet.idOf(driving) : null,
+      vehicles: fleet.live.map((vehicle) => ({ id: fleet.idOf(vehicle), x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading })),
+      bat: this.ballpark.batState(),
+      night: this.night,
+      minimap,
+      stats: { ...this.stats },
+      playSeconds: this.playSeconds,
+    };
+  }
+
+  private restore(snapshot: Snapshot) {
+    const { economy, fleet } = this;
+    economy.money = snapshot.money;
+    for (const property of snapshot.owned) economy.owned.add(property);
+    economy.practiceSecondsLeft = snapshot.practiceSecondsLeft;
+    Object.assign(this.stats, snapshot.stats);
+    this.playSeconds = snapshot.playSeconds;
+    for (const pose of snapshot.vehicles) {
+      const vehicle = fleet.byId(pose.id);
+      if (!vehicle) continue;
+      fleet.wake(vehicle);
+      vehicle.setPose(pose.x, pose.z, pose.heading, pose.y);
+    }
+    const { player } = snapshot;
+    this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
+    this.rig.yaw = snapshot.camera.yaw;
+    this.rig.pitch = snapshot.camera.pitch;
+    this.rig.zoomDistance = snapshot.camera.distance;
+    const driven = snapshot.driving === null ? undefined : fleet.byId(snapshot.driving);
+    if (driven) this.enter(driven);
+    this.ballpark.restoreBat(snapshot.bat, this.avatar);
+    if (snapshot.practicing) this.ballpark.resumePractice();
+    this.setNight(snapshot.night);
   }
 
   setNight(night: boolean) {
@@ -171,6 +240,12 @@ export class Game {
   }
 
   private step(dt: number) {
+    if (this.paused) {
+      this.renderer.render(this.scene, this.camera);
+      this.emitStatus();
+      return;
+    }
+    this.playSeconds += dt;
     const look = this.input.takeLook();
     if (!this.ballpark.inStance) this.rig.look(look.x, look.y, 0.0025);
     const digit = this.input.takeDigit();
@@ -203,6 +278,20 @@ export class Game {
       this.ballparkHud = key;
       this.onBallpark(hud);
     }
+    if (hud.homeRunId !== this.lastHomeRun) {
+      this.lastHomeRun = hud.homeRunId;
+      this.stats.homeRuns++;
+      this.stats.longestHomeRunFeet = Math.max(this.stats.longestHomeRunFeet, hud.homeRunFeet ?? 0);
+    }
+    this.emitStatus();
+  }
+
+  private emitStatus() {
+    const status: GameStatus = { money: this.economy.money, homeRuns: this.stats.homeRuns };
+    const key = `${status.money}:${status.homeRuns}`;
+    if (key === this.status) return;
+    this.status = key;
+    this.onStatus(status);
   }
 
   private stepWalking(dt: number, interact: boolean) {
