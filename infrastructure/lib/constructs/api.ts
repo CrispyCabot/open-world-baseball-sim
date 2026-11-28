@@ -14,6 +14,7 @@ export class ApiConstruct extends Construct {
   readonly httpApi: apigwv2.HttpApi;
   readonly fn: NodejsFunction;
   readonly domain: apigwv2.DomainName | undefined;
+  readonly url: string;
 
   constructor(scope: Construct, id: string, props: ApiConstructProps) {
     super(scope, id);
@@ -37,6 +38,8 @@ export class ApiConstruct extends Construct {
         TABLE_NAME: props.table.tableName,
         USER_POOL_ID: props.userPoolId,
         USER_POOL_CLIENT_ID: props.userPoolClientId,
+        MCP_CLIENT_ID: props.claudeConnectorClientId,
+        COGNITO_DOMAIN: props.cognitoHostedDomainUrl,
         WEB_ORIGINS: props.webOrigins.join(','),
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -55,5 +58,9 @@ export class ApiConstruct extends Construct {
       ...(this.domain === undefined ? {} : { defaultDomainMapping: { domainName: this.domain } }),
       defaultIntegration: new HttpLambdaIntegration('DefaultIntegration', this.fn),
     });
+
+    this.url = this.domain === undefined ? this.httpApi.apiEndpoint : `https://${props.domainName}`;
+    // The Claude connector's OAuth metadata and MCP resource URL are built from this origin.
+    this.fn.addEnvironment('API_ORIGIN', this.url);
   }
 }

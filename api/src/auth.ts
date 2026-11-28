@@ -24,13 +24,15 @@ export function createAuthMiddleware(verify: TokenVerifier) {
 }
 
 // Built lazily so importing this module never needs USER_POOL_ID to be set.
+// Accepts access tokens from the web client and from the Claude connector's client.
 export function cognitoVerifier(): TokenVerifier {
   let verifier: ReturnType<typeof build> | undefined;
   function build() {
+    const clientIds = [process.env.USER_POOL_CLIENT_ID ?? '', process.env.MCP_CLIENT_ID ?? ''].filter((id) => id !== '');
     return CognitoJwtVerifier.create({
       userPoolId: process.env.USER_POOL_ID ?? '',
       tokenUse: 'access',
-      clientId: process.env.USER_POOL_CLIENT_ID ?? '',
+      clientId: clientIds,
     });
   }
   return async (token) => {

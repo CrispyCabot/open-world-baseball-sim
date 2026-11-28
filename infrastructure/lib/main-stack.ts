@@ -43,10 +43,12 @@ export class MainStack extends Stack {
       table: data.table,
       userPoolId: auth.userPoolId,
       userPoolClientId: auth.client.userPoolClientId,
+      claudeConnectorClientId: auth.claudeConnectorClient.userPoolClientId,
+      cognitoHostedDomainUrl: auth.hostedDomainUrl,
       webOrigins,
       ...(certificate === undefined ? {} : { domainName: API_DOMAIN_NAME, certificate }),
     });
-    const apiUrl = api.domain === undefined ? api.httpApi.apiEndpoint : `https://${API_DOMAIN_NAME}`;
+    const apiUrl = api.url;
 
     if (certificate !== undefined) {
       const toDistribution = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(web.distribution));
@@ -68,6 +70,9 @@ export class MainStack extends Stack {
     new CfnOutput(this, 'DistributionUrl', { value: distributionUrl });
     new CfnOutput(this, 'UserPoolId', { value: auth.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: auth.client.userPoolClientId });
+    new CfnOutput(this, 'ClaudeConnectorClientId', { value: auth.claudeConnectorClient.userPoolClientId });
+    new CfnOutput(this, 'McpConnectorUrl', { value: `${apiUrl}/mcp` });
+    new CfnOutput(this, 'CognitoDomain', { value: auth.hostedDomainUrl });
     new CfnOutput(this, 'TableName', { value: data.table.tableName });
     new CfnOutput(this, 'WebBucketName', { value: web.webBucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: web.distribution.distributionId });

@@ -20,7 +20,8 @@ and `noUncheckedIndexedAccess`, zod v4.
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
-- `app` (`@owbs/app`): React 19, Vite, Three.js.
+- `app` (`@owbs/app`): React 19, Vite, Three.js. `app/android/` is the
+  Capacitor Android app wrapping the same build (see Android below).
 - `infrastructure` (`@owbs/infrastructure`): CDK. Stacks `OpenWorldBaseballSim`
   and `OpenWorldBaseballSimBootstrap`, both in us-east-1.
 
@@ -164,8 +165,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 
 ## API (`api/src/`)
 
-Every route, `/health` included, requires a Cognito access token in
-`Authorization: Bearer <token>`. Errors are `{ error: { code, message } }`:
+`/health` and every `/profiles` route require a Cognito access token in
+`Authorization: Bearer <token>`, from either the web client or the Claude
+connector's client. The OAuth and `/.well-known` routes are public, and
+`/mcp` checks the token itself (see Claude connector below). Errors are `{ error: { code, message } }`:
 `unauthorized` (401), `validation_error` and `invalid_json` (400),
 `not_found` (404), `too_many_profiles` (409), `internal_error` (500). Bodies
 are parsed with the shared zod schemas.
@@ -184,25 +187,79 @@ A missing profile returns `404 not_found` on every `:id` route. New
 profiles start with `autosave: true`; ids come from `crypto.randomUUID()`.
 Save and patch both set `updatedAt`.
 
-- `app.ts`: CORS, then `requireAuth` on `*`, then the routes. CORS allows the
+- `app.ts`: CORS, then `requireAuth` on `/health`, `/profiles` and
+  `/profiles/*`, then the routes, the OAuth routes and `/mcp`. CORS allows the
   origins in `WEB_ORIGINS` (comma-separated, set by CDK to the web URL and the
   CloudFront URL) plus `http://localhost:5173`, `capacitor://localhost` and
   `https://localhost` (the Capacitor Android WebView).
 - `auth.ts`: `createAuthMiddleware` and the lazy `cognitoVerifier`
-  (`aws-jwt-verify`, `tokenUse: 'access'`, `USER_POOL_ID` and
-  `USER_POOL_CLIENT_ID`). Sets `user` (`AuthedUser`: `sub`, `username`).
+  (`aws-jwt-verify`, `tokenUse: 'access'`, `USER_POOL_ID`, client ids
+  `USER_POOL_CLIENT_ID` and `MCP_CLIENT_ID`). Sets `user` (`AuthedUser`:
+  `sub`, `username`).
 - `db/profiles.ts`: every DynamoDB call. `routes/profiles.ts`: the handlers.
+- `mcp/`: the Claude connector (below).
 - Env vars: `TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
-  `WEB_ORIGINS`.
+  `WEB_ORIGINS`, `MCP_CLIENT_ID`, `COGNITO_DOMAIN` and `API_ORIGIN`.
+
+## Claude connector (`api/src/mcp/`)
+
+The API serves a stateless MCP server at `POST /mcp` (any other method is
+`405`), built on `@modelcontextprotocol/sdk`'s
+`WebStandardStreamableHTTPServerTransport` with JSON responses and a fresh
+`McpServer` per request. Its tools call the REST routes in-process through
+`app.fetch` with the caller's bearer token, so every tool goes through the
+same auth, validation and DynamoDB code as the game.
+
+| Tool | Route | Notes |
+|---|---|---|
+| `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left |
+| `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
+| `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
+| `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |
+
+There are deliberately no tools that change money, ownership or the saved
+game itself; those change only by playing.
+
+- `routes.ts`: `/mcp`. A missing or invalid token returns `401` with a
+  `WWW-Authenticate` challenge whose `resource_metadata` points at
+  `/.well-known/oauth-protected-resource`, which starts Claude's OAuth flow.
+- `oauth.ts`: Cognito has no dynamic client registration, so the API is the
+  authorization server Claude sees and proxies to the shared Cognito hosted
+  domain: `/.well-known/oauth-protected-resource` (also under `/mcp`),
+  `/.well-known/oauth-authorization-server`, `POST /oauth/register` (hands
+  every registration the one public client, `MCP_CLIENT_ID`),
+  `GET /oauth/authorize` (requires PKCE S256, redirects to
+  `<COGNITO_DOMAIN>/oauth2/authorize`) and `POST /oauth/token` (forwards the
+  code or refresh grant to Cognito and returns Cognito's access token, which
+  the API verifies like the web client's).
+- `config.ts`: reads `API_ORIGIN`, `COGNITO_DOMAIN` and `MCP_CLIENT_ID`;
+  without them the OAuth routes return `503` and `/mcp` still returns `401`.
+- The connector URL is the `McpConnectorUrl` output: the HTTP API's
+  execute-api endpoint plus `/mcp` while `useCustomDomain` is false, and
+  `https://api.open-world-baseball-sim.chrisbridewell.dev/mcp` once it is on.
+  `API_ORIGIN` follows the same switch, so the OAuth metadata always names
+  the URL Claude was given. Changing the flag changes the connector URL, so
+  the connector has to be added again in Claude.
 
 ## Auth
 
 The Cognito user pool is shared and owned by
 `CrispyCabot/chrisbridewell-infrastructure`; this app never creates one.
-`AuthConstruct` reads `/core/auth/user-pool-id` from SSM at deploy time and
-adds the `open-world-baseball-sim-web` client (no secret, SRP auth,
-authorization-code OAuth with callbacks at `<origin>/callback`, 365-day
-refresh, 1-hour access and id tokens). The app build receives
+`AuthConstruct` reads `/core/auth/user-pool-id` and
+`/core/auth/hosted-domain` from SSM at deploy time and adds two clients:
+
+- `open-world-baseball-sim-web`: no secret, SRP auth, authorization-code
+  OAuth with callbacks at `<origin>/callback`, 365-day refresh, 1-hour access
+  and id tokens. The website and the Android app both use it; sign-in is the
+  in-app SRP screen from `@chrisbridewell/auth`, so the Android app needs no
+  redirect scheme.
+- `open-world-baseball-sim-claude-connector`: public, PKCE authorization
+  code only, callbacks `https://claude.ai/api/mcp/auth_callback` and
+  `https://claude.com/api/mcp/auth_callback`, 90-day refresh, 1-hour tokens.
+
+`hostedDomainUrl` is `https://<hosted-domain>.auth.<region>.amazoncognito.com`
+and becomes the API's `COGNITO_DOMAIN`. The app build receives
 `VITE_API_URL`, `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`.
 
 ## Data model
@@ -233,8 +290,11 @@ A profile item holds `id`, `name`, `autosave`, `money`, `playSeconds`,
     group `/aws/lambda/open-world-baseball-sim-api` kept one month) behind
     the `open-world-baseball-sim-api` HTTP API, whose default route sends
     everything to the Lambda.
+    It also sets `API_ORIGIN` to its own `url` (the custom domain when
+    there is one, else the execute-api endpoint), which `ApiUrl` reuses.
   - Outputs: `ApiUrl`, `WebUrl`, `DistributionUrl`, `UserPoolId`,
-    `UserPoolClientId`, `TableName`, `WebBucketName`, `DistributionId`,
+    `UserPoolClientId`, `ClaudeConnectorClientId`, `McpConnectorUrl`,
+    `CognitoDomain`, `TableName`, `WebBucketName`, `DistributionId`,
     `ZoneNameServers`, `CustomDomainEnabled`.
 - `useCustomDomain` in `infrastructure/bin/app.ts` is a two-phase switch: the
   zone always exists; the ACM certificate (DNS-validated in the zone, with
@@ -254,14 +314,47 @@ A profile item holds `id`, `name`, `autosave`, `money`, `playSeconds`,
   bucket auto-delete custom resource.
 - The deploy workflow reads `ApiUrl`, `UserPoolId` and `UserPoolClientId` and
   passes them to the app build as `VITE_API_URL`, `VITE_USER_POOL_ID` and
-  `VITE_USER_POOL_CLIENT_ID`.
+  `VITE_USER_POOL_CLIENT_ID`, then its `android` job builds the APK against
+  the same values and uploads it as the run artifact
+  `open-world-baseball-sim-android`.
+
+## Android (`app/android/`)
+
+Capacitor 8 wrapping the same Vite build: `app/capacitor.config.ts` (app id
+`dev.chrisbridewell.openworldbaseballsim`, name `Open World Baseball Sim`,
+`webDir: 'dist'`). The WebView origin is `https://localhost`, which the API's
+CORS allows, and the game uses its touch controls there because the WebView
+reports a coarse pointer. Autosave on page hide covers the app going to the
+background.
+
+- The Android project was generated by `npx cap add android` and is
+  committed; `assets/public`, `capacitor.config.json`, `config.xml` and
+  `capacitor-cordova-android-plugins` are regenerated by `cap sync` and
+  ignored.
+- `AndroidManifest.xml` sets `screenOrientation="sensorLandscape"`;
+  `MainActivity` hides the system bars (swipe to show them) whenever the
+  window gets focus.
+- Launcher icons and splash screens are drawn from `favicon.svg`'s three
+  bars (`#6fb39d` on `#1d1f1c`, splash background `#151614`).
+- `scripts/android.mjs` (`npm run android:apk | android:run |
+  android:studio`) runs `vite build --mode android` (so
+  `app/.env.android.local`, written by `npm run dev:env` and pointing at the
+  deployed API, applies), `cap sync android`, then `gradlew assembleDebug`,
+  `cap run android` or `cap open android`.
+- CI: `ci.yml`'s `android` job builds the APK on every pull request with
+  placeholder settings, to prove it still builds. `deploy.yml`'s `android`
+  job runs after a deploy, restores `~/.android/debug.keystore` from the
+  `ANDROID_DEBUG_KEYSTORE` secret (base64; the step is skipped without it,
+  and the APK is then signed with a throwaway key) and uploads
+  `app-debug.apk` as the `open-world-baseball-sim-android` artifact.
 
 ## Local dev
 
 `npm run dev:env` reads the deployed stack's outputs (needs AWS credentials)
 into `.env.local` (`TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
-`PORT`) and `app/.env.local` (`VITE_API_URL=http://localhost:8787` and the two
-pool ids). `npm run dev` runs `dev:api` (tsx watch on `api/src/dev-server.ts`)
+`MCP_CLIENT_ID`, `COGNITO_DOMAIN`, `API_ORIGIN`, `PORT`), `app/.env.local`
+(`VITE_API_URL=http://localhost:8787` and the two pool ids) and
+`app/.env.android.local` (the deployed `ApiUrl` and the two pool ids). `npm run dev` runs `dev:api` (tsx watch on `api/src/dev-server.ts`)
 and `dev:app` together; the local API talks to the deployed table.
 
 ## Checks
@@ -271,3 +364,5 @@ No tests (see `chrisbridewell-infrastructure/PRACTICES.md`).
 - `npm run typecheck`
 - `npm run build`
 - `cd infrastructure && npx cdk synth --quiet`
+- `npm run android:apk` needs the Android SDK (`ANDROID_HOME`) and JDK 21;
+  CI's `android` job runs it on every pull request.

@@ -1,0 +1,150 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  PROPERTIES,
+  formatMoney,
+  type Profile,
+  type ProfileSummary,
+  type UpdateProfileRequest,
+} from '@owbs/shared';
+import { z } from 'zod';
+
+export type ApiCaller = (path: string, init?: { method?: string; body?: unknown }) => Promise<Response>;
+
+class ToolError extends Error {}
+
+async function call<T>(api: ApiCaller, path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await api(path, init);
+  if (res.status === 204) return undefined as T;
+  const payload = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+  if (res.status === 404) throw new ToolError('No save profile has that id. Call list_profiles to see the ids.');
+  if (!res.ok) throw new ToolError(payload.error?.message ?? `Request failed with status ${res.status}`);
+  return payload as T;
+}
+
+function ok(value: unknown): CallToolResult {
+  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] };
+}
+
+function fail(err: unknown): CallToolResult {
+  if (!(err instanceof ToolError)) console.error('mcp tool error', err);
+  const message = err instanceof ToolError ? err.message : 'Something went wrong talking to Open World Baseball Sim.';
+  return { isError: true, content: [{ type: 'text', text: message }] };
+}
+
+const run = (fn: () => Promise<unknown>): Promise<CallToolResult> => fn().then(ok, fail);
+
+function formatPlayTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+function describeSummary(p: ProfileSummary) {
+  return {
+    profileId: p.id,
+    name: p.name,
+    money: p.money,
+    moneyFormatted: formatMoney(p.money),
+    playSeconds: Math.round(p.playSeconds),
+    playTime: formatPlayTime(p.playSeconds),
+    autosave: p.autosave,
+    updatedAt: p.updatedAt,
+  };
+}
+
+function describeProfile(p: Profile) {
+  const { snapshot } = p;
+  return {
+    ...describeSummary(p),
+    createdAt: p.createdAt,
+    owned: snapshot.owned,
+    notOwned: PROPERTIES.filter((property) => !snapshot.owned.includes(property)),
+    homeRuns: snapshot.stats.homeRuns,
+    longestHomeRunFeet: snapshot.stats.longestHomeRunFeet,
+    battingPracticeSecondsLeft: Math.round(snapshot.practiceSecondsLeft),
+  };
+}
+
+const profileIdArg = z.string().min(1).describe('Save profile id from list_profiles.');
+
+const updateProfile = (api: ApiCaller, id: string, body: UpdateProfileRequest) =>
+  call<ProfileSummary>(api, `/profiles/${encodeURIComponent(id)}`, { method: 'PATCH', body }).then(describeSummary);
+
+export function createMcpServer(api: ApiCaller): McpServer {
+  const server = new McpServer(
+    { name: 'open-world-baseball-sim', version: '1.0.0' },
+    {
+      instructions:
+        "Tools for the player's save profiles in Open World Baseball Sim, a browser game. Each profile is one saved game " +
+        'with its money, the properties it owns (such as the ballpark), home run stats and play time. Start with ' +
+        'list_profiles to find profile ids. Money and ownership change only by playing, so no tool edits them.',
+    },
+  );
+
+  server.registerTool(
+    'list_profiles',
+    {
+      title: 'List save profiles',
+      description: 'Lists every save profile on this account, most recently saved first, with money, play time and autosave.',
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      run(async () => {
+        const { profiles } = await call<{ profiles: ProfileSummary[] }>(api, '/profiles');
+        return { profiles: profiles.map(describeSummary) };
+      }),
+  );
+
+  server.registerTool(
+    'get_profile',
+    {
+      title: 'Get a save profile',
+      description:
+        'Summarises one save profile: money, what it owns, home runs, longest home run, play time and batting practice time left.',
+      inputSchema: { profileId: profileIdArg },
+      annotations: { readOnlyHint: true },
+    },
+    ({ profileId }) =>
+      run(async () => describeProfile(await call<Profile>(api, `/profiles/${encodeURIComponent(profileId)}`))),
+  );
+
+  server.registerTool(
+    'rename_profile',
+    {
+      title: 'Rename a save profile',
+      description: 'Gives a save profile a new name (1 to 40 characters).',
+      inputSchema: { profileId: profileIdArg, name: z.string().trim().min(1).max(40) },
+      annotations: { idempotentHint: true },
+    },
+    ({ profileId, name }) => run(() => updateProfile(api, profileId, { name })),
+  );
+
+  server.registerTool(
+    'set_autosave',
+    {
+      title: 'Turn autosave on or off',
+      description: 'Turns autosave on or off for a save profile. With it on, the game saves every minute and on pause.',
+      inputSchema: { profileId: profileIdArg, autosave: z.boolean() },
+      annotations: { idempotentHint: true },
+    },
+    ({ profileId, autosave }) => run(() => updateProfile(api, profileId, { autosave })),
+  );
+
+  server.registerTool(
+    'delete_profile',
+    {
+      title: 'Delete a save profile',
+      description: 'Deletes a save profile and its saved game for good. This cannot be undone.',
+      inputSchema: { profileId: profileIdArg },
+      annotations: { destructiveHint: true },
+    },
+    ({ profileId }) =>
+      run(async () => {
+        await call<void>(api, `/profiles/${encodeURIComponent(profileId)}`, { method: 'DELETE' });
+        return { deleted: profileId };
+      }),
+  );
+
+  return server;
+}
