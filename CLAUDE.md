@@ -37,7 +37,7 @@ and runs three modes: `home` (Play or Continue, New game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
-Controls). `ProfilesClient` logs every failed API call to the console with
+Controls; Stats, a slider per player stat for testing). `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, a vehicle health chip while driving (a bar that goes
@@ -93,8 +93,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   about 1.25 s after), and Esc keydown is not a gesture; it allows one after
   the page's own `exitPointerLock`, so closing Ballpark Management relocks
   directly. On a refusal (`lockRefused`) the game keeps running with the
-  `game__relock` "Click to resume" hint, and a click on the canvas or any other
-  key press asks again. Touch never locks, so none of this applies there.
+  `game__relock` "Click to resume" layer, a full-screen button over everything
+  whose pointerdown asks again (as does any other key press). Touch never locks, so none of this applies there.
 
 - `game/overview/`: the Home picture. `captureOverview(build, options)` calls
   `build()` for an `OverviewScene` (a root object and the `Box3` to frame),
@@ -143,7 +143,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   the bat, the difficulty of each practice (`difficulty` for batting,
   `groundBallDifficulty`, `flyBallDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
-  facilities, lights on), night, minimap, stats and play time. The damage
+  facilities, lights on), night, minimap, `playerStats` (Strength, Contact,
+  Speed, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25, 25, 25,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves a layout 1 save to `STADIUM_LAYOUT`
@@ -187,7 +188,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - `game/Player.ts`: an axis-aligned box resolved one axis at a time against
   the colliders. Steps up to 0.45 m (curbs, benches), coyote time and a jump
   buffer, crouch shrinks the box and stays on while something is overhead.
-  `ground` is the collider underfoot. `drift` is horizontal speed carried
+  `ground` is the collider underfoot. `speedScale` (the Speed stat's
+  `runSpeedFactor`) multiplies walking, sprinting and crouching. `drift` is horizontal speed carried
   off a vehicle: kept whole through the air (air control acts on `velocity`
   alone, so a jump on a moving vehicle comes down on it) and folded into `velocity` on landing, so ground
   friction bleeds it. `ride()` moves the box by a platform's motion through
@@ -508,7 +510,9 @@ itself is plain data.
   `FieldingPlay.step` asks every controller, moves fielders (walk 4.5, sprint
   8), moves the ball along its precomputed path or with its holder, checks
   catches, moves runners (7.2 m/s, the batter 0.25 s after contact, others
-  0.15 s, leads of 1.5 m) and umpires.
+  0.15 s, leads of 1.5 m) and umpires. `FielderState.stats` scales each
+  fielder's run speed (Speed) and throw speed (Strength); `RunnerState.speed`
+  is each runner's own pace.
   - A dive is a leap along the move direction (or facing): 2.6 m/s up, so
     0.53 s in the air at the higher of 7.5 m/s and the speed already going
     that way plus 2 (at most 10), a 0.14 s slide at half that speed, then
@@ -663,10 +667,40 @@ itself is plain data.
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
   parked vehicles and colliders, and the stadium grows into it. The roads
   absorbed carry no traffic routes.
+- The weight room is walk-in (a door on its home plate side, walls, roof) and
+  holds the bench press and treadmill; each cage lane has a door in its home
+  end net and a batting station. `buildWeightRoom` and `buildBattingCages`
+  return their `TrainingSpot`s, which `BallparkManagement.training` collects
+  on every rebuild.
 - The executive offices hold one blank room you can walk into (a door gap,
   walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
   (staff, contracts and the like) go inside it; the prompt shown while
   standing in `officeRoom.floor` is where to hook them in.
+
+## Player stats and training (`app/src/game/stats/`, `app/src/game/training/`)
+
+- `packages/shared/src/playerStats.ts` holds `STATS` (strength, contact,
+  speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
+  names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
+- `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
+  base tuning is the default player, and straight lines down to 1 and up to
+  100. Strength: `batSpeedFactor` (0.93 to 1.18, exit speed) and
+  `throwSpeedFactor` (0.92 to 1.16, every fielder's throw; pitching can use
+  it). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
+  scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners).
+- `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
+  (`speedScale`) and `Ballpark.setPlayerStats` (bat size and strength in
+  batting practice, the player's fielder in fielding practice).
+- `Training` offers the station whose exit is within 1.2 m (E), holds the
+  camera on the spot's `view` and runs a `MiniGame` driven by Swing presses:
+  `BenchPress` (Strength, 8 reps stopping a needle in a narrowing band),
+  `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
+  `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
+  E, or moving after 0.5 s, steps off at the exit.
+- `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
+  0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
+  (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
+- The connector's `get_profile` returns `playerStats`.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -774,7 +808,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball and fly ball difficulty, throw mode, ballpark level, plots and facilities |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball and fly ball difficulty, throw mode, ballpark level, plots, facilities and player stats |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

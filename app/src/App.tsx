@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, formatMoney, type Controls } from '@owbs/shared';
+import { DEFAULT_CONTROLS, formatMoney, type Controls, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -10,6 +10,7 @@ import type { ManagementAction } from './game/ballpark/management/ManagementActi
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
+import type { TrainingHud } from './game/training/TrainingHud.js';
 import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { pressHandlers } from './ui/pressHandlers.js';
@@ -18,9 +19,11 @@ import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
+import { StatsPanel } from './ui/StatsPanel.js';
+import { TrainingPanel } from './ui/TrainingPanel.js';
 
 type Mode = 'home' | 'playing' | 'paused' | 'managing';
-type Tab = 'game' | 'profiles' | 'controls';
+type Tab = 'game' | 'profiles' | 'controls' | 'stats';
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const AUTOSAVE_MS = 60_000;
@@ -75,6 +78,9 @@ export function App() {
   const [homeRun, setHomeRun] = useState<number | null>(null);
   const [ruling, setRuling] = useState('');
   const [notice, setNotice] = useState('');
+  const [training, setTraining] = useState<TrainingHud | null>(null);
+  const [statToast, setStatToast] = useState('');
+  const [statValues, setStatValues] = useState<PlayerStats | null>(null);
   const [manage, setManage] = useState<ManagementView | null>(null);
   const [manageNote, setManageNote] = useState('');
   const [menuNote, setMenuNote] = useState('');
@@ -140,10 +146,12 @@ export function App() {
       built.onPrompt = setPrompt;
       built.onBallpark = setPark;
       built.onStatus = setStatus;
+      built.onTraining = setTraining;
       built.start();
       setNight(built.night);
       setMapOn(session.snapshot?.minimap ?? true);
       setPark(null);
+      setTraining(null);
       setGame(built);
       document.addEventListener('pointerlockchange', onLockChange);
       document.addEventListener('pointerlockerror', onLockError);
@@ -211,6 +219,24 @@ export function App() {
     const timer = window.setTimeout(() => setNotice(''), 3600);
     return () => window.clearTimeout(timer);
   }, [noticeId]);
+
+  const statToastId = training?.toastId ?? 0;
+  useEffect(() => {
+    if (!statToastId || !training) return;
+    setStatToast(training.toast);
+    const timer = window.setTimeout(() => setStatToast(''), 3200);
+    return () => window.clearTimeout(timer);
+  }, [statToastId]);
+
+  useEffect(() => {
+    if (mode === 'paused' && tab === 'stats' && game) setStatValues(game.statValues());
+  }, [mode, tab, game]);
+
+  const changeStat = (stat: Stat, value: number) => {
+    if (!game) return;
+    game.setStat(stat, value);
+    setStatValues(game.statValues());
+  };
 
   const manageId = park?.manageId ?? 0;
   useEffect(() => {
@@ -414,16 +440,11 @@ export function App() {
   const awaitingLock = mode === 'playing' && lockRefused && !touchDevice && game !== null;
   useEffect(() => {
     if (!awaitingLock || !game) return;
-    const retry = () => relock(game);
     const onKey = (event: KeyboardEvent) => {
-      if (!event.repeat && event.code !== 'Escape') retry();
+      if (!event.repeat && event.code !== 'Escape') relock(game);
     };
-    game.canvas.addEventListener('mousedown', retry);
     window.addEventListener('keydown', onKey);
-    return () => {
-      game.canvas.removeEventListener('mousedown', retry);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [awaitingLock, game]);
 
   const goHome = () => {
@@ -465,11 +486,13 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} />
+        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} />
       )}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}
+      {playing && training?.station && <TrainingPanel hud={training} touch={touchDevice} useKey={useKey} />}
+      {playing && statToast && <div className="game__stat-toast">{statToast}</div>}
       {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' ? 'out' : 'safe'}`}>{ruling}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">
@@ -497,7 +520,11 @@ export function App() {
           <p>{touchDevice ? 'Tap Use to close.' : `Press ${useKey} or Esc to close.`}</p>
         </div>
       )}
-      {awaitingLock && <div className="game__relock">Click to resume</div>}
+      {awaitingLock && game && (
+        <button type="button" className="game__relock" onPointerDown={() => relock(game)}>
+          <span>Click to resume</span>
+        </button>
+      )}
       {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
       {mode !== 'home' && (
         <div className="game__hud">
@@ -604,7 +631,7 @@ export function App() {
         <div className="game__panel">
           <div className="game__card menu">
             <div className="menu__tabs" role="tablist">
-              {(['game', 'profiles', 'controls'] as const).map((name) => (
+              {(['game', 'profiles', 'controls', 'stats'] as const).map((name) => (
                 <button
                   key={name}
                   type="button"
@@ -613,7 +640,7 @@ export function App() {
                   className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
                   onClick={() => setTab(name)}
                 >
-                  {name === 'game' ? 'Paused' : name === 'profiles' ? 'Profiles' : 'Controls'}
+                  {name === 'game' ? 'Paused' : name === 'profiles' ? 'Profiles' : name === 'controls' ? 'Controls' : 'Stats'}
                 </button>
               ))}
             </div>
@@ -657,6 +684,7 @@ export function App() {
               />
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
+            {tab === 'stats' && statValues && <StatsPanel stats={statValues} onChange={changeStat} />}
           </div>
         </div>
       )}

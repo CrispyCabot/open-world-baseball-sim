@@ -5,6 +5,10 @@ const THIGH = 0.45;
 const SHIN = 0.45;
 const STAND_HIPS = 0.95;
 const CROUCH_HIPS = 0.55;
+/** Hip height lying on a 0.5 m bench, so the back rests on it. */
+const BENCH_HIPS = 0.64;
+const UPPER_ARM = 0.3;
+const FOREARM = 0.26;
 
 const DEFAULT_LOOK: AvatarLook = { skin: '#d9a982', shirt: '#2f8f83', pants: '#2c3440', shoes: '#efeae0', hair: '#3b2a1e' };
 
@@ -56,15 +60,26 @@ class Arm {
 
   constructor(parent: THREE.Object3D, side: number, { shirt, skin }: Materials) {
     this.shoulder = joint(parent, side * 0.32, 0.56);
-    this.shoulder.add(limb(0.14, 0.3, 0.15, shirt));
-    this.elbow = joint(this.shoulder, 0, -0.3);
-    this.elbow.add(limb(0.12, 0.26, 0.13, skin));
+    this.shoulder.add(limb(0.14, UPPER_ARM, 0.15, shirt));
+    this.elbow = joint(this.shoulder, 0, -UPPER_ARM);
+    this.elbow.add(limb(0.12, FOREARM, 0.13, skin));
   }
 
   pose(swing: number, spread: number, bend: number) {
     this.shoulder.rotation.set(swing, 0, spread);
-    this.elbow.rotation.x = bend;
+    this.elbow.rotation.set(bend, 0, 0);
   }
+
+  /** Lying on the back: the upper arm leans out sideways by spread and the forearm stands straight up. */
+  press(spread: number) {
+    this.shoulder.rotation.set(-Math.PI / 2, 0, spread);
+    this.elbow.rotation.set(0, 0, -spread);
+  }
+}
+
+/** Height of the hands above the ground on the bench at a lift, for putting the bar in them. */
+export function benchHands(lift: number): number {
+  return BENCH_HIPS + UPPER_ARM * Math.cos(0.15 + 1.1 * (1 - lift)) + FOREARM;
 }
 
 /** A blocky figure that faces +Z with its origin between the feet. */
@@ -87,6 +102,7 @@ export class Avatar {
   private throwT: number | null = null;
   private dive = 0;
   private reach = 0;
+  private bench: number | null = null;
 
   constructor(look: AvatarLook = DEFAULT_LOOK) {
     const materials: Materials = {
@@ -141,6 +157,11 @@ export class Avatar {
   /** How far the glove is stretched up over the head for a jump, from 0 to 1. */
   reaching(amount: number) {
     this.reach = amount;
+  }
+
+  /** Lying on a bench with the head toward -Z, pressing a bar: lift 0 is the bar at the chest, 1 is arms locked out; null gets up. */
+  benching(lift: number | null) {
+    this.bench = lift;
   }
 
   /** speed is horizontal metres per second; crouching and airborne blend the pose. */
@@ -213,6 +234,15 @@ export class Avatar {
       this.torso.rotation.x *= 1 - dive;
       this.legs.forEach((leg, index) => leg.pose(0.25 * dive * (index === 0 ? 1 : -0.4), 0.3 * dive));
       this.arms.forEach((arm, index) => arm.pose(-2.9 * dive, (index === 0 ? 0.2 : -0.2) * dive, -0.1));
+    }
+
+    const lift = this.bench;
+    if (lift !== null) {
+      this.hips.rotation.x = -Math.PI / 2;
+      this.hips.position.y = BENCH_HIPS;
+      this.torso.rotation.set(0, 0, 0);
+      this.legs.forEach((leg) => leg.pose(0.3, 1.27));
+      this.arms.forEach((arm, index) => arm.press((index === 0 ? 1 : -1) * (0.15 + 1.1 * (1 - lift))));
     }
   }
 }

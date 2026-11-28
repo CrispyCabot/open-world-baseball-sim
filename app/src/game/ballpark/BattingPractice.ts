@@ -1,6 +1,7 @@
-import { DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY } from '@owbs/shared';
+import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from '../Avatar.js';
+import { batSizeFactor } from '../stats/effects.js';
 import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
 import { BatShape } from './BatShape.js';
@@ -58,6 +59,8 @@ export class BattingPractice {
   homeRunFeet: number | null = null;
   homeRunId = 0;
   private level = DEFAULT_DIFFICULTY;
+  /** The batter's stats: Strength speeds the bat, Contact grows it; call fitBat after changing them. */
+  stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
   private shape = new BatShape(batScale(DEFAULT_DIFFICULTY));
   private active = false;
   private readonly pitcher = new Avatar({ skin: '#c58c63', shirt: '#e9e6df', pants: '#9aa0a6', shoes: '#26282b', hair: '#2a1d14' });
@@ -120,7 +123,12 @@ export class BattingPractice {
 
   set difficulty(value: number) {
     this.level = THREE.MathUtils.clamp(Math.round(value), MIN_DIFFICULTY, MAX_DIFFICULTY);
-    const scale = batScale(this.level);
+    this.fitBat();
+  }
+
+  /** The bat for this difficulty, grown by the batter's Contact. */
+  fitBat() {
+    const scale = Math.round(batScale(this.level) * batSizeFactor(this.stats.contact) * 100) / 100;
     if (scale === this.shape.scale) return;
     this.shape = new BatShape(scale);
     this.zone.setBat(this.shape);
@@ -234,7 +242,7 @@ export class BattingPractice {
     this.swung = true;
     const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
     const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);
-    const contact = batContact({ ball, velocity, aim: this.swingAim, timing, power: this.power, bat: this.shape });
+    const contact = batContact({ ball, velocity, aim: this.swingAim, timing, power: this.power, strength: this.stats.strength, bat: this.shape });
     if (!contact) return;
     this.hitPitch = true;
     this.pending = [ball, contact];

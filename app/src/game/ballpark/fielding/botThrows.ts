@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BASE_PATH } from '../field.js';
 import { BAG_REACH, bagPoint } from './diamond.js';
 import type { FielderState } from './FielderState.js';
-import { RUNNER_SPEED, THROW_RELEASE } from './FieldingPlay.js';
+import { THROW_RELEASE } from './FieldingPlay.js';
 import type { PlayState } from './PlayState.js';
 import type { ThrowIntent } from './ThrowIntent.js';
 import { throwSpeed, throwToward } from './throws.js';
@@ -16,7 +16,7 @@ const bag = new THREE.Vector3();
 
 /** An accurate throw from `from` to whoever is at `to`, arriving at chest height. */
 export function throwTo(from: FielderState, to: FielderState): ThrowIntent {
-  return { direction: throwToward(from.position, to.position, ACCURATE_POWER), power: ACCURATE_POWER };
+  return { direction: throwToward(from.position, to.position, ACCURATE_POWER, from.stats.strength), power: ACCURATE_POWER };
 }
 
 /**
@@ -39,9 +39,9 @@ export function chooseThrow(play: PlayState, self: FielderState): ThrowIntent | 
     }
     const receiver = play.fielders.find((fielder) => fielder.id !== self.id && fielder.position.distanceTo(bag) <= BAG_REACH);
     if (!receiver) continue;
-    const runnerTime = Math.abs(base * BASE_PATH - runner.along) / RUNNER_SPEED;
+    const runnerTime = Math.abs(base * BASE_PATH - runner.along) / runner.speed;
     const distance = Math.hypot(receiver.position.x - self.position.x, receiver.position.z - self.position.z);
-    const throwTime = THROW_RELEASE + distance / (throwSpeed(ACCURATE_POWER) * CARRY);
+    const throwTime = THROW_RELEASE + distance / (throwSpeed(ACCURATE_POWER, self.stats.strength) * CARRY);
     if (throwTime >= runnerTime) continue;
     if (!best || base > best.base) best = { base, receiver };
   }

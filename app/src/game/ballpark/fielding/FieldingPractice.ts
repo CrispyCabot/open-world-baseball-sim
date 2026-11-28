@@ -1,4 +1,4 @@
-import type { ThrowMode } from '@owbs/shared';
+import { DEFAULT_PLAYER_STATS, type PlayerStats, type ThrowMode } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../../Avatar.js';
 import type { BallparkStep } from '../BallparkStep.js';
@@ -63,6 +63,8 @@ export class FieldingPractice {
   rulingId = 0;
   /** Difficulty 1 to 100 per drill, set from the board. */
   readonly difficulty: Record<FieldingDrill['kind'], number> = { groundBalls: 25, flyBalls: 25 };
+  /** The player's stats, for their fielder in each attempt; the bots play at the defaults. */
+  stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
   private mode: ThrowMode = 'manual';
   private drill: FieldingDrill | null = null;
   private controller: PlayerFielder | null = null;
@@ -162,7 +164,7 @@ export class FieldingPractice {
     const toHome = (spot: THREE.Vector3) => Math.atan2(-spot.x, -spot.z);
     if (this.controller) {
       this.controller.reset();
-      play.addFielder(newFielder(drill.position, drill.spot, toHome(drill.spot)), this.controller);
+      play.addFielder(newFielder(drill.position, drill.spot, toHome(drill.spot), undefined, this.stats), this.controller);
     }
     for (const position of drill.bots) {
       const spot = SPOTS[position];

@@ -1,4 +1,6 @@
+import { DEFAULT_STAT } from '@owbs/shared';
 import * as THREE from 'three';
+import { throwSpeedFactor } from '../../stats/effects.js';
 import { PATH_STEP, airAcceleration } from '../flight.js';
 
 /** Bots and automatic throws aim to arrive at chest height over the target point. */
@@ -11,8 +13,8 @@ const LOW = -0.35;
 const PASSES = 22;
 const NO_SPIN = new THREE.Vector3();
 
-export function throwSpeed(power: number): number {
-  return THREE.MathUtils.lerp(12, 38, THREE.MathUtils.clamp(power, 0, 1));
+export function throwSpeed(power: number, strength = DEFAULT_STAT): number {
+  return THREE.MathUtils.lerp(12, 38, THREE.MathUtils.clamp(power, 0, 1)) * throwSpeedFactor(strength);
 }
 
 /** Where the ball leaves the hand for a throw along `direction` (its ground part is used). */
@@ -76,8 +78,8 @@ export function aimThrow(from: THREE.Vector3, target: THREE.Vector3, speed: numb
   return launch(direction, speed, (low + high) / 2);
 }
 
-/** The direction a fielder standing at `position` throws in to hit `target` at the given power. */
-export function throwToward(position: THREE.Vector3, target: THREE.Vector3, power: number): THREE.Vector3 {
+/** The direction a fielder standing at `position` throws in to hit `target` at the given power and Strength. */
+export function throwToward(position: THREE.Vector3, target: THREE.Vector3, power: number, strength = DEFAULT_STAT): THREE.Vector3 {
   const flat = new THREE.Vector3(target.x - position.x, 0, target.z - position.z);
-  return aimThrow(releasePoint(position, flat), target, throwSpeed(power)).normalize();
+  return aimThrow(releasePoint(position, flat), target, throwSpeed(power, strength)).normalize();
 }

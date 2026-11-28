@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DRILLS, PROPERTIES } from './economy.js';
+import { playerStatsSchema } from './playerStats.js';
 import { storesStateSchema } from './storesState.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
@@ -101,6 +102,7 @@ export const snapshotSchema = z.object({
   flyBallDifficulty: difficulty,
   throwMode: z.enum(THROW_MODES).default('manual'),
   stadium: stadiumStateSchema.prefault({}),
+  playerStats: playerStatsSchema.prefault({}),
   stores: storesStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
