@@ -414,16 +414,11 @@ export function App() {
   const awaitingLock = mode === 'playing' && lockRefused && !touchDevice && game !== null;
   useEffect(() => {
     if (!awaitingLock || !game) return;
-    const retry = () => relock(game);
     const onKey = (event: KeyboardEvent) => {
-      if (!event.repeat && event.code !== 'Escape') retry();
+      if (!event.repeat && event.code !== 'Escape') relock(game);
     };
-    game.canvas.addEventListener('mousedown', retry);
     window.addEventListener('keydown', onKey);
-    return () => {
-      game.canvas.removeEventListener('mousedown', retry);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [awaitingLock, game]);
 
   const goHome = () => {
@@ -497,7 +492,11 @@ export function App() {
           <p>{touchDevice ? 'Tap Use to close.' : `Press ${useKey} or Esc to close.`}</p>
         </div>
       )}
-      {awaitingLock && <div className="game__relock">Click to resume</div>}
+      {awaitingLock && game && (
+        <button type="button" className="game__relock" onPointerDown={() => relock(game)}>
+          <span>Click to resume</span>
+        </button>
+      )}
       {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
       {mode !== 'home' && (
         <div className="game__hud">
