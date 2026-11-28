@@ -5,11 +5,13 @@ import {
   FACILITY_PRICES,
   PLOT_NAMES,
   PLOT_PRICES,
+  STADIUM_LAYOUT,
   STADIUM_TIERS,
   TIER_NAMES,
   TIER_PLOTS,
   TIER_PRICES,
   formatMoney,
+  migrateStadium,
   plotTier,
   tierIndex,
   type Facility,
@@ -29,10 +31,9 @@ import { PlotMarkers } from '../../plots/PlotMarkers.js';
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../../plots/plots.js';
 import type { Fleet } from '../../vehicles/Fleet.js';
 import type { Ballpark } from '../Ballpark.js';
-import { HOME, setFieldHalfWidth, toField } from '../field.js';
+import { HOME, setFieldShape, toField } from '../field.js';
 import {
   FACILITY_BLURBS,
-  OFFICE_DOOR,
   buildBattingCages,
   buildDugouts,
   buildExecutiveOffices,
@@ -47,7 +48,8 @@ import type { ManagementStep } from './ManagementStep.js';
 import type { ManagementView } from './ManagementView.js';
 import { ParkBuilder } from './ParkBuilder.js';
 import { buildStadium } from './stadium.js';
-import { FACILITY_SPOTS, TIER_LOOKS } from './tiers.js';
+import type { OfficeRoom } from './OfficeRoom.js';
+import { LIGHTS_SWITCH, TIER_LOOKS } from './tiers.js';
 import type { TierRow } from './TierRow.js';
 
 /** Always four spot lights in the scene, at zero while the lights are off, so no material ever recompiles. */
@@ -55,7 +57,7 @@ const SPOTS = 4;
 const SPOT_LUX = 1.1;
 const SWITCH_REACH = 1.6;
 const SIGN_REACH = 3;
-const DOOR_REACH = 2.6;
+const OFFICE_LUX = 18;
 
 /** The ballpark as a business: its tier, the plots bought round it, its facilities and the lights switch. */
 export class BallparkManagement {
@@ -70,6 +72,9 @@ export class BallparkManagement {
   private park: THREE.Group | null = null;
   private parkColliders: THREE.Box3[] = [];
   private rig: LightRig | null = null;
+  /** Always in the scene, dark until the offices are built, so adding them never changes the light count. */
+  private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
+  private office: OfficeRoom | null = null;
   private readonly local = new THREE.Vector3();
 
   constructor(
@@ -85,16 +90,18 @@ export class BallparkManagement {
       this.spots.push(spot);
       this.group.add(spot, spot.target);
     }
+    this.group.add(this.officeLight);
     this.group.add(this.markers.group);
     grid.add(this.markers.colliders);
     this.refreshMarkers();
   }
 
   state(): StadiumState {
-    return { tier: this.tier, plots: [...this.plots], facilities: [...this.facilities], lightsOn: this.lightsOn };
+    return { tier: this.tier, plots: [...this.plots], facilities: [...this.facilities], lightsOn: this.lightsOn, layout: STADIUM_LAYOUT };
   }
 
-  restore(state: StadiumState) {
+  restore(saved: StadiumState) {
+    const state = migrateStadium(saved);
     this.tier = state.tier;
     for (const plot of state.plots) this.plots.add(plot);
     for (const facility of state.facilities) this.facilities.add(facility);
@@ -115,8 +122,7 @@ export class BallparkManagement {
     const at = toField(position, this.local);
     const step: ManagementStep = { prompt: '', used: false };
     this.refreshMarkers();
-    const { lightsSwitch } = FACILITY_SPOTS;
-    if (this.rig && Math.hypot(at.x - lightsSwitch.x, at.z - lightsSwitch.z) < SWITCH_REACH) {
+    if (this.rig && Math.hypot(at.x - LIGHTS_SWITCH.x, at.z - LIGHTS_SWITCH.z) < SWITCH_REACH) {
       step.prompt = `E  Turn the lights ${this.lightsOn ? 'off' : 'on'}`;
       if (interact) {
         this.lightsOn = !this.lightsOn;
@@ -126,8 +132,9 @@ export class BallparkManagement {
       }
       return step;
     }
-    if (this.facilities.has('executiveOffices') && Math.hypot(at.x - OFFICE_DOOR.x, at.z - OFFICE_DOOR.z) < DOOR_REACH) {
-      step.prompt = 'Executive offices: the doors open in a later update';
+    const floor = this.office?.floor;
+    if (floor && at.x > floor.x0 && at.x < floor.x1 && at.z > floor.z0 && at.z < floor.z1 && at.y < 3) {
+      step.prompt = 'Executive offices. Nothing to run from here yet';
       return step;
     }
     const plot = this.markers.near(position.x, position.z, SIGN_REACH);
@@ -218,8 +225,9 @@ export class BallparkManagement {
 
   private rebuild() {
     const look = TIER_LOOKS[this.tier];
-    setFieldHalfWidth(look.fieldHalfWidth);
-    const field = this.ballpark.restyleField(look.field);
+    const has = (facility: Facility) => this.facilities.has(facility) && facilityAllowed(facility, this.tier);
+    setFieldShape(look.shape);
+    const field = this.ballpark.restyleField(look.field, !has('dugouts'));
     this.grid.remove(field.removed);
     this.grid.add(field.added);
     for (const tier of STADIUM_TIERS.slice(0, tierIndex(this.tier) + 1)) {
@@ -233,12 +241,13 @@ export class BallparkManagement {
     this.clearPark();
     const builder = new ParkBuilder();
     buildStadium(builder, look);
-    const has = (facility: Facility) => this.facilities.has(facility) && facilityAllowed(facility, this.tier);
     this.rig = has('lights') ? buildLights(builder, this.tier, this.lightsOn) : null;
-    if (has('dugouts')) buildDugouts(builder, this.tier);
+    this.ballpark.setRacks(has('dugouts') ? buildDugouts(builder, this.tier) : null);
     if (has('weightRoom')) buildWeightRoom(builder, this.tier);
     if (has('battingCages')) buildBattingCages(builder, this.tier);
-    if (has('executiveOffices')) buildExecutiveOffices(builder, this.tier);
+    this.office = has('executiveOffices') ? buildExecutiveOffices(builder, this.tier) : null;
+    if (this.office) this.officeLight.position.copy(this.office.light).add(HOME);
+    this.officeLight.intensity = this.office ? OFFICE_LUX : 0;
     bake(builder.group);
     this.park = builder.group;
     this.parkColliders = builder.colliders;

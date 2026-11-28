@@ -5,7 +5,7 @@ import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
 import { BatShape } from './BatShape.js';
 import { batScale, chargeTime, planPitch } from './difficulty.js';
-import { HOME, MOUND, PITCHER, feet } from './field.js';
+import { HOME, MOUND, PITCHER, feet, fenceReach } from './field.js';
 import { Fireworks } from './Fireworks.js';
 import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
@@ -257,7 +257,7 @@ export class BattingPractice {
       this.fireworks.launch(
         Array.from({ length: 6 }, (_, n) => {
           const along = landing.clone().setY(0).normalize();
-          return along.multiplyScalar(80 + Math.random() * 25).add(new THREE.Vector3((n - 2.5) * 9, 22 + Math.random() * 10, 0));
+          return along.multiplyScalar(fenceReach(along.x, along.z) + 4 + Math.random() * 25).add(new THREE.Vector3((n - 2.5) * 9, 22 + Math.random() * 10, 0));
         }),
       );
     }

@@ -1,4 +1,6 @@
+import type { Area } from '../../Area.js';
 import type { FieldLook } from '../FieldLook.js';
+import type { FieldShape } from '../FieldShape.js';
 import type { FacilityStyle } from './FacilityStyle.js';
 import type { StadiumPalette } from './StadiumPalette.js';
 import type { StadiumPiece } from './StadiumPiece.js';
@@ -7,13 +9,15 @@ import type { StadiumPiece } from './StadiumPiece.js';
 export interface TierLook {
   blurb: string;
   field: FieldLook;
-  /** Half the distance between the side fences; wider once both neighbouring plots are in the park. */
-  fieldHalfWidth: number;
+  /** The walls of the field of play; deeper and wider once the park has grown into its plots. */
+  shape: FieldShape;
   palette: StadiumPalette;
   pieces: StadiumPiece[];
   facilities: FacilityStyle;
   /** Light tower spots in field space, used once the lights are bought. */
   towers: [number, number][];
+  /** Where the facilities that are their own buildings stand, in field space. */
+  spots: { weightRoom: Area; battingCages: Area; executiveOffices: Area };
   /** Where the dugouts sit off each foul line: along the line from home, and out from it. */
   dugout: { from: number; to: number; out: number; depth: number };
 }

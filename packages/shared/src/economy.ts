@@ -1,6 +1,6 @@
 import type { Facility, Plot, StadiumTier } from './stadium.js';
 
-export const STARTING_MONEY = 1_000_000;
+export const STARTING_MONEY = 5_000_000;
 
 /** One block of practice time, bought at the board and usable by every drill. */
 export const PRACTICE_PRICE = 50;
@@ -36,6 +36,8 @@ export const PLOT_PRICES: Record<Plot, number> = {
   eastSouth: 30_000,
   farEastNorth: 40_000,
   farEastSouth: 40_000,
+  centreWest: 25_000,
+  centreEast: 25_000,
 };
 
 export const FACILITY_PRICES: Record<Facility, number> = {

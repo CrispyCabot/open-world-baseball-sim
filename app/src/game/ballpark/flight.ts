@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKSTOP_Z, FENCE_HEIGHT, FENCE_RADIUS, FIELD_HALF_WIDTH, FOUL_ANGLE, fenceReach } from './field.js';
+import { BACKSTOP_Z, FENCE_HEIGHT, FOUL_ANGLE, fenceNormal, fenceReach } from './field.js';
 import type { HitKind, HitResult } from './HitResult.js';
 
 export const GRAVITY = 9.81;
@@ -32,15 +32,22 @@ function foul(position: THREE.Vector3): boolean {
   return Math.abs(Math.atan2(position.x, position.z)) > FOUL_ANGLE;
 }
 
-function bounce(position: THREE.Vector3, v: THREE.Vector3, nx: number, nz: number, back: THREE.Vector2) {
-  const radial = v.x * nx + v.z * nz;
-  v.x -= 1.4 * radial * nx;
-  v.z -= 1.4 * radial * nz;
-  position.x = back.x;
-  position.z = back.y;
+const normal = new THREE.Vector2();
+
+/** Bounces the ball back off the wall it has just reached, and puts it back on the field side of it. */
+function bounce(position: THREE.Vector3, v: THREE.Vector3, reach: number) {
+  fenceNormal(position.x, position.z, normal);
+  const into = v.x * normal.x + v.z * normal.y;
+  if (into > 0) {
+    v.x -= 1.4 * into * normal.x;
+    v.z -= 1.4 * into * normal.y;
+  }
+  const scale = (reach - 0.05) / Math.hypot(position.x, position.z);
+  position.x *= scale;
+  position.z *= scale;
 }
 
-/** Steps a batted ball with gravity, drag, spin, bounces, the outfield and side fences, and the backstop. */
+/** Steps a batted ball with gravity, drag, spin, bounces, the walls of the field in use and the backstop. */
 export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning: THREE.Vector3): HitResult {
   const position = start.clone();
   const v = velocity.clone();
@@ -72,20 +79,14 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning:
       const after = Math.hypot(position.x, position.z);
       const reach = fenceReach(position.x, position.z);
 
-      if (!homeRun && wasInside && after >= reach && !foul(position)) {
-        if (position.y > FENCE_HEIGHT) homeRun = true;
-        else if (reach < FENCE_RADIUS - 0.01) {
-          const side = Math.sign(position.x);
-          bounce(position, v, side, 0, new THREE.Vector2(side * (FIELD_HALF_WIDTH - 0.05), position.z));
-        } else {
-          const nx = position.x / after;
-          const nz = position.z / after;
-          bounce(position, v, nx, nz, new THREE.Vector2(nx * (FENCE_RADIUS - 0.05), nz * (FENCE_RADIUS - 0.05)));
-        }
-      } else if (!homeRun && Math.abs(position.x) > FIELD_HALF_WIDTH && position.y < FENCE_HEIGHT && foul(position)) {
-        foulFence = true;
-        const side = Math.sign(position.x);
-        bounce(position, v, side, 0, new THREE.Vector2(side * (FIELD_HALF_WIDTH - 0.05), position.z));
+      if (!homeRun && wasInside && after >= reach) {
+        if (foul(position)) {
+          if (position.y < FENCE_HEIGHT) {
+            foulFence = true;
+            bounce(position, v, reach);
+          }
+        } else if (position.y > FENCE_HEIGHT) homeRun = true;
+        else bounce(position, v, reach);
       }
       if (position.z < BACKSTOP_Z + 0.2) {
         position.z = BACKSTOP_Z + 0.2;

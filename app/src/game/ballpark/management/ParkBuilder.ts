@@ -69,11 +69,11 @@ export class ParkBuilder {
     return box;
   }
 
-  /** Colliders for a box given in a turned frame's own space, cut into small cells so the boxes hug it. */
-  solidIn(frame: THREE.Object3D, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+  /** Colliders for a box given in a turned frame's own space, cut into cells (0.8 m by default) so the boxes hug it. */
+  solidIn(frame: THREE.Object3D, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, cell = CELL) {
     frame.updateMatrix();
-    const nx = Math.max(1, Math.ceil((x1 - x0) / CELL));
-    const nz = Math.max(1, Math.ceil((z1 - z0) / CELL));
+    const nx = Math.max(1, Math.ceil((x1 - x0) / cell));
+    const nz = Math.max(1, Math.ceil((z1 - z0) / cell));
     const sx = (x1 - x0) / nx;
     const sz = (z1 - z0) / nz;
     const turn = frame.rotation.y;
