@@ -7,6 +7,7 @@ import {
   formatMoney,
   type BatState,
   type Drill,
+  type PlayerStats,
   type ThrowMode,
 } from '@owbs/shared';
 import * as THREE from 'three';
@@ -102,6 +103,14 @@ export class Ballpark {
   /** The player's side of fielding practice, which reads the game's input and camera. */
   setPlayerFielder(controller: PlayerFielder) {
     this.fielding.setController(controller);
+  }
+
+  /** The player's stats, read live by batting and fielding; call again after they change to refit the bat. */
+  setPlayerStats(stats: Readonly<PlayerStats>) {
+    this.practice.stats = stats;
+    this.fielding.stats = stats;
+    this.practice.fitBat();
+    this.fitBat();
   }
 
   /** True while screen movement aims something here (the bat or a throw) instead of turning the camera. */

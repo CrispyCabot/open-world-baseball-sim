@@ -1,5 +1,7 @@
+import { DEFAULT_PLAYER_STATS, DEFAULT_STAT, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { SPRINT_SPEED, WALK_SPEED } from '../../Player.js';
+import { runSpeedFactor } from '../../stats/effects.js';
 import { BASE_PATH, BACKSTOP_Z, FENCE_HEIGHT, FIELD_HALF_WIDTH, fenceReach } from '../field.js';
 import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
@@ -72,9 +74,10 @@ export function gloveOverWall(): number {
   return (lift * lift) / (2 * GRAVITY) + JUMP_GLOVE - FENCE_HEIGHT;
 }
 
-export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85): FielderState {
+export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85, stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS): FielderState {
   return {
     id,
+    stats,
     position: spot.clone(),
     velocity: new THREE.Vector3(),
     heading,
@@ -96,7 +99,7 @@ function newRunners(onBase: number[]): RunnerState[] {
   return bases.map((base) => {
     const along = base === 0 ? 0 : base * BASE_PATH + LEAD;
     const forced = bases.filter((other) => other < base).length === base;
-    return { base, along, goal: along, startAt: Infinity, forced, mustReturn: false, out: false, scored: false, touched: base };
+    return { speed: RUNNER_SPEED * runSpeedFactor(DEFAULT_STAT), base, along, goal: along, startAt: Infinity, forced, mustReturn: false, out: false, scored: false, touched: base };
   });
 }
 
@@ -271,7 +274,7 @@ export class FieldingPlay {
 
   private run(fielder: FielderState, intent: FielderIntent, dt: number) {
     const { velocity, position } = fielder;
-    const speed = intent.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const speed = (intent.sprint ? SPRINT_SPEED : WALK_SPEED) * runSpeedFactor(fielder.stats.speed);
     const blend = Math.min(1, ACCEL * dt);
     velocity.x += (intent.move.x * speed - velocity.x) * blend;
     velocity.z += (intent.move.y * speed - velocity.z) * blend;
@@ -319,7 +322,7 @@ export class FieldingPlay {
     if (!throwing || this.state.ball.holder !== fielder.id) return;
     fielder.throwing = null;
     const from = releasePoint(fielder.position, throwing.direction);
-    const result = flyBall(from, throwing.direction.clone().multiplyScalar(throwSpeed(throwing.power)), NO_SPIN);
+    const result = flyBall(from, throwing.direction.clone().multiplyScalar(throwSpeed(throwing.power, fielder.stats.strength)), NO_SPIN);
     this.launch('thrown', result.path, PATH_STEP, result.landing, fielder.id);
     this.record({ kind: 'throw', fielder: fielder.id });
   }
@@ -452,7 +455,7 @@ export class FieldingPlay {
   private moveRunner(runner: RunnerState, dt: number) {
     if (runner.out || runner.scored || this.state.clock < runner.startAt) return;
     const gap = runner.goal - runner.along;
-    runner.along += Math.sign(gap) * Math.min(Math.abs(gap), RUNNER_SPEED * dt);
+    runner.along += Math.sign(gap) * Math.min(Math.abs(gap), runner.speed * dt);
   }
 
   /** Forces and double plays off a caught fly when the ball beats the runner to the bag, tags off the bag, bases touched, and runs. */
@@ -467,12 +470,12 @@ export class FieldingPlay {
       const start = runner.base * BASE_PATH;
       if (runner.mustReturn && runner.along <= start + ON_BAG) runner.mustReturn = false;
       if (holder && runner.mustReturn && holder.position.distanceTo(bagPoint(runner.base, bag)) <= BAG_REACH) {
-        this.out(runner, runner.base, (runner.along - start) / RUNNER_SPEED, { doubledOff: true });
+        this.out(runner, runner.base, (runner.along - start) / runner.speed, { doubledOff: true });
         continue;
       }
       if (holder && runner.forced && next === runner.base + 1 && runner.along < next * BASE_PATH) {
         if (holder.position.distanceTo(bagPoint(next, bag)) <= BAG_REACH) {
-          this.out(runner, next, (next * BASE_PATH - runner.along) / RUNNER_SPEED);
+          this.out(runner, next, (next * BASE_PATH - runner.along) / runner.speed);
           continue;
         }
       }
@@ -482,7 +485,7 @@ export class FieldingPlay {
         if (Math.hypot(at.x - holder.position.x, at.z - holder.position.z) <= TAG_REACH) {
           const target = runner.goal >= runner.along ? next : runner.touched;
           const waited = state.clock - this.caughtAt(holder.id);
-          this.out(runner, target, Math.abs(target * BASE_PATH - runner.along) / RUNNER_SPEED + waited, { tag: true });
+          this.out(runner, target, Math.abs(target * BASE_PATH - runner.along) / runner.speed + waited, { tag: true });
           continue;
         }
       }

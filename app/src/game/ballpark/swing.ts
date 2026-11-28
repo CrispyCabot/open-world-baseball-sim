@@ -1,4 +1,6 @@
+import { DEFAULT_STAT } from '@owbs/shared';
 import * as THREE from 'three';
+import { batSpeedFactor } from '../stats/effects.js';
 import type { BattedBall } from './BattedBall.js';
 import { BALL_RADIUS } from './flight.js';
 import type { SwingInput } from './SwingInput.js';
@@ -13,8 +15,8 @@ const ATTACK = THREE.MathUtils.degToRad(8);
 const GRIP = 0.6;
 const lerp = THREE.MathUtils.lerp;
 
-export function batSpeed(power: number): number {
-  return lerp(12, 30, power);
+export function batSpeed(power: number, strength = DEFAULT_STAT): number {
+  return lerp(12, 30, power) * batSpeedFactor(strength);
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -24,7 +26,7 @@ const UP = new THREE.Vector3(0, 1, 0);
  * the bat's height against the ball sets the contact normal (launch and backspin or topspin), where on the bat
  * it meets sets the bat speed and efficiency, and timing turns the bat toward the pull or opposite field.
  */
-export function batContact({ ball, velocity, aim, timing, power, bat: shape }: SwingInput): BattedBall | null {
+export function batContact({ ball, velocity, aim, timing, power, strength, bat: shape }: SwingInput): BattedBall | null {
   const along = aim.x - ball.x;
   const offset = ball.y - aim.y;
   const reach = BALL_RADIUS + shape.radius(along);
@@ -33,7 +35,7 @@ export function batContact({ ball, velocity, aim, timing, power, bat: shape }: S
   const turn = -timing * SWEEP_RATE - along * INSIDE_TURN;
   const axis = new THREE.Vector3(-Math.cos(turn), 0, Math.sin(turn));
   const facing = new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn));
-  const speed = batSpeed(power) * (1 + along / PIVOT);
+  const speed = batSpeed(power, strength) * (1 + along / PIVOT);
   const bat = facing.multiplyScalar(speed * Math.cos(ATTACK)).addScaledVector(UP, speed * Math.sin(ATTACK));
 
   const relative = velocity.clone().sub(bat);
