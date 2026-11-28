@@ -302,7 +302,7 @@ export function App() {
   const remembered = profiles.list.find((profile) => profile.id === lastProfile()) ?? null;
   const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
   const shownPrompt = touchDevice
-    ? prompt.replace(/^E\s+/, '').replace('left click', 'Swing')
+    ? prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', 'Swing')
     : prompt.replace(/^E\s+/, `${useKey}  `);
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
@@ -328,6 +328,7 @@ export function App() {
         <div className="game__board">
           <h2>Ballpark board</h2>
           {park.owned && <p className="game__owned">You own this ballpark.</p>}
+          <p className="game__difficulty">Pitching difficulty {park.difficulty} of 100</p>
           {park.options.map((option) => (
             <button type="button" key={option.key} className="game__option" disabled={option.disabled} onClick={() => game.chooseBoard(option.key)}>
               <kbd>{option.key}</kbd>

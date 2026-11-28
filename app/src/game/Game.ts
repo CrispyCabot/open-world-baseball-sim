@@ -184,6 +184,7 @@ export class Game {
         })),
       })),
       bat: this.ballpark.batState(),
+      difficulty: this.ballpark.difficulty,
       night: this.night,
       minimap,
       stats: { ...this.stats },
@@ -213,6 +214,7 @@ export class Game {
     const driven = snapshot.driving === null ? undefined : fleet.byId(snapshot.driving);
     if (driven && !driven.wrecked) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
+    this.ballpark.difficulty = snapshot.difficulty;
     if (snapshot.practicing) this.ballpark.resumePractice();
     this.setNight(snapshot.night);
   }
@@ -277,8 +279,13 @@ export class Game {
       return;
     }
     this.playSeconds += dt;
-    const look = this.input.takeLook();
-    if (!this.ballpark.inStance) this.rig.look(look.x, look.y, 0.0025);
+    if (this.ballpark.inStance) {
+      const aim = this.input.takeAim();
+      this.ballpark.aim(aim.x, aim.y);
+    } else {
+      const look = this.input.takeLook();
+      this.rig.look(look.x, look.y, 0.0025);
+    }
     const digit = this.input.takeDigit();
     if (digit !== null) this.ballpark.choose(digit);
     this.rig.zoom(this.input.takeZoom());
@@ -343,7 +350,7 @@ export class Game {
     this.skids.update(null);
     const moving = move.x * move.x + move.y * move.y > 0.16;
     const now = performance.now() / 1000;
-    if (this.ballpark.inStance && !moving) this.input.takeJump(now, 0);
+    if (this.ballpark.inStance && (!moving || this.ballpark.walkLocked)) this.input.takeJump(now, 0);
     else {
       const colliders = [...this.nearbyColliders(position.x, position.z, 6), ...this.ballpark.blockers()];
       this.player.update(

@@ -17,4 +17,6 @@ export interface BallparkHud {
   homeRunId: number;
   notice: string;
   noticeId: number;
+  /** Batting practice difficulty, 1 to 100. */
+  difficulty: number;
 }

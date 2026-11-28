@@ -4,6 +4,9 @@ import { PROPERTIES } from './economy.js';
 const finite = z.number().finite();
 
 export const SNAPSHOT_VERSION = 1;
+export const MIN_DIFFICULTY = 1;
+export const MAX_DIFFICULTY = 100;
+export const DEFAULT_DIFFICULTY = 25;
 
 /** A crumple pressed into a vehicle, in the local space of its cab or trailer. */
 export const dentSchema = z.object({
@@ -55,6 +58,7 @@ export const snapshotSchema = z.object({
   bat: batStateSchema,
   night: z.boolean(),
   minimap: z.boolean(),
+  difficulty: z.number().int().min(MIN_DIFFICULTY).max(MAX_DIFFICULTY).default(DEFAULT_DIFFICULTY),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
 });
