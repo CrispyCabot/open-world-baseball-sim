@@ -456,8 +456,8 @@ export function App() {
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
-      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive')
-    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ'));
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space'));
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
 

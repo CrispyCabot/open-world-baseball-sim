@@ -19,9 +19,11 @@ const START_ELEVATION = 0.1;
 const PICK_SLACK = 1.5;
 const PICK_SPREAD = 0.07;
 const CHEST = 1.1;
+/** Seconds a jump press stays readable, longer than a frame. */
+const JUMP_WINDOW = 0.15;
 
 /**
- * The player as a fielder: the move keys or stick relative to the camera, sprint and dive, and once the ball is
+ * The player as a fielder: the move keys or stick relative to the camera, sprint, dive and jump, and once the ball is
  * in hand a throw. Manual: the mouse turns the throw and raises or lowers it, and a held click loads power that
  * rises and falls until it is let go, so where the ball goes is only what the player did. Automatic: a click on
  * the fielder under the sight, or a tap on one, throws there accurately.
@@ -41,7 +43,7 @@ export class PlayerFielder implements FielderController {
   private readonly ndc = new THREE.Vector2();
   private readonly chest = new THREE.Vector3();
   private readonly toward = new THREE.Vector3();
-  private readonly intent: FielderIntent = { move: new THREE.Vector2(), sprint: false, dive: false, throw: null, look: null, fieldBatted: true, takeThrows: true };
+  private readonly intent: FielderIntent = { move: new THREE.Vector2(), sprint: false, dive: false, jump: false, throw: null, look: null, fieldBatted: true, takeThrows: true };
 
   constructor(
     private readonly input: Input,
@@ -87,7 +89,7 @@ export class PlayerFielder implements FielderController {
   think(play: PlayState, self: FielderState): FielderIntent {
     const { intent, input } = this;
     this.clock = play.clock;
-    const holding = play.ball.holder === self.id && self.throwAt === null;
+    const holding = play.ball.holder === self.id && self.throwAt === null && self.jumpAt === null;
     if (holding && !this.holding) {
       const forward = this.rig.forward();
       this.yaw = Math.atan2(forward.x, forward.y);
@@ -102,6 +104,7 @@ export class PlayerFielder implements FielderController {
     intent.move.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
     intent.sprint = input.sprinting();
     intent.dive = input.takeDive();
+    intent.jump = input.takeJump(performance.now() / 1000, JUMP_WINDOW);
     intent.throw = null;
     const held = input.swinging();
     const pressed = held && !this.wasHeld && !this.awaitingPress;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SPRINT_SPEED, WALK_SPEED } from '../../Player.js';
-import { BASE_PATH, BACKSTOP_Z, FIELD_HALF_WIDTH, fenceReach } from '../field.js';
+import { BASE_PATH, BACKSTOP_Z, FENCE_HEIGHT, FIELD_HALF_WIDTH, fenceReach } from '../field.js';
 import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BallKind } from './BallState.js';
@@ -34,7 +34,15 @@ const DIVE_HEIGHT = 1.8;
 const BODY = 0.4;
 export const THROW_TIME = 0.45;
 export const THROW_RELEASE = 0.26;
-const CATCH_HEIGHT = 2.5;
+export const CATCH_HEIGHT = 2.5;
+const JUMP_LIFT = 3.3;
+/** How high the glove reaches above the feet in the air of a jump, the arm stretched over the head. */
+export const JUMP_GLOVE = 2.75;
+/** A jump within this many metres of the outfield wall plants a foot on it and springs high enough for the glove to clear its top by GLOVE_OVER. */
+const WALL_PLANT = 1.2;
+const GLOVE_OVER = 0.75;
+/** Metres past the wall where the batted ball is beyond every fielder's reach. */
+const GONE = 1;
 const TAG_REACH = 1;
 const ON_BAG = 0.05;
 const OWN_THROW = 0.6;
@@ -42,12 +50,27 @@ const SAMPLES = 6;
 const ACCEL = 14;
 const TURN = 12;
 
-const IDLE: FielderIntent = { move: new THREE.Vector2(), sprint: false, dive: false, throw: null, look: null, fieldBatted: true, takeThrows: true };
+const IDLE: FielderIntent = { move: new THREE.Vector2(), sprint: false, dive: false, jump: false, throw: null, look: null, fieldBatted: true, takeThrows: true };
 const NO_SPIN = new THREE.Vector3();
 const sample = new THREE.Vector3();
 const segment = new THREE.Vector3();
 const arms = new THREE.Vector2();
 const scratch = new THREE.Vector3();
+
+export function jumpAir(lift: number): number {
+  return (2 * lift) / GRAVITY;
+}
+
+/** Take-off speed of a jump with a foot planted on the wall, read from the wall's live height. */
+function wallJumpLift(): number {
+  return Math.max(JUMP_LIFT, Math.sqrt(2 * GRAVITY * Math.max(0, FENCE_HEIGHT + GLOVE_OVER - JUMP_GLOVE)));
+}
+
+/** How far over the top of the outfield wall the glove gets at the peak of a jump taken at the wall. */
+export function gloveOverWall(): number {
+  const lift = wallJumpLift();
+  return (lift * lift) / (2 * GRAVITY) + JUMP_GLOVE - FENCE_HEIGHT;
+}
 
 export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85): FielderState {
   return {
@@ -59,6 +82,8 @@ export function newFielder(id: string, spot: THREE.Vector3, heading: number, rea
     diveAt: null,
     diveDirection: new THREE.Vector2(),
     diveSpeed: 0,
+    jumpAt: null,
+    jumpLift: 0,
     throwAt: null,
     throwing: null,
     readyAt: 0,
@@ -99,6 +124,7 @@ export class FieldingPlay {
       hit: null,
       landed: false,
       caughtOnFly: false,
+      homeRun: false,
       zone: null,
       ball: {
         holder: null,
@@ -167,6 +193,7 @@ export class FieldingPlay {
     this.moveBall();
     if (!landed && state.landed) this.catchInZone();
     this.catchBall();
+    this.clearWall();
     for (const runner of state.runners) {
       const controller = this.runnerControllers.get(runner.base);
       if (controller && !runner.out && !runner.scored) runner.goal = controller.think(state, runner).goal;
@@ -189,12 +216,17 @@ export class FieldingPlay {
     return !this.diving(fielder) && fielder.diveAt !== null && this.state.clock < fielder.readyAt;
   }
 
+  /** True from take-off until the feet are back on the ground. */
+  jumping(fielder: FielderState): boolean {
+    return fielder.jumpAt !== null;
+  }
+
   private moveFielder(fielder: FielderState, intent: FielderIntent, dt: number) {
     const now = this.state.clock;
     const { velocity, position } = fielder;
-    const holding = this.state.ball.holder === fielder.id;
     if (fielder.diveAt !== null && now >= fielder.readyAt) fielder.diveAt = null;
     if (fielder.throwAt !== null && now - fielder.throwAt >= THROW_TIME) fielder.throwAt = null;
+    if (fielder.jumpAt !== null && now - fielder.jumpAt >= jumpAir(fielder.jumpLift)) fielder.jumpAt = null;
     const since = this.sinceDive(fielder);
 
     if (since < DIVE_AIR) {
@@ -202,10 +234,30 @@ export class FieldingPlay {
     } else if (since < DIVE_AIR + DIVE_SLIDE) {
       const speed = fielder.diveSpeed * 0.5 * (1 - (since - DIVE_AIR) / DIVE_SLIDE);
       velocity.set(fielder.diveDirection.x * speed, 0, fielder.diveDirection.y * speed);
-    } else if (now < fielder.readyAt || fielder.throwAt !== null) {
+    } else if (fielder.jumpAt === null) {
+      this.act(fielder, intent, dt);
+    }
+    position.addScaledVector(velocity, dt);
+    const air = this.sinceDive(fielder);
+    const up = fielder.jumpAt === null ? 0 : now - fielder.jumpAt;
+    if (air < DIVE_AIR) position.y = Math.max(0, DIVE_LIFT * air - 0.5 * GRAVITY * air * air);
+    else position.y = Math.max(0, fielder.jumpLift * up - 0.5 * GRAVITY * up * up);
+    this.keepInside(position);
+
+    if (fielder.throwing && fielder.throwAt !== null && now - fielder.throwAt >= THROW_RELEASE) this.release(fielder);
+  }
+
+  /** On their feet: still recovering or throwing, or starting a dive, a jump or a throw, or running. */
+  private act(fielder: FielderState, intent: FielderIntent, dt: number) {
+    const now = this.state.clock;
+    const { velocity } = fielder;
+    const holding = this.state.ball.holder === fielder.id;
+    if (now < fielder.readyAt || fielder.throwAt !== null) {
       velocity.set(0, 0, 0);
     } else if (intent.dive && !holding) {
       this.startDive(fielder, intent);
+    } else if (intent.jump && !holding) {
+      this.startJump(fielder);
     } else if (intent.throw && holding) {
       const { direction } = intent.throw;
       fielder.throwAt = now;
@@ -215,12 +267,6 @@ export class FieldingPlay {
     } else {
       this.run(fielder, intent, dt);
     }
-    position.addScaledVector(velocity, dt);
-    const air = this.sinceDive(fielder);
-    position.y = air < DIVE_AIR ? Math.max(0, DIVE_LIFT * air - 0.5 * GRAVITY * air * air) : 0;
-    this.keepInside(position);
-
-    if (fielder.throwing && fielder.throwAt !== null && now - fielder.throwAt >= THROW_RELEASE) this.release(fielder);
   }
 
   private run(fielder: FielderState, intent: FielderIntent, dt: number) {
@@ -246,6 +292,15 @@ export class FieldingPlay {
     fielder.diveAt = this.state.clock;
     fielder.readyAt = this.state.clock + DIVE_TOTAL;
     fielder.heading = Math.atan2(direction.x, direction.y);
+  }
+
+  /** Straight up, carrying the ground speed already going; at the outfield wall a planted foot springs higher. */
+  private startJump(fielder: FielderState) {
+    const { position } = fielder;
+    const atWall = fenceReach(position.x, position.z) - Math.hypot(position.x, position.z) < WALL_PLANT;
+    fielder.jumpLift = atWall ? wallJumpLift() : JUMP_LIFT;
+    fielder.jumpAt = this.state.clock;
+    fielder.readyAt = this.state.clock + jumpAir(fielder.jumpLift);
   }
 
   private keepInside(position: THREE.Vector3) {
@@ -309,29 +364,51 @@ export class FieldingPlay {
         ? toSegment(zone.centre.x, zone.centre.z, fielder.position, this.divingArms(fielder)) - DIVE_REACH / 2
         : Math.hypot(zone.centre.x - fielder.position.x, zone.centre.z - fielder.position.z) - BODY;
       if (gap > zone.radius) continue;
-      this.give(fielder, true, diving, false);
+      this.give(fielder, true, diving, false, this.jumping(fielder));
       return;
     }
   }
 
-  /** The ball is caught when its path this frame passes within the fielder's reach: wider, higher off the ground and out along the dive while diving. */
+  /**
+   * The ball is caught when its path this frame passes within the fielder's reach: wider, higher off the ground and
+   * out along the dive while diving, higher still in a jump. A zoned fly coming down is caught within the zone's reach.
+   */
   private catchBall() {
     const { state } = this;
     const { ball } = state;
     if (ball.holder || (ball.kind !== 'batted' && ball.kind !== 'thrown')) return;
-    if (ball.kind === 'batted' && state.zone && !state.landed) return;
+    const zone = ball.kind === 'batted' && !state.landed ? state.zone : null;
     const since = state.clock - ball.startAt;
     segment.subVectors(ball.position, ball.previous);
     for (const fielder of state.fielders) {
       if (fielder.id === ball.thrower && since < OWN_THROW) continue;
       if (this.down(fielder) || !this.takes(fielder, ball.kind)) continue;
       const diving = this.diving(fielder);
-      const reach = diving ? DIVE_REACH : fielder.reach;
-      const top = fielder.position.y + (diving ? DIVE_HEIGHT : CATCH_HEIGHT);
+      const jumping = this.jumping(fielder);
+      const reach = zone ? zone.reach : diving ? DIVE_REACH : fielder.reach;
+      const top = fielder.position.y + (diving ? DIVE_HEIGHT : jumping ? JUMP_GLOVE : CATCH_HEIGHT);
       const along = diving ? this.divingArms(fielder) : arms.set(0, 0);
       if (!this.passesWithin(fielder.position, along, reach, top)) continue;
-      this.give(fielder, ball.kind === 'batted' && !state.landed, diving, ball.kind === 'thrown');
+      this.give(fielder, ball.kind === 'batted' && !state.landed, diving, ball.kind === 'thrown', jumping);
       return;
+    }
+  }
+
+  /** A home run that gets past every glove at the wall scores the batter and every runner. */
+  private clearWall() {
+    const { state } = this;
+    const { ball } = state;
+    if (state.homeRun || state.hit !== 'homeRun' || ball.kind !== 'batted' || ball.holder || state.caughtOnFly) return;
+    if (Math.hypot(ball.position.x, ball.position.z) < fenceReach(ball.position.x, ball.position.z) + GONE) return;
+    state.homeRun = true;
+    for (const runner of state.runners) {
+      if (runner.out || runner.scored) continue;
+      runner.scored = true;
+      runner.touched = 4;
+      runner.along = BASES_ROUND;
+      runner.goal = BASES_ROUND;
+      state.runs++;
+      this.record({ kind: 'score', runner: runner.base, base: 4 });
     }
   }
 
@@ -345,12 +422,12 @@ export class FieldingPlay {
     return false;
   }
 
-  private give(fielder: FielderState, fly: boolean, diving: boolean, thrown: boolean) {
+  private give(fielder: FielderState, fly: boolean, diving: boolean, thrown: boolean, jumping: boolean) {
     const { state } = this;
     state.ball.holder = fielder.id;
     state.ball.position.copy(fielder.position).setY(fielder.position.y + 1.1);
-    this.record({ kind: 'catch', fielder: fielder.id, fly, diving, thrown });
-    if (fly && state.hit !== 'ground') this.catchOnFly();
+    this.record({ kind: 'catch', fielder: fielder.id, fly, diving, jumping, thrown });
+    if (fly) this.catchOnFly();
   }
 
   private catchOnFly() {
@@ -431,9 +508,10 @@ export class FieldingPlay {
     return this.state.clock;
   }
 
-  /** True once nobody is still running and the ball is not in the air on a throw or a fly. */
+  /** True once a home run is gone, or nobody is still running and the ball is not in the air on a throw or a fly. */
   get settled(): boolean {
     const { state } = this;
+    if (state.homeRun) return true;
     const running = state.runners.some((runner) => !runner.out && !runner.scored && (state.clock < runner.startAt || Math.abs(runner.goal - runner.along) > 1e-3));
     if (running) return false;
     const { ball } = state;
