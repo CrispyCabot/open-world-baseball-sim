@@ -93,7 +93,7 @@ export function App() {
 
   const playOnStart = useRef(false);
   const releasing = useRef(false);
-  const lastEscape = useRef({ at: -Infinity, closedBoard: false });
+  const lastEscape = useRef({ at: -Infinity, backToPlay: false });
   const escapeRef = useRef<(source: 'key' | 'unlock') => void>(() => {});
   const latest = useRef({ game, controls, mapOn, profiles, session });
   latest.current = { game, controls, mapOn, profiles, session };
@@ -409,11 +409,12 @@ export function App() {
   escapeRef.current = (source) => {
     const now = performance.now();
     if (now - lastEscape.current.at < ESCAPE_PRESS_MS) {
-      if (source === 'unlock' && lastEscape.current.closedBoard && game) relock(game);
+      if (source === 'unlock' && lastEscape.current.backToPlay && game) setLockRefused(true);
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    lastEscape.current = { at: now, closedBoard };
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'paused';
+    lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
       setPendingSave(false);
