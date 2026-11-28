@@ -139,7 +139,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   foul poles 209 ft down the lines, side fences, a 6 m
   backstop, the board, the bat rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
-  or lights slot in the same way.
+  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
+  are drawn larger than regulation so they read from the game camera; first
+  and third sit wholly in fair territory with an edge on the foul line and
+  their outer corner at the 90 ft mark.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
     down wherever E is pressed), the board (E opens it; 1 starts or stops
     batting practice, $50 for 10 minutes unless the field is owned, 2 buys
