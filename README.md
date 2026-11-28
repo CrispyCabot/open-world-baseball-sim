@@ -23,6 +23,11 @@ needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
 
+The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
+ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
+`app/src/game/layout.ts` sets the ring count; core blocks keep their indices
+and world positions, so saves and plot purchases stay valid when it changes.
+
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |
 | `packages/shared` | zod schemas shared by the app and the API                             |
