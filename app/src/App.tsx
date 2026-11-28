@@ -292,6 +292,12 @@ export function App() {
     setChoosing(false);
   };
 
+  const signOut = async () => {
+    if (autosaving && session.profileId) await saveTo(session.profileId).catch(() => undefined);
+    await account.signOut();
+    setMenuNote('Signed out. Your progress here stays until you leave or refresh.');
+  };
+
   const newGame = () => {
     setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null }));
     setControls(DEFAULT_CONTROLS);
@@ -442,6 +448,11 @@ export function App() {
                 <button type="button" className="menu__button" onClick={goHome}>
                   Home
                 </button>
+                {signedIn && (
+                  <button type="button" className="menu__link" onClick={() => void signOut()} disabled={busy}>
+                    Sign out{account.email ? ` of ${account.email}` : ''}
+                  </button>
+                )}
                 {menuNote && <p className="menu__notice">{menuNote}</p>}
                 {profiles.error && <p className="menu__error">{profiles.error}</p>}
               </div>
