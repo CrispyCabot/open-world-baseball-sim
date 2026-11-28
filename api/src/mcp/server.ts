@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  DEFAULT_DIFFICULTY,
   PROPERTIES,
   formatMoney,
   type Profile,
@@ -63,6 +64,7 @@ function describeProfile(p: Profile) {
     homeRuns: snapshot.stats.homeRuns,
     longestHomeRunFeet: snapshot.stats.longestHomeRunFeet,
     battingPracticeSecondsLeft: Math.round(snapshot.practiceSecondsLeft),
+    battingDifficulty: snapshot.difficulty ?? DEFAULT_DIFFICULTY,
   };
 }
 
