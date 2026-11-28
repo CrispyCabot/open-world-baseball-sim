@@ -6,14 +6,16 @@ drift, and take batting practice at the ballpark south of the park, aiming the
 bat with the mouse against fastballs, curveballs and changeups at a difficulty
 from 1 to 100 set on the ballpark board. Playing needs no account; signing in
 keeps several save profiles with autosave. Prices are in
-[ECONOMY.md](ECONOMY.md).
+[ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a Claude
+connector lets Claude look after the save profiles.
 
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |
 | `packages/shared` | zod schemas shared by the app and the API                             |
 | `app/`            | React + Vite + Three.js game                                          |
-| `api/`            | Hono API on Lambda for save profiles (DynamoDB)                       |
-| `infrastructure/` | AWS CDK: DNS, S3, CloudFront, API, table, Cognito client, deploy role |
+| `app/android/`    | Android app: the same game wrapped with Capacitor                     |
+| `api/`            | Hono API on Lambda for save profiles (DynamoDB) and the MCP server    |
+| `infrastructure/` | AWS CDK: DNS, S3, CloudFront, API, table, Cognito clients, deploy role |
 
 ## Developing
 
@@ -29,6 +31,69 @@ npm run build
 
 `npm run dev:app` runs the game alone. The API needs a deployed stack, since
 it uses the real profiles table and the shared Cognito pool.
+
+## Android app
+
+The Android app is the website's build inside a Capacitor shell, so it has the
+same game, touch controls, accounts and save profiles, talking to the live API.
+It runs in landscape with the system bars hidden.
+
+### Installing
+
+Every deploy uploads a debug APK. Open the latest **Deploy** run in the repo's
+**Actions** tab, download the `open-world-baseball-sim-android` artifact, unzip
+it and open `app-debug.apk` on the phone (allow installing unknown apps for
+whichever app opens it). A newer APK installs over the old one, keeping you
+signed in, as long as the `ANDROID_DEBUG_KEYSTORE` secret is set.
+
+### The signing key
+
+Android only updates an app with an APK signed by the same key. CI signs with
+the debug keystore saved in the `ANDROID_DEBUG_KEYSTORE` repo secret, the same
+one the other apps use. To make one, run this in Git Bash:
+
+```sh
+mkdir -p ~/.android && cd ~/.android && \
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 10000 -subj "/CN=Android Debug/O=Android/C=US" && \
+openssl pkcs12 -export -in cert.pem -inkey key.pem -name androiddebugkey -passout pass:android -out debug.keystore && \
+rm key.pem cert.pem && base64 -w0 debug.keystore | clip
+```
+
+In the repo's **Settings > Secrets and variables > Actions**, add
+`ANDROID_DEBUG_KEYSTORE` and paste. Without it the signing step is skipped and
+each APK gets a new key, so the old app must be uninstalled first.
+
+### Building locally
+
+Needs [Android Studio](https://developer.android.com/studio) (the Android SDK,
+with `ANDROID_HOME` set, and `adb`) and JDK 21.
+
+```sh
+npm run dev:env        # also writes app/.env.android.local, pointing at the deployed API
+npm run android:run    # build, install and open it on a phone plugged in over USB
+npm run android:apk    # or just build app/android/app/build/outputs/apk/debug/app-debug.apk
+npm run android:studio # or open the project in Android Studio
+```
+
+## Claude connector
+
+The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
+list your save profiles, summarise one (money, what it owns, home runs, play
+time), rename them, turn autosave on or off and delete them. It cannot change
+money or what a profile owns.
+
+Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's
+summary): `<ApiUrl>/mcp`, which becomes
+`https://api.open-world-baseball-sim.chrisbridewell.dev/mcp` once the custom
+domain is on. In Claude, go to **Settings > Connectors > Add custom connector**,
+paste the URL, leave the OAuth client fields blank (Claude registers itself),
+and sign in with your Open World Baseball Sim account when asked. After
+`useCustomDomain` is switched on, remove the connector and add it again with the
+new URL.
+
+The API proxies OAuth to the shared Cognito hosted domain through its own
+public, PKCE-only client (`open-world-baseball-sim-claude-connector`), so the
+connector needs no secrets.
 
 ## Deploying
 
@@ -47,6 +112,8 @@ one-time setup is done:
    the hosted zone's name servers.
 4. At Namecheap, add those four name servers as NS records for host
    `open-world-baseball-sim` on `chrisbridewell.dev`.
-5. Once the delegation resolves (`dig NS open-world-baseball-sim.chrisbridewell.dev`), set
+5. Optionally add the `ANDROID_DEBUG_KEYSTORE` secret (see
+   [The signing key](#the-signing-key)) so each APK updates the last one.
+6. Once the delegation resolves (`dig NS open-world-baseball-sim.chrisbridewell.dev`), set
    `useCustomDomain: true` in `infrastructure/bin/app.ts` and merge. That adds
    the ACM certificate (validated through the zone) and the alias records.

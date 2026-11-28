@@ -3,6 +3,8 @@ import { cors } from 'hono/cors';
 import type { AuthedEnv } from './AuthedEnv.js';
 import { cognitoVerifier, createAuthMiddleware } from './auth.js';
 import { errorHandler, notFound } from './errors.js';
+import { registerMcpRoutes } from './mcp/routes.js';
+import { registerOAuthRoutes } from './mcp/oauth.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 
 // The last two are the WebView origins of the Capacitor Android app, depending on its scheme setting.
@@ -26,11 +28,17 @@ export function createApp(): Hono<AuthedEnv> {
     }),
   );
 
-  const requireAuth = createAuthMiddleware(cognitoVerifier());
-  app.use('*', requireAuth);
+  const verify = cognitoVerifier();
+  const requireAuth = createAuthMiddleware(verify);
+  app.use('/health', requireAuth);
+  app.use('/profiles', requireAuth);
+  app.use('/profiles/*', requireAuth);
 
   app.get('/health', (c) => c.json({ status: 'ok' }));
   registerProfileRoutes(app);
+
+  registerOAuthRoutes(app);
+  registerMcpRoutes(app, verify, (request) => app.fetch(request));
 
   app.notFound(notFound);
   app.onError(errorHandler);
