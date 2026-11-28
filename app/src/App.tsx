@@ -301,6 +301,7 @@ export function App() {
 
   const remembered = profiles.list.find((profile) => profile.id === lastProfile()) ?? null;
   const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
+  const boostKey = keyLabel(controls.keys.sprint[0] ?? 'ShiftLeft');
   const shownPrompt = touchDevice
     ? prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', 'Swing')
     : prompt.replace(/^E\s+/, `${useKey}  `);
@@ -309,7 +310,9 @@ export function App() {
 
   return (
     <div className="game" ref={container}>
-      {game && touchDevice && playing && <TouchControls input={game.input} batting={park?.batting ?? false} />}
+      {game && touchDevice && playing && (
+        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} />
+      )}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && park?.batting && park.power >= 0 && (
         <div className="game__meter">
@@ -347,6 +350,12 @@ export function App() {
             <span className={`game__health game__health--${healthTone(status.vehicleHealth, status.onFire)}`}>
               <span className="game__health-bar" style={{ width: `${status.vehicleHealth}%` }} />
               <span className="game__health-label">{status.onFire ? 'On fire' : `Vehicle ${status.vehicleHealth}%`}</span>
+            </span>
+          )}
+          {playing && status && status.boost !== null && (
+            <span className={`game__boost${status.boosting ? ' game__boost--on' : ''}`}>
+              <span className="game__boost-bar" style={{ width: `${Math.round(status.boost * 100)}%` }} />
+              <span className="game__health-label">{touchDevice ? 'Boost' : `Boost (${boostKey})`}</span>
             </span>
           )}
           <span className="game__spacer" />

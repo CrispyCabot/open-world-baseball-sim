@@ -18,6 +18,7 @@ export class Input {
   touchCrouch = false;
   touchBrake = false;
   touchSwing = false;
+  touchBoost = false;
   onToggleNight: () => void = () => {};
   onToggleMap: () => void = () => {};
 
@@ -66,6 +67,11 @@ export class Input {
 
   sprinting(): boolean {
     return this.touchSprint || this.down('sprint');
+  }
+
+  /** Sprint doubles as boost behind the wheel; on touch the boost button is held instead. */
+  boosting(): boolean {
+    return this.touchBoost || this.down('sprint');
   }
 
   crouching(): boolean {
@@ -179,6 +185,7 @@ export class Input {
     this.interact = false;
     this.jumpAt = -Infinity;
     this.touchMove = { x: 0, y: 0 };
+    this.touchBoost = false;
   };
 
   private readonly mouseDown = (event: MouseEvent) => {

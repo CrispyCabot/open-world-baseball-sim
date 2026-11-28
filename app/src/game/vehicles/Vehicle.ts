@@ -5,6 +5,7 @@ import { crumple } from './crumple.js';
 import { wear } from './damage.js';
 import type { Drive } from './Drive.js';
 import {
+  brakeGeometry,
   CHAR_COLOR,
   charredMaterial,
   type Layer,
@@ -36,6 +37,10 @@ const WRECK_BRAKE = 9;
 const SIDE_GRIP = 7.5;
 const GRAVITY = 18;
 const REST = 0.03;
+/** An emptied boost meter has to refill this far before it fires again. */
+const BOOST_READY = 0.25;
+/** How fast speed above the top speed bleeds away once a boost ends, in m/s^2. */
+const OVERSPEED_EASE = 6;
 
 interface Slice {
   z0: number;
@@ -87,6 +92,11 @@ export class Vehicle {
   wreckTime = -1;
   /** The biggest change in speed a crash gave it since someone last looked. */
   jolt = 0;
+  /** 0 to 1; only vehicles with a boost use it. */
+  boostCharge = 1;
+  boosting = false;
+  /** Eases towards 1 while boosting, for the glow and the camera. */
+  boostGlow = 0;
   /** Moved along a traffic route rather than by physics. */
   cruising = false;
   /** Drawn as part of the merged parked mesh, so it has to be woken before it can move or crumple. */
@@ -114,6 +124,8 @@ export class Vehicle {
   private readonly steering: THREE.Object3D[] = [];
   private readonly wheels: THREE.Object3D[] = [];
   private readonly paintColors = new Map<THREE.BufferAttribute, Float32Array>();
+  private glow: THREE.MeshBasicMaterial | null = null;
+  private boostEmpty = false;
   private scorched = 0;
   private hop = 0;
   private hopSpeed = 0;
@@ -202,13 +214,15 @@ export class Vehicle {
     const cab = new THREE.Group();
     if (articulated) {
       cab.add(...layerMeshes(partsGeometry(this.spec.parts, this.spec.width, this.paint, DETAIL)));
-      const wheel = wheelGeometry(this.spec.wheelRadius);
+      const sport = !!this.spec.sportWheels;
+      const wheel = wheelGeometry(this.spec.wheelRadius, sport);
       for (const [x, y, z] of wheelSpots([this.spec.frontAxle, ...this.spec.rearAxles], this.spec.width, this.spec.wheelRadius)) {
         const [mesh] = layerMeshes({ body: wheel });
         if (!mesh) continue;
         const pivot = new THREE.Group();
         pivot.position.set(x, y, z);
         pivot.add(mesh);
+        if (sport) pivot.add(...layerMeshes({ body: brakeGeometry(this.spec.wheelRadius, Math.sign(x)) }));
         cab.add(pivot);
         this.spinning.push(mesh);
         this.wheels.push(pivot);
@@ -219,6 +233,11 @@ export class Vehicle {
     }
     object.add(cab);
     this.cab = cab;
+    cab.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || child.material !== vehicleMaterials.glow) return;
+      this.glow ??= vehicleMaterials.glow.clone();
+      child.material = this.glow;
+    });
     if (this.spec.trailer) {
       const trailer = new THREE.Group();
       trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint, DETAIL)));
@@ -242,6 +261,8 @@ export class Vehicle {
     this.steering.length = 0;
     this.wheels.length = 0;
     this.paintColors.clear();
+    this.glow?.dispose();
+    this.glow = null;
   }
 
   /** The direction the body is actually travelling, between where it points and where it slides. */
@@ -256,41 +277,48 @@ export class Vehicle {
     this.spin = 0;
     this.yawRate = 0;
     this.traction = 1;
+    this.boosting = false;
   }
 
   drive(dt: number, control: Drive, world: VehicleWorld) {
     const { spec } = this;
+    const tuning = spec.tuning;
+    const assist = tuning?.stability ?? 0;
+    const brake = tuning?.brake ?? BRAKE;
     const worn = this.burning ? 1 : wear(this.damage);
-    const maxSpeed = spec.maxSpeed * (1 - 0.45 * worn);
-    const acceleration = spec.acceleration * (1 - 0.4 * worn);
+    const boosted = this.updateBoost(dt, control);
+    const maxSpeed = (boosted?.maxSpeed ?? spec.maxSpeed) * (1 - 0.45 * worn);
+    const acceleration = (boosted?.acceleration ?? spec.acceleration) * (1 - 0.4 * worn);
     const drifting = control.handbrake && Math.abs(this.speed) > DRIFT_SPEED;
 
-    if (control.handbrake && !drifting) this.speed = approach(this.speed, 0, BRAKE * 1.2 * dt);
+    if (control.handbrake && !drifting) this.speed = approach(this.speed, 0, brake * 1.2 * dt);
     else {
       if (control.throttle > 0.05) {
-        this.speed = this.speed < -0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + acceleration * control.throttle * dt;
+        const pushed = Math.max(this.speed, Math.min(maxSpeed, this.speed + acceleration * control.throttle * dt));
+        this.speed = this.speed < -0.3 ? approach(this.speed, 0, brake * dt) : pushed;
       } else if (control.throttle < -0.05) {
-        this.speed = this.speed > 0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + acceleration * 0.6 * control.throttle * dt;
+        this.speed = this.speed > 0.3 ? approach(this.speed, 0, brake * dt) : this.speed + acceleration * 0.6 * control.throttle * dt;
       } else this.speed = approach(this.speed, 0, COAST * dt);
       if (drifting) this.speed = approach(this.speed, 0, HANDBRAKE_DRAG * dt);
     }
-    if (this.speed > maxSpeed) this.speed = approach(this.speed, maxSpeed, BRAKE * dt);
+    if (this.speed > maxSpeed) this.speed = approach(this.speed, maxSpeed, (tuning ? OVERSPEED_EASE : BRAKE) * dt);
     this.speed = Math.max(this.speed, -REVERSE_SPEED);
     this.speed -= this.speed * Math.abs(this.speed) * 0.0009 * dt;
 
-    const looseness = THREE.MathUtils.clamp((14 - spec.length) / 9, 0.3, 1);
-    const powerSlide = control.throttle > 0.5 && Math.abs(control.steer) > 0.5;
+    const looseness = THREE.MathUtils.clamp((14 - spec.length) / 9, 0.3, 1) * (1 - 0.3 * assist);
+    const powerSlide = assist < 0.5 && control.throttle > 0.5 && Math.abs(control.steer) > 0.5;
     if (drifting) this.traction = approach(this.traction, 1 - 0.85 * looseness, 6 * dt);
-    else this.traction = approach(this.traction, 1, (powerSlide ? 0.7 : 2) * dt);
+    else this.traction = approach(this.traction, 1, (powerSlide ? 0.7 : 2) * (1 + 2 * assist) * dt);
     const loose = 1 - this.traction;
 
     const grip = 1 / (1 + Math.abs(this.speed) / 14);
     const steer = THREE.MathUtils.clamp(control.steer + this.pull * worn * 0.22, -1, 1);
-    this.steer = approach(this.steer, -steer * spec.maxSteer * (1 - 0.3 * worn) * grip, (3 + 3 * loose) * dt);
+    this.steer = approach(this.steer, -steer * spec.maxSteer * (1 - 0.3 * worn) * grip, ((tuning?.steerRate ?? 3) + 3 * loose) * dt);
 
     const rear = spec.rearAxles.reduce((sum, axle) => sum + axle, 0) / spec.rearAxles.length;
     const wheelbase = spec.frontAxle - rear;
-    const bicycle = (this.speed * Math.tan(this.steer)) / wheelbase;
+    const turnCap = tuning ? tuning.cornering / Math.max(1, Math.abs(this.speed)) : Infinity;
+    const bicycle = THREE.MathUtils.clamp((this.speed * Math.tan(this.steer)) / wheelbase, -turnCap, turnCap);
     let yaw = bicycle * (1 + 0.9 * loose);
     if (loose > 0.01) yaw = THREE.MathUtils.clamp(yaw, -Math.max(Math.abs(bicycle), DRIFT_YAW), Math.max(Math.abs(bicycle), DRIFT_YAW));
     const turn = (yaw + this.spin) * dt;
@@ -307,9 +335,9 @@ export class Vehicle {
     this.z = pz - Math.cos(this.heading) * pivot;
 
     this.keepMomentum(yaw * dt * loose + this.spin * dt);
-    this.slip *= Math.exp(-THREE.MathUtils.lerp(1.2, 14, this.traction) * dt);
+    this.slip *= Math.exp(-THREE.MathUtils.lerp(1.2, 14, this.traction) * (1 + assist) * dt);
     if (Math.abs(this.slip) < 0.02) this.slip = 0;
-    this.spin *= Math.exp(-(1.5 + 3 * this.traction) * dt);
+    this.spin *= Math.exp(-(1.5 + 3 * this.traction) * (1 + assist) * dt);
 
     this.followTrailer();
     this.y = approach(this.y, world.ground(this.x, this.z, this.y), 2.5 * dt);
@@ -320,6 +348,8 @@ export class Vehicle {
 
   /** Rolls and slides with nobody at the wheel, braked as if parked, until the tyres scrub it to a stop. */
   coast(dt: number, world: VehicleWorld) {
+    this.boosting = false;
+    this.easeGlow(dt);
     if (!this.moving) {
       this.speed = 0;
       this.slip = 0;
@@ -479,6 +509,25 @@ export class Vehicle {
       }
     }
     return moved;
+  }
+
+  /** Drains or refills the meter and says what the boost gives this step, or null when it is off. */
+  private updateBoost(dt: number, control: Drive) {
+    const boost = this.spec.tuning?.boost;
+    if (!boost) return null;
+    if (this.boostCharge >= BOOST_READY) this.boostEmpty = false;
+    this.boosting = control.boost && control.throttle > 0.05 && this.speed > -0.3 && !this.boostEmpty && !this.burning;
+    if (this.boosting) {
+      this.boostCharge = Math.max(0, this.boostCharge - dt / boost.seconds);
+      if (this.boostCharge === 0) this.boostEmpty = true;
+    } else this.boostCharge = Math.min(1, this.boostCharge + dt / boost.recharge);
+    this.easeGlow(dt);
+    return this.boosting ? boost : null;
+  }
+
+  private easeGlow(dt: number) {
+    this.boostGlow = approach(this.boostGlow, this.boosting ? 1 : 0, (this.boosting ? 5 : 2.5) * dt);
+    this.glow?.color.setScalar(1 + 1.6 * this.boostGlow);
   }
 
   private storeHitch() {

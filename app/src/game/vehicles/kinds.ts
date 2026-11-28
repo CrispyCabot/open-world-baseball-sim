@@ -1,4 +1,5 @@
 import type { BodyPart } from './BodyPart.js';
+import { SUPER_CAR_PARTS } from './superCar.js';
 import type { TrailerSpec } from './TrailerSpec.js';
 import type { VehicleKind, VehicleSpec } from './VehicleSpec.js';
 
@@ -197,6 +198,31 @@ const specs: VehicleSpec[] = [
     parkingWeight: 0.6,
     mass: 8500,
     trailer: boxTrailer,
+  },
+  {
+    kind: 'superCar',
+    name: 'super car',
+    length: 4.7,
+    width: 2.0,
+    wheelRadius: 0.36,
+    frontAxle: 1.42,
+    rearAxles: [-1.36],
+    parts: SUPER_CAR_PARTS,
+    colors: ['#9fe01f'],
+    maxSpeed: 48,
+    acceleration: 17,
+    maxSteer: 0.72,
+    parkingWeight: 0,
+    mass: 1400,
+    toughness: 1.8,
+    sportWheels: true,
+    tuning: {
+      brake: 38,
+      steerRate: 6,
+      stability: 0.8,
+      cornering: 75,
+      boost: { maxSpeed: 66, acceleration: 30, seconds: 4, recharge: 7, exhaust: [0.19, 0.37, -2.38] },
+    },
   },
 ];
 

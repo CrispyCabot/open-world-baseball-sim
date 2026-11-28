@@ -5,4 +5,7 @@ export interface GameStatus {
   /** 0 to 100 while driving, null on foot. */
   vehicleHealth: number | null;
   onFire: boolean;
+  /** 0 to 1 while driving something with a boost, null otherwise. */
+  boost: number | null;
+  boosting: boolean;
 }

@@ -28,6 +28,8 @@ const EXIT_SPEED = 4;
 const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
 const THROWN_SPEED = 11;
+const FOV = 62;
+const BOOST_FOV = 11;
 
 /** Three decimals is plenty for a save and keeps it small. */
 function round(value: number): number {
@@ -71,7 +73,7 @@ export class Game {
   private status = '';
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 900);
   private readonly rig = new CameraRig(this.camera);
   private readonly city = new City();
   private readonly traffic = new Traffic();
@@ -82,7 +84,7 @@ export class Game {
   private readonly skids = new SkidMarks();
   private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
   private readonly everyone: Vehicle[] = [];
-  private readonly control: Drive = { throttle: 0, steer: 0, handbrake: false };
+  private readonly control: Drive = { throttle: 0, steer: 0, handbrake: false, boost: false };
   private ballparkHud = '';
   private driving: Vehicle | null = null;
   private prompt = '';
@@ -98,6 +100,8 @@ export class Game {
   private readonly resizeObserver: ResizeObserver;
   private readonly clock = new THREE.Clock();
   private frame = 0;
+  private fovKick = 0;
+  private readonly buffer = new THREE.Vector2();
   private readonly wish = new THREE.Vector2();
 
   constructor(
@@ -255,7 +259,17 @@ export class Game {
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / Math.max(1, clientHeight);
     this.camera.updateProjectionMatrix();
-    this.crashes.resize(this.renderer.getDrawingBufferSize(new THREE.Vector2()).y, this.camera.fov);
+    this.crashes.resize(this.renderer.getDrawingBufferSize(this.buffer).y, this.camera.fov);
+  }
+
+  /** Widens the view while boosting, so the speed reads even on a straight road. */
+  private kickFov(dt: number) {
+    this.fovKick += ((this.driving?.boostGlow ?? 0) - this.fovKick) * Math.min(1, dt * 4);
+    const fov = FOV + BOOST_FOV * this.fovKick;
+    if (Math.abs(fov - this.camera.fov) < 0.02) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.crashes.resize(this.renderer.getDrawingBufferSize(this.buffer).y, fov);
   }
 
   /** Where to draw the minimap, or null while it is hidden. */
@@ -295,6 +309,7 @@ export class Game {
     if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact);
     this.crashes.update(dt, this.everyone, this.camera, this.fog);
+    this.kickFov(dt);
     this.shakeCamera();
 
     const { position } = this.player;
@@ -334,8 +349,10 @@ export class Game {
       homeRuns: this.stats.homeRuns,
       vehicleHealth: driving ? Math.max(0, Math.round(100 - driving.damage)) : null,
       onFire: !!driving?.burning,
+      boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
+      boosting: !!driving?.boosting,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -404,6 +421,7 @@ export class Game {
       this.control.throttle = move.y;
       this.control.steer = move.x;
       this.control.handbrake = this.input.handbrake();
+      this.control.boost = this.input.boosting();
     }
     this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world);
   }

@@ -9,6 +9,7 @@ const color = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 export const LOOKS = {
   spark: { glow: true, life: [0.25, 0.6], size: [0.07, 0.12], grow: 0.5, start: color(1, 0.9, 0.6), end: color(1, 0.35, 0.08), alpha: 1, drag: 0.6, lift: -14 },
   ember: { glow: true, life: [0.9, 1.8], size: [0.06, 0.11], grow: 0.6, start: color(1, 0.7, 0.3), end: color(1, 0.22, 0.04), alpha: 1, drag: 0.8, lift: 1.4 },
+  boost: { glow: true, life: [0.08, 0.16], size: [0.26, 0.4], grow: 0.35, start: color(0.62, 0.84, 1), end: color(1, 0.42, 0.12), alpha: 0.9, drag: 3, lift: 0.4 },
   flame: { glow: true, life: [0.45, 0.85], size: [0.8, 1.3], grow: 0.35, start: color(1, 0.78, 0.35), end: color(0.85, 0.16, 0.03), alpha: 0.8, drag: 1.4, lift: 3 },
   fireball: { glow: true, life: [0.5, 1.1], size: [1.8, 2.8], grow: 2.2, start: color(1, 0.95, 0.75), end: color(0.8, 0.14, 0.02), alpha: 0.95, drag: 3.5, lift: 4 },
   flash: { glow: true, life: [0.12, 0.18], size: [10, 12], grow: 1.6, start: color(1, 0.97, 0.85), end: color(1, 0.6, 0.25), alpha: 1, drag: 0, lift: 0 },

@@ -16,6 +16,8 @@ const DENT_DV = 1.8;
 const HULK_FIRE = 16;
 const HULK_SMOKE = 55;
 const BLAST_RADIUS = 11;
+const AFTERBURN_RATE = 110;
+const AFTERBURN_PUSH = 5;
 
 function emitCount(rate: number, dt: number): number {
   return Math.floor(rate * dt + Math.random());
@@ -27,7 +29,8 @@ const engines = new Map<VehicleSpec, [number, number]>();
 function engine(spec: VehicleSpec): [number, number] {
   const known = engines.get(spec);
   if (known) return known;
-  const z = spec.kind === 'bus' ? -spec.length / 2 + 1.3 : spec.length / 2 - Math.min(1, spec.length * 0.2);
+  const rear = spec.kind === 'bus' || spec.kind === 'superCar';
+  const z = rear ? -spec.length / 2 + 1.3 : spec.length / 2 - Math.min(1, spec.length * 0.2);
   const tops = spec.parts.filter((part) => part.finish !== 'glass' && part.z[0] <= z && part.z[1] >= z).map((part) => part.y[1]);
   const spot: [number, number] = [z, Math.max(0.6, ...tops)];
   engines.set(spec, spot);
@@ -44,6 +47,7 @@ export class Crashes {
   private readonly effects = new Effects();
   private readonly movers: Vehicle[] = [];
   private readonly spot = new THREE.Vector3();
+  private readonly flow = new THREE.Vector2();
 
   constructor(
     grid: ColliderGrid,
@@ -71,7 +75,7 @@ export class Crashes {
       movers.push(vehicle);
       fastest = Math.max(fastest, Math.abs(vehicle.speed) + Math.abs(vehicle.slip) + Math.abs(vehicle.spin) * vehicle.reach);
     }
-    if (driven) fastest += driven.spec.acceleration * dt;
+    if (driven) fastest += Math.max(driven.spec.acceleration, driven.spec.tuning?.boost.acceleration ?? 0) * dt;
     const steps = THREE.MathUtils.clamp(Math.ceil((fastest * dt) / MAX_STEP), 1, MAX_SUBSTEPS);
     const h = dt / steps;
     let seen = 0;
@@ -91,6 +95,7 @@ export class Crashes {
 
   update(dt: number, everyone: readonly Vehicle[], camera: THREE.Camera, fog: THREE.Fog) {
     for (const vehicle of everyone) {
+      if (vehicle.boosting) this.afterburn(vehicle, dt);
       if (vehicle.wrecked) {
         vehicle.wreckTime += dt;
         vehicle.animate(dt);
@@ -115,7 +120,7 @@ export class Crashes {
       if (!impact) continue;
       const { vehicle, dv, x, z } = impact;
       if (!vehicle.wrecked && dv > HARMLESS_DV) {
-        vehicle.damage = Math.min(MAX_DAMAGE, vehicle.damage + impactDamage(dv, vehicle.mass));
+        vehicle.damage = Math.min(MAX_DAMAGE, vehicle.damage + impactDamage(dv, vehicle.mass) / (vehicle.spec.toughness ?? 1));
         if (vehicle.burning) vehicle.fuse -= dv * 0.25;
       }
       if (dv > DENT_DV) vehicle.dent(x, z, impact.y, impact.dx, impact.dz, dentDepth(dv, vehicle.mass), dentRadius(dv));
@@ -142,6 +147,31 @@ export class Crashes {
     for (let n = emitCount(heavy ? 16 : 7, dt); n > 0; n--) {
       const at = this.toWorld(vehicle, (Math.random() - 0.5) * vehicle.spec.width * 0.5, ey, ez + (Math.random() - 0.5) * 0.6);
       this.effects.puff(look, at.x, at.y, at.z, (Math.random() - 0.5) * 0.4, 1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4);
+    }
+  }
+
+  /** Short blue-to-orange flames out of both exhaust tips, strung back along the last frame's path so they never gap. */
+  private afterburn(vehicle: Vehicle, dt: number) {
+    const boost = vehicle.spec.tuning?.boost;
+    if (!boost) return;
+    const [ex, ey, ez] = boost.exhaust;
+    const velocity = vehicle.velocityAt(0, 0, this.flow);
+    const fx = Math.sin(vehicle.heading);
+    const fz = Math.cos(vehicle.heading);
+    for (const side of [-1, 1]) {
+      for (let n = emitCount(AFTERBURN_RATE, dt); n > 0; n--) {
+        const back = Math.random() * dt;
+        const at = this.toWorld(vehicle, side * ex, ey, ez);
+        this.effects.puff(
+          LOOKS.boost,
+          at.x - velocity.x * back,
+          at.y,
+          at.z - velocity.y * back,
+          velocity.x * 0.85 - fx * AFTERBURN_PUSH + (Math.random() - 0.5) * 0.6,
+          (Math.random() - 0.5) * 0.4,
+          velocity.y * 0.85 - fz * AFTERBURN_PUSH + (Math.random() - 0.5) * 0.6,
+        );
+      }
     }
   }
 
@@ -218,7 +248,7 @@ export class Crashes {
       other.applyImpulse(nx * dv * other.mass, nz * dv * other.mass, px - other.x, pz - other.z);
       other.jolt = Math.max(other.jolt, dv);
       if (!other.wrecked) {
-        other.damage = Math.min(MAX_DAMAGE, other.damage + 70 * force * force);
+        other.damage = Math.min(MAX_DAMAGE, other.damage + (70 * force * force) / (other.spec.toughness ?? 1));
         if (other.burning) other.fuse -= 4 * force;
       }
       other.dent(px, pz, Math.min(other.height * 0.6, 1.1), nx, nz, 0.35 * force, 1.7);
