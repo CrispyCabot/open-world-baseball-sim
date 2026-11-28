@@ -16,7 +16,7 @@ export function fastballSpeed(difficulty: number): number {
   return lerp(24, 42, level(difficulty));
 }
 
-/** Seconds for a held swing to load to full power; faster pitching needs a quicker load. */
+/** Seconds for a held swing's power to rise from nothing to full, or fall back; faster pitching needs a quicker load. */
 export function chargeTime(difficulty: number): number {
   return lerp(0.85, 0.3, level(difficulty));
 }

@@ -317,11 +317,6 @@ export function App() {
     <div className="game" ref={container}>
       {game && touchDevice && playing && <TouchControls input={game.input} batting={park?.batting ?? false} />}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
-      {playing && park?.batting && park.power >= 0 && (
-        <div className="game__meter">
-          <div className="game__meter-fill" style={{ width: `${Math.round(park.power * 100)}%` }} />
-        </div>
-      )}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}
       {playing && homeRun !== null && (
