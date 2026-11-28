@@ -17,4 +17,11 @@ export interface BallparkHud {
   noticeId: number;
   /** Batting practice difficulty, 1 to 100. */
   difficulty: number;
+  /** True while a fielding practice attempt moves the player, so touch shows Dive. */
+  fielding: boolean;
+  /** True while the ball is in hand and the throw is being aimed, so touch shows Throw. */
+  throwing: boolean;
+  /** OUT or SAFE at the end of a fielding attempt. */
+  ruling: string;
+  rulingId: number;
 }

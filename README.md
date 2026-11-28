@@ -9,7 +9,11 @@ of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held, at a
 difficulty from 1 to 100 set on the ballpark board (easier pitching also hands
-you a bigger bat). Every pitch starts from a centred bat and an empty meter. Playing
+you a bigger bat). Every pitch starts from a centred bat and an empty meter. The
+board also runs ground ball practice at shortstop (field it, then aim the throw
+to first and time its power) and fly ball practice in centre field (run under
+the marker, or dive), with bot pitcher, batter, runners and first baseman
+playing each attempt out to an OUT or SAFE call. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.

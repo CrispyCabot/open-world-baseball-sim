@@ -69,6 +69,7 @@ export function App() {
   const [status, setStatus] = useState<GameStatus | null>(null);
   const [call, setCall] = useState('');
   const [homeRun, setHomeRun] = useState<number | null>(null);
+  const [ruling, setRuling] = useState('');
   const [notice, setNotice] = useState('');
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -159,6 +160,14 @@ export function App() {
     const timer = window.setTimeout(() => setHomeRun(null), 4200);
     return () => window.clearTimeout(timer);
   }, [homeRunId]);
+
+  const rulingId = park?.rulingId ?? 0;
+  useEffect(() => {
+    if (!rulingId || !park) return;
+    setRuling(park.ruling);
+    const timer = window.setTimeout(() => setRuling(''), 2600);
+    return () => window.clearTimeout(timer);
+  }, [rulingId]);
 
   const noticeId = park?.noticeId ?? 0;
   useEffect(() => {
@@ -343,8 +352,8 @@ export function App() {
   const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
   const boostKey = keyLabel(controls.keys.sprint[0] ?? 'ShiftLeft');
   const shownPrompt = touchDevice
-    ? prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', 'Swing')
-    : prompt.replace(/^E\s+/, `${useKey}  `);
+    ? prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ'));
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
 
@@ -352,11 +361,12 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} />
+        <TouchControls input={game.input} batting={park?.batting ?? false} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} />
       )}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}
+      {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' ? 'out' : 'safe'}`}>{ruling}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">
           <strong>HOME RUN!</strong>
