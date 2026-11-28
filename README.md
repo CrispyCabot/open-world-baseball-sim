@@ -31,7 +31,10 @@ Leagues, buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
 blocks either side for a 400 ft centre field), and adds lights (with a switch
 by the backstop), walk-in dugouts with a bat in each, a weight room and
-batting cages inside the walls, and executive offices you can walk into. A new
+batting cages inside the walls, and executive offices you can walk into.
+Your player has Strength, Contact and Speed stats (1 to 100, starting at
+20): train them with short mini games on the weight room's bench press and
+treadmill and in the batting cages, and see them in the pause menu's Stats tab. A new
 game starts with $5,000,000. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a

@@ -1,4 +1,4 @@
-import { SNAPSHOT_VERSION, type Snapshot } from '@owbs/shared';
+import { DEFAULT_PLAYER_STATS, MAX_STAT, MIN_STAT, SNAPSHOT_VERSION, type PlayerStats, type Snapshot, type Stat } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
@@ -20,7 +20,10 @@ import { Minimap } from './Minimap.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
 import { DAY, NIGHT, SUN_OFFSET, skyDome } from './sky.js';
+import { runSpeedFactor } from './stats/effects.js';
 import { Traffic } from './Traffic.js';
+import { Training } from './training/Training.js';
+import type { TrainingHud } from './training/TrainingHud.js';
 import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
 import { rearReach } from './vehicles/kinds.js';
@@ -46,10 +49,15 @@ export class Game {
   onPrompt: (text: string) => void = () => {};
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
+  onTraining: (hud: TrainingHud) => void = () => {};
   /** While paused the world stands still and only redraws. */
   paused = true;
   readonly economy = new Economy();
   private readonly stats = { homeRuns: 0, longestHomeRunFeet: 0 };
+  /** The player's Strength, Contact and Speed, shared by reference with everything that reads them. */
+  private readonly playerStats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+  private readonly training = new Training(this.playerStats, (stat, value) => this.setStat(stat, value));
+  private trainingHud = '';
   private playSeconds = 0;
   private lastHomeRun = 0;
   private status = '';
@@ -102,6 +110,7 @@ export class Game {
     this.input.setControls(options.controls);
     this.input.setEnabled(false);
     this.ballpark.setPlayerFielder(new PlayerFielder(this.input, this.rig));
+    this.ballpark.setPlayerStats(this.playerStats);
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
 
@@ -114,7 +123,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group);
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group);
     this.setNight(false);
     if (options.snapshot) this.restore(options.snapshot);
 
@@ -181,6 +190,7 @@ export class Game {
       night: this.night,
       minimap,
       stats: { ...this.stats },
+      playerStats: { ...this.playerStats },
       stadium: this.stadium.state(),
       playSeconds: this.playSeconds,
     };
@@ -192,6 +202,7 @@ export class Game {
     for (const property of snapshot.owned) economy.owned.add(property);
     economy.practiceSecondsLeft = snapshot.practiceSecondsLeft;
     Object.assign(this.stats, snapshot.stats);
+    for (const [stat, value] of Object.entries(snapshot.playerStats) as [Stat, number][]) this.setStat(stat, value);
     this.playSeconds = snapshot.playSeconds;
     for (const pose of snapshot.vehicles) {
       const vehicle = fleet.byId(pose.id);
@@ -277,6 +288,18 @@ export class Game {
     return this.stadium.act(action);
   }
 
+  /** The player's stats as they stand, for the pause menu's Stats tab. */
+  statValues(): PlayerStats {
+    return { ...this.playerStats };
+  }
+
+  /** Sets one stat, clamped to its scale, and refits whatever reads it. */
+  setStat(stat: Stat, value: number) {
+    this.playerStats[stat] = THREE.MathUtils.clamp(Math.round(value * 10) / 10, MIN_STAT, MAX_STAT);
+    this.player.speedScale = runSpeedFactor(this.playerStats.speed);
+    this.ballpark.setPlayerStats(this.playerStats);
+  }
+
   closeBoard() {
     this.ballpark.closeBoard();
   }
@@ -288,7 +311,10 @@ export class Game {
       return;
     }
     this.playSeconds += dt;
-    if (this.ballpark.aiming) {
+    if (this.training.aiming) {
+      const aim = this.input.takeAim();
+      this.training.aim(aim.x, aim.y);
+    } else if (this.ballpark.aiming) {
       const aim = this.input.takeAim();
       this.ballpark.aim(aim.x, aim.y);
     } else {
@@ -298,9 +324,11 @@ export class Game {
     const digit = this.input.takeDigit();
     if (digit !== null) this.ballpark.choose(digit);
     const zoom = this.input.takeZoom();
-    if (!this.ballpark.aiming) this.rig.zoom(zoom);
+    if (!this.ballpark.aiming && !this.training.active) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
 
+    this.training.spots = this.stadium.training;
+    this.training.tick(dt);
     if (!this.driving) this.ride.hold();
     this.stepVehicles(dt);
     if (this.driving) this.stepDriving(dt, this.driving, interact);
@@ -336,6 +364,12 @@ export class Game {
       this.stats.homeRuns++;
       this.stats.longestHomeRunFeet = Math.max(this.stats.longestHomeRunFeet, hud.homeRunFeet ?? 0);
     }
+    const training = this.training.hud();
+    const trainingKey = JSON.stringify(training);
+    if (trainingKey !== this.trainingHud) {
+      this.trainingHud = trainingKey;
+      this.onTraining(training);
+    }
     this.emitStatus();
   }
 
@@ -363,6 +397,10 @@ export class Game {
     const { position } = this.player;
     this.skids.update(null);
     const moving = move.x * move.x + move.y * move.y > 0.16;
+    if (this.training.active) {
+      this.stepTraining(dt, interact, moving);
+      return;
+    }
     const now = performance.now() / 1000;
     const fielding = this.ballpark.drivesBody;
     if (!fielding) this.input.takeDive();
@@ -399,13 +437,14 @@ export class Game {
     this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround);
 
     const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
-    const free = !park.prompt && !managed?.prompt && !this.ballpark.holdingBat;
+    const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
+    const free = !park.prompt && !managed?.prompt && !station?.prompt && !station?.used && !this.ballpark.holdingBat;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     if (nearest && interact && !park.used) {
       this.enter(nearest);
       return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
+    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
@@ -416,6 +455,27 @@ export class Game {
     }
     this.rig.scale = 1;
     this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16), park.view);
+  }
+
+  /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */
+  private stepTraining(dt: number, interact: boolean, moving: boolean) {
+    this.input.takeDive();
+    this.input.takeJump(performance.now() / 1000, 0);
+    const step = this.training.update(dt, this.avatar, interact, moving, this.input.swinging());
+    const { position } = this.player;
+    if (step.body) {
+      this.player.placeAt(step.body.position, step.body.heading);
+      this.player.onGround = true;
+    }
+    this.ride.clear();
+    if (!this.training.active) {
+      this.avatar.root.position.copy(position);
+      this.avatar.root.rotation.y = this.player.heading;
+      this.avatar.update(dt, 0, false, false);
+    }
+    this.setPrompt(step.prompt);
+    this.rig.scale = 1;
+    this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16), step.view);
   }
 
   /** Traffic first, then every vehicle that moves, in substeps, with their crashes resolved. */

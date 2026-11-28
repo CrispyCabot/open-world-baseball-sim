@@ -869,3 +869,149 @@ body {
 .game__card .manage__summary {
   font-size: 0.88rem;
 }
+
+.game__stat-toast {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  padding: 6px 16px;
+  transform: translateX(-50%);
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-gold);
+  color: var(--cw-accent-ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.menu__stat-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.menu__stat-value {
+  color: var(--cw-gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu__stat-blurb {
+  color: var(--cw-text-soft);
+  font-size: 0.82rem;
+}
+
+.training {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(300px, 80vw);
+  padding: 12px 14px;
+  border-radius: var(--cw-radius);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  pointer-events: none;
+}
+
+.training p {
+  margin: 0;
+}
+
+.training__head,
+.training__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.training__head span {
+  color: var(--cw-gold);
+  font-weight: 700;
+}
+
+.training__hint,
+.training__foot {
+  color: var(--cw-text-soft);
+  font-size: 0.85rem;
+}
+
+.training__feedback {
+  font-weight: 700;
+}
+
+.training__meter {
+  position: relative;
+  height: 22px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+
+.training__meter--vertical {
+  align-self: center;
+  width: 34px;
+  height: 160px;
+}
+
+.training__band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(111 179 157 / 0.75);
+}
+
+.training__meter--vertical .training__band {
+  top: auto;
+  left: 0;
+  right: 0;
+}
+
+.training__needle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--cw-gold);
+}
+
+.training__meter--vertical .training__needle {
+  top: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 4px;
+  margin: 0 0 -2px;
+}
+
+.training__zone {
+  position: relative;
+  align-self: center;
+  width: 180px;
+  aspect-ratio: 1;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-radius: 6px;
+}
+
+.training__ring,
+.training__ball,
+.training__bat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.training__ring {
+  border: 2px solid var(--cw-gold);
+}
+
+.training__ball {
+  background: #f7f4ec;
+}
+
+.training__bat {
+  border: 3px solid var(--cw-accent);
+  background: rgb(111 179 157 / 0.2);
+}
