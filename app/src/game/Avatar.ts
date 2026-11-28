@@ -85,6 +85,7 @@ export class Avatar {
   readonly grip = new THREE.Group();
   private batPose: { angle: number; lift: number } | null = null;
   private throwT: number | null = null;
+  private dive = 0;
 
   constructor(look: AvatarLook = DEFAULT_LOOK) {
     const materials: Materials = {
@@ -129,6 +130,11 @@ export class Avatar {
   /** Throwing motion from 0 (set) to 1 (follow-through); null ends it. */
   throwing(t: number | null) {
     this.throwT = t;
+  }
+
+  /** How far into a dive the figure is, from 0 (standing) to 1 (stretched out on the ground). */
+  diving(amount: number) {
+    this.dive = amount;
   }
 
   /** speed is horizontal metres per second; crouching and airborne blend the pose. */
@@ -184,6 +190,15 @@ export class Avatar {
       front.pose(-lift, lift * 1.2);
       back.pose(t > 0.7 ? 0.5 : 0, t > 0.7 ? 0.6 : 0);
       this.torso.rotation.x = t > 0.55 && t < 0.9 ? 0.45 : 0.05;
+    }
+
+    const dive = this.dive;
+    this.hips.rotation.x = dive * 1.45;
+    if (dive > 0) {
+      this.hips.position.y += (0.3 - this.hips.position.y) * dive;
+      this.torso.rotation.x *= 1 - dive;
+      this.legs.forEach((leg, index) => leg.pose(0.25 * dive * (index === 0 ? 1 : -0.4), 0.3 * dive));
+      this.arms.forEach((arm, index) => arm.pose(-2.9 * dive, (index === 0 ? 0.2 : -0.2) * dive, -0.1));
     }
   }
 }

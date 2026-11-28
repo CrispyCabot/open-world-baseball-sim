@@ -60,3 +60,9 @@ export function fenceLine(): THREE.Vector2[] {
   });
   return spread < FOUL_ANGLE ? [foulPole(-1), ...arc, foulPole(1)] : arc;
 }
+
+/** Side of a drawn base; first and third sit wholly in fair territory with an edge on the foul line. */
+export const BASE_SIZE = 0.7;
+/** Where fielding practice puts the player: shortstop for ground balls, centre field for fly balls. */
+export const SHORTSTOP = new THREE.Vector3(12, 0, 31.5);
+export const CENTRE_FIELD = new THREE.Vector3(0, 0, 54);

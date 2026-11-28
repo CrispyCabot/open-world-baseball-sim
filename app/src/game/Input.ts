@@ -8,6 +8,7 @@ export class Input {
   private zoomSteps = 0;
   private jumpAt = -Infinity;
   private interact = false;
+  private dive = false;
   private mouseSwing = false;
   private digit: number | null = null;
   private touchMove = { x: 0, y: 0 };
@@ -133,6 +134,16 @@ export class Input {
     this.interact = true;
   }
 
+  takeDive(): boolean {
+    const pressed = this.dive;
+    this.dive = false;
+    return pressed;
+  }
+
+  pressDive() {
+    this.dive = true;
+  }
+
   pressJump() {
     this.jumpAt = performance.now() / 1000;
   }
@@ -169,6 +180,7 @@ export class Input {
       if (this.bound('night', event.code)) this.onToggleNight();
       if (this.bound('minimap', event.code)) this.onToggleMap();
       if (this.bound('use', event.code)) this.pressInteract();
+      if (this.bound('dive', event.code)) this.pressDive();
       const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
       if (digit) this.digit = Number(digit);
     }
@@ -183,6 +195,7 @@ export class Input {
     this.held.clear();
     this.mouseSwing = false;
     this.interact = false;
+    this.dive = false;
     this.jumpAt = -Infinity;
     this.touchMove = { x: 0, y: 0 };
     this.touchBoost = false;

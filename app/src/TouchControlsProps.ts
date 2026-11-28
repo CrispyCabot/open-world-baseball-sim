@@ -5,4 +5,7 @@ export interface TouchControlsProps {
   batting: boolean;
   /** Driving something with a boost, so the Run button becomes a held Boost button. */
   boost: boolean;
+  /** Fielding practice: Dive while the play is on, and Throw, held for power, while the ball is in hand. */
+  fielding: boolean;
+  throwing: boolean;
 }
