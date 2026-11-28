@@ -37,12 +37,12 @@ const BODY = 0.4;
 export const THROW_TIME = 0.45;
 export const THROW_RELEASE = 0.26;
 export const CATCH_HEIGHT = 2.5;
-const JUMP_LIFT = 3.3;
+const JUMP_LIFT = 5;
 /** How high the glove reaches above the feet in the air of a jump, the arm stretched over the head. */
 export const JUMP_GLOVE = 2.75;
 /** A jump within this many metres of the outfield wall plants a foot on it and springs high enough for the glove to clear its top by GLOVE_OVER. */
 const WALL_PLANT = 1.2;
-const GLOVE_OVER = 0.75;
+const GLOVE_OVER = 1.2;
 /** Metres past the wall where the batted ball is beyond every fielder's reach. */
 const GONE = 1;
 const TAG_REACH = 1;
