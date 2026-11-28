@@ -69,11 +69,32 @@ cover`) under a soft dark gradient, picked up with `import.meta.glob` so the
 format can change; with no such file it draws `overview/topDownOverview.ts`
 (the minimap's flat drawing on a 2D canvas) instead. `App` builds the `Game`
 (two animation frames after the press, so Loading paints) only when Play or
-Continue is pressed or a profile is loaded, then takes the pointer lock (or
-falls back to the pause menu if the browser refuses it). Home from the pause
+Continue is pressed or a profile is loaded, then enters play and takes the
+pointer lock (see Escape and pointer lock below). Home from the pause
 menu takes one snapshot, autosaves it, keeps it on the session for Continue,
 and disposes the `Game` and its renderer. With no `Game`, saving (page hide,
 switching profile) uses that kept snapshot.
+
+Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
+the `pointerlockchange` listener both call `escapeRef.current`, the only place
+that decides what Esc does. While playing it pauses; on any screen it closes
+everything back to play: the pause menu (any tab), Ballpark Management, the
+board (both screens, through `Game.closeBoard`) and the sign-in screen. On
+Home it only closes the profiles list or sign-in. It skips repeats and does
+nothing while `Input.capture` waits for a key to bind (Esc cancels that).
+- The browser eats Esc while the pointer is locked and unlocks instead, so an
+  unlock the app did not ask for (`release()` sets `releasing`) while the page
+  is visible and focused counts as an Esc press. Other unlocks pause as before.
+- Calls within `ESCAPE_PRESS_MS` of the last are the same press (a browser
+  that sends both the key and the unlock), so one press never closes a screen
+  and then pauses; the unlock after a board close only re-requests the lock.
+- `enter` sets mode `playing` at once and requests the lock. Chrome refuses a
+  request without a user gesture after the user pressed Esc to unlock (and for
+  about 1.25 s after), and Esc keydown is not a gesture; it allows one after
+  the page's own `exitPointerLock`, so closing Ballpark Management relocks
+  directly. On a refusal (`lockRefused`) the game keeps running with the
+  `game__relock` "Click to resume" hint, and a click on the canvas or any other
+  key press asks again. Touch never locks, so none of this applies there.
 
 - `game/overview/`: the Home picture. `captureOverview(build, options)` calls
   `build()` for an `OverviewScene` (a root object and the `Box3` to frame),
@@ -400,7 +421,7 @@ switching profile) uses that kept snapshot.
   E or F to use (vehicles, bat, board, next fielding attempt), M minimap, N day or night. `dive` has a
   zod default so controls saved before it existed still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
-  Esc pauses. Touch has a move stick, drag-to-look, Run and Crouch toggles,
+  Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
   Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
   While fielding, Dive, and once the ball is in hand Throw (held for power)
   in manual throwing; in automatic throwing there is no Throw button and a
