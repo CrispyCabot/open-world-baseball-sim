@@ -344,7 +344,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     `fenceNormal`, `fenceLine`, `sideWall` and `foulPole` read it, so the
     fences, ball flight, home runs, fielders, drills and minimap all follow
     the tier. `fenceNumbers.ts` paints the distance in feet (`feet`, to the
-    foot) on the fence's inner face down each line (just fair of the pole), in
+    foot) on the fence's inner face down each line (1.5 m fair of the pole point from `FIELD_SHAPE`, room for a bigger pole), in
     the power alleys (30 degrees off centre), the gaps (15, left off when they
     read the same as both neighbours, as on the 250 ft arc) and in centre,
     read from `fenceReach`. It is one mesh with a digit atlas painted on the
