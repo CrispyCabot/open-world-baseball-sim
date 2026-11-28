@@ -18,7 +18,7 @@ export const GROUND_BALL_TUNING = {
   /** Metres to the side of the fielder's spot a line drive to dive for passes. */
   diveReach: [2, 3.4] as Knob,
   /** Metres above the fielder's spot a line drive to jump for passes: higher needs the jump timed nearer its peak. */
-  overHead: [2.75, 3.2] as Knob,
+  overHead: [3, 3.9] as Knob,
 };
 
 export const FLY_BALL_TUNING = {
