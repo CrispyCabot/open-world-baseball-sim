@@ -50,7 +50,10 @@ export class ProfilesClient {
     });
     if (response.status === 204) return null;
     const json = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-    if (!response.ok) throw new Error(json?.error?.message ?? `The save server answered ${response.status}.`);
+    if (!response.ok) {
+      console.error(`[profiles] ${method} ${path} failed with ${response.status}`, json);
+      throw new Error(json?.error?.message ?? `The save server answered ${response.status}.`);
+    }
     return json;
   }
 }
