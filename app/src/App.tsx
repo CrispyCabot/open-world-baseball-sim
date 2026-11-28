@@ -8,6 +8,7 @@ import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
+import { PitchingBoard } from './ui/PitchingBoard.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
@@ -477,8 +478,8 @@ export function App() {
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
-      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump')
-    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space'));
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump').replace('{pick}', 'top left')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
   const signedIn = account.status === 'signed-in';
 
@@ -486,14 +487,15 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} />
+        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} fielding={park?.fielding ?? false} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} />
       )}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}
       {playing && training?.station && <TrainingPanel hud={training} touch={touchDevice} useKey={useKey} />}
       {playing && statToast && <div className="game__stat-toast">{statToast}</div>}
-      {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' ? 'out' : 'safe'}`}>{ruling}</div>}
+      {playing && park?.pitching && game && <PitchingBoard hud={park.pitching} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />}
+      {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' || ruling === 'STRIKEOUT' ? 'out' : 'safe'}`}>{ruling}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">
           <strong>HOME RUN!</strong>

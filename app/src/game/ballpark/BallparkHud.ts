@@ -1,4 +1,5 @@
 import type { BoardOption } from './BoardOption.js';
+import type { PitchingHud } from './pitching/PitchingHud.js';
 
 /** What the page overlay shows for the ballpark. */
 export interface BallparkHud {
@@ -27,6 +28,8 @@ export interface BallparkHud {
   /** OUT or SAFE at the end of a fielding attempt. */
   ruling: string;
   rulingId: number;
+  /** The scoreboard and pitch picker while pitching practice runs, else null. */
+  pitching: PitchingHud | null;
   /** Goes up each time the board's Ballpark management option is picked, which opens the management screen. */
   manageId: number;
 }

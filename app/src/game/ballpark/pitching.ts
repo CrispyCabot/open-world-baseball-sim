@@ -18,6 +18,8 @@ function axis(tilt: number, backspin: number): THREE.Vector3 {
 
 export const PITCHES: Record<PitchKind, PitchSpec> = {
   fastball: { name: 'fastball', speedFactor: 1, rpm: 2300, axis: axis(30, 1) },
+  sinker: { name: 'sinker', speedFactor: 0.97, rpm: 2150, axis: axis(60, 1) },
+  slider: { name: 'slider', speedFactor: 0.88, rpm: 2450, axis: axis(-75, -1) },
   changeup: { name: 'changeup', speedFactor: 0.86, rpm: 1800, axis: axis(50, 1) },
   curveball: { name: 'curveball', speedFactor: 0.78, rpm: 2600, axis: axis(-35, -1) },
 };
@@ -72,10 +74,10 @@ export function pathAt(path: readonly THREE.Vector3[], t: number, step: number, 
  * Throws a pitch from release so that, with its spin, it crosses the contact plane at target (x, height).
  * The release velocity is found by re-aiming at the miss a few times.
  */
-export function throwPitch(kind: PitchKind, fastball: number, release: THREE.Vector3, target: THREE.Vector2): Pitch {
+export function throwPitch(kind: PitchKind, fastball: number, release: THREE.Vector3, target: THREE.Vector2, spinShare = 1): Pitch {
   const spec = PITCHES[kind];
   const speed = fastball * spec.speedFactor;
-  const spin = spec.axis.clone().multiplyScalar(spec.rpm * RPM);
+  const spin = spec.axis.clone().multiplyScalar(spec.rpm * RPM * spinShare);
   const time = (release.z - CONTACT_Z) / speed;
   const velocity = new THREE.Vector3((target.x - release.x) / time, (target.y - release.y) / time + 0.5 * GRAVITY * time, -speed);
   const at = new THREE.Vector3();
@@ -93,4 +95,11 @@ export function throwPitch(kind: PitchKind, fastball: number, release: THREE.Vec
   const marker = Number.isFinite(crossAt) ? pathAt(path, crossAt, PITCH_STEP, new THREE.Vector3()) : (path[path.length - 1] ?? release).clone();
   if (call.strike && call.at && faceDistance(marker.x, marker.y) > BALL_RADIUS) marker.set(call.at.x, call.at.y, CONTACT_Z);
   return { kind, speed: velocity.length(), path, crossAt, call, inDirt: bounce * PITCH_STEP < crossAt, marker };
+}
+
+/** The ball's centre and velocity as the pitch reaches the contact plane. */
+export function crossing(pitch: Pitch): { ball: THREE.Vector3; velocity: THREE.Vector3 } {
+  const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
+  const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);
+  return { ball, velocity };
 }

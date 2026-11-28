@@ -1,7 +1,8 @@
+import type { Count } from '../Count.js';
 import type { PitchPlan } from '../PitchPlan.js';
-import type { PlayState } from './PlayState.js';
 
-/** Picks the next pitch: a bot now, the player later. */
+/** Picks the next pitch: a bot, or the player through PlayerPitcher. */
 export interface PitcherController {
-  plan(play: PlayState): PitchPlan;
+  /** The pitch to throw now, or null while the pitcher is not ready (the player is still aiming or loading). */
+  plan(count: Count): PitchPlan | null;
 }

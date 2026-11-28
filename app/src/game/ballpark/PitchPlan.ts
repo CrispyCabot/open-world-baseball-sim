@@ -8,4 +8,6 @@ export interface PitchPlan {
   fastball: number;
   /** x across the plate and height, on the contact plane. */
   target: THREE.Vector2;
+  /** Share of the pitch's full spin, 1 when left out; a softer throw spins less and so moves less. */
+  spin?: number;
 }

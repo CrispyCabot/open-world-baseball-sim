@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type PitchKind = 'fastball' | 'curveball' | 'changeup';
+export type PitchKind = 'fastball' | 'sinker' | 'curveball' | 'slider' | 'changeup';
 
 /** How one kind of pitch flies: its speed against the pitcher's fastball and its spin. */
 export interface PitchSpec {

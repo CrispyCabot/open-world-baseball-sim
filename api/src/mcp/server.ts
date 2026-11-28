@@ -69,6 +69,7 @@ function describeProfile(p: Profile) {
     battingDifficulty: snapshot.difficulty ?? DEFAULT_DIFFICULTY,
     groundBallDifficulty: snapshot.groundBallDifficulty ?? DEFAULT_DIFFICULTY,
     flyBallDifficulty: snapshot.flyBallDifficulty ?? DEFAULT_DIFFICULTY,
+    pitchingDifficulty: snapshot.pitchingDifficulty ?? DEFAULT_DIFFICULTY,
     throwMode: snapshot.throwMode ?? 'manual',
     ballparkLevel: TIER_NAMES[snapshot.stadium?.tier ?? 'sandlot'],
     ballparkPlots: snapshot.stadium?.plots ?? [],
