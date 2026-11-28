@@ -1,7 +1,8 @@
 # Open World Baseball Sim
 
 A third-person open-world city game in the browser, served at
-`open-world-baseball-sim.chrisbridewell.dev`. Walk, drive any parked vehicle,
+`open-world-baseball-sim.chrisbridewell.dev`. Walk, drive any parked vehicle
+(or the super car parked across the road from the start, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
 smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the

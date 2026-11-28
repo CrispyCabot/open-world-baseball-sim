@@ -95,16 +95,42 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   so the player, camera and driven vehicle only test what is nearby.
 - `game/vehicles/`: every vehicle.
   - `kinds.ts`: a `VehicleSpec` per kind (sedan, SUV, pickup, box truck, bus,
-    semi, semi with a box trailer). A body is a list of `BodyPart` boxes in
-    vehicle space (facing +Z, origin on the ground at the centre) with a
-    finish (paint, dark trim, chrome, cargo, glass, head or tail light), plus
-    axles, wheel radius, handling, a parking weight and a mass in kg (a
-    trailer adds its own).
+    semi, semi with a box trailer, super car). A body is a list of `BodyPart`
+    boxes in vehicle space (facing +Z, origin on the ground at the centre) with
+    a finish (paint, dark trim, chrome, cargo, glass, head or tail light, glow),
+    an optional colour override, and optional `topZ`/`topX` spans for the top
+    face, which slope or taper the box into a wedge. Plus axles, wheel radius,
+    handling, a parking weight and a mass in kg (a trailer adds its own).
+    Optional: `toughness` (divides crash and blast damage), `sportWheels` and
+    `tuning` (`Tuning.ts`, `Boost.ts`).
+  - The super car (`superCar.ts` holds its parts): a lime mid-engined wedge
+    of about 45 boxes with a carbon splitter, front intakes and canards, open
+    arches, recessed side intakes under the shoulder, a tinted canopy under a
+    black roof, a rear wing on uprights with endplates, a finned diffuser,
+    twin exhausts, LED headlights and a taillight bar, and cyan glow strips
+    along the sills. Its sport wheels are hollow tyres round recessed
+    five-spoke rims with a brake disc and red caliper behind the spokes (the
+    brake sits on the steering pivot, so it steers but never spins). 1400 kg,
+    toughness 1.8, parking weight 0 (never parked at random, never in
+    traffic). Its `tuning`: top speed 48 m/s (sedan 32), acceleration 17
+    (10), brakes 38 m/s^2 (16), steering 0.72 rad eased at 6/s (3), and
+    stability 0.8, which turns off the power slide, speeds up traction
+    recovery and damps slip and impact spin, so it only slides on the
+    handbrake. `cornering` 75 m/s^2 caps its yaw rate at speed so it never
+    snaps round. Boost (Shift, or the held Boost button on touch, only in a
+    vehicle with a boost): acceleration 30 and top speed 66 while the meter
+    lasts (4 s full, 7 s to refill, and an emptied meter waits for 25%
+    before it fires again); speed over the normal top speed then bleeds off at
+    6 m/s^2. Boosting raises `boostGlow`, which brightens its own clone of the
+    glow material, widens the camera's field of view by up to 11 degrees, and
+    `Crashes` blows short blue-to-orange `LOOKS.boost` flames out of both
+    exhaust tips. Smoke and fire start over its engine at the rear.
   - `model.ts`: turns parts into one geometry per material layer, painting
-    with vertex colours so every vehicle shares four materials. A `cell` size
+    with vertex colours so every vehicle shares five materials (glass takes
+    vertex colours too, white unless tinted; glow is unlit). A `cell` size
     cuts each box into pieces so a live model has vertices to crumple; the
-    merged parked mesh stays coarse. `charredMaterial` replaces a wreck's glass
-    and lights.
+    merged parked mesh stays coarse. `charredMaterial` replaces a wreck's glass,
+    lights and glow.
   - `Vehicle.ts`: pose, oriented rects (`Rect`, `rectMath.ts` for the
     separating-axis test) and AABB collider slices about 1.1 m long whose
     heights follow the body, so the player can climb onto a hood or a trailer.
@@ -129,7 +155,12 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     filled), with a fixed showcase on the road south of the park: sedan, SUV,
     pickup and box truck on the north side, semi and bus on the south side, and
     a semi with a trailer one block east. The curb in front of the ballpark
-    entrance is kept clear. Parked vehicles are `baked`; anything that hits
+    entrance is kept clear, except for one super car parked on it east of the
+    entrance, across the road from the spawn and facing east along the empty
+    curb. It is made after every other vehicle, so saves from before it
+    existed keep their `Fleet` ids. The plan is to have one super car always
+    spawned somewhere in the world later; the spot by the spawn is for finding
+    and testing it. Parked vehicles are `baked`; anything that hits
     or shoves one wakes it first. `all` is the creation-order list (no
     allocation), and `nearest` skips burning vehicles and wrecks.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
@@ -149,7 +180,9 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   Smoking cars limp along at 6 m/s.
 - `Game.ts` runs walking or driving. Walking near a vehicle's cab shows a
   prompt and E gets in; driving uses W and S for throttle and brake (reverse
-  once stopped), A and D to steer and Space as a handbrake that drifts. The
+  once stopped), A and D to steer, Space as a handbrake that drifts and, in
+  the super car, Shift to boost (the HUD shows a cyan boost meter beside the
+  vehicle health). The
   camera pulls back with the rig's length and swings behind the direction of
   travel when the mouse is still. E
   under 4 m/s gets out on the driver's side, else the other side, behind, in
@@ -237,10 +270,11 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     where it lands and the distance and exit speed are called out; a home
     run also fires `Fireworks.ts` over the fence and a banner.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
-  lock, Shift sprint, Space jump or handbrake, C crouch (hold), E or F to use
+  lock, Shift sprint (boost in the super car), Space jump or handbrake, C crouch (hold), E or F to use
   (vehicles, bat, board), M minimap, N day or night. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
-  Esc pauses. Touch adds Use and, while batting, Swing; dragging aims.
+  Esc pauses. Touch adds Use and, while batting, Swing; dragging aims. In the
+  super car the Run button becomes a held Boost button.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -267,12 +301,13 @@ rest of the frame. `update()` then runs damage states and effects.
   speed it caused, the direction into the vehicle, how fast the surfaces slid)
   into a fixed pool, and raises `Vehicle.jolt` for traffic to notice.
 - Damage (`vehicles/damage.ts`): 0 to 100. An impact over 2 m/s of change
-  adds `0.2 * (dv - 2)^2` scaled down for heavier vehicles, and over 1.8 m/s
+  adds `0.2 * (dv - 2)^2` scaled down for heavier vehicles and divided by the
+  spec's `toughness`, and over 1.8 m/s
   it dents (depth and radius grow with dv, lighter vehicles crumple more).
   Smoke from 35 (grey) and 65 (dark), fire at 100. Rough guide for a sedan:
   a 15 m/s rear-end adds about 7, a 25 m/s wall hit sets it on fire.
 - A burning vehicle's fuse is 7 to 11 s (shortened by further hits); the
-  flames start over the engine (the rear for a bus) and spread along the body
+  flames start over the engine (the rear for a bus or the super car) and spread along the body
   while the paint scorches. Then it explodes: flash, fireball, black smoke,
   ground dust, sparks, flying debris, a shockwave ring, a scorch decal and a
   light flash. Every vehicle within 11 m (more for heavy ones) is shoved away,

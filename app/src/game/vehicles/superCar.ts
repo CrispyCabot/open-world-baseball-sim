@@ -27,9 +27,9 @@ export const SUPER_CAR_PARTS: BodyPart[] = [
   ...both([0.62, 0.9], { z: [-0.94, -0.2], y: [0.2, 0.6], finish: 'paint' }),
   ...both([0.88, 0.93], { z: [-0.88, -0.24], y: [0.26, 0.58], finish: 'dark', color: CARBON }),
   { z: [-0.94, 1.0], y: [0.6, 0.8], x: [-1.0, 1.0], topX: [-0.93, 0.93], finish: 'paint' },
-  ...both([1.0, 1.006], { z: [0.1, 0.125], y: [0.24, 0.78], finish: 'dark', color: CARBON }),
+  ...both([1.0, 1.006], { z: [0.1, 0.125], y: [0.24, 0.6], finish: 'dark', color: CARBON }),
   ...both([0.995, 1.012], { z: [-0.15, 0.95], y: [0.22, 0.25], finish: 'glow', color: ACCENT }),
-  ...both([0.84, 1.0], { z: [0.58, 0.72], y: [0.86, 0.95], finish: 'paint' }),
+  ...both([0.84, 1.0], { z: [0.58, 0.72], y: [0.8, 0.9], finish: 'paint' }),
 
   ...both([0.6, 1.0], { z: [1.0, 1.84], y: [0.76, 0.9], finish: 'paint' }, [0.62, 0.95]),
   { z: [1.0, 1.84], y: [0.56, 0.82], x: [-0.6, 0.6], topZ: [1.0, 1.76], finish: 'paint' },
