@@ -1,0 +1,341 @@
+.game {
+  --cw-overlay: rgb(21 22 20 / 0.78);
+  --cw-text: #ecebe6;
+  --cw-text-soft: #a19d92;
+  --cw-accent: #6fb39d;
+  --cw-accent-hover: #8cc8b4;
+  --cw-accent-ink: #10201a;
+  --cw-gold: #f2c14e;
+  --cw-radius: 12px;
+  --cw-radius-pill: 999px;
+}
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game canvas {
+  display: block;
+}
+
+.game__hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.game__chip {
+  pointer-events: auto;
+  padding: 6px 12px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.game__chip:hover {
+  color: var(--cw-accent-hover);
+}
+
+.game__spacer {
+  flex: 1;
+}
+
+.game__panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.game__card {
+  max-width: 360px;
+  margin: 16px;
+  padding: 22px;
+  border-radius: var(--cw-radius);
+  background: var(--cw-overlay);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.game__card p {
+  margin: 0;
+  color: var(--cw-text-soft);
+  font-size: 0.92rem;
+}
+
+.game__keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.game__keys dt {
+  font-weight: 700;
+  color: var(--cw-text);
+}
+
+.game__keys dd {
+  margin: 0;
+  color: var(--cw-text-soft);
+}
+
+.touch-stick {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--cw-overlay);
+  opacity: 0.8;
+}
+
+.touch-stick__knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: var(--cw-accent);
+}
+
+.touch-buttons {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  display: flex;
+  gap: 12px;
+}
+
+.touch-button {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+}
+
+.touch-button--active {
+  background: var(--cw-accent);
+  color: var(--cw-accent-ink);
+}
+
+.game__map {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .game__map {
+    width: 120px;
+    height: 120px;
+  }
+}
+
+.game__prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-weight: 600;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.game__play {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 8px 22px;
+  border: none;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-accent);
+  color: var(--cw-accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.game__play:hover {
+  background: var(--cw-accent-hover);
+}
+
+.game__play:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.touch-button--swing {
+  background: var(--cw-gold);
+  color: var(--cw-accent-ink);
+}
+
+.game__meter {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18% + 48px);
+  width: min(260px, 60vw);
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.game__meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cw-accent), var(--cw-gold));
+}
+
+.game__call {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: var(--cw-radius);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.game__homerun {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+  color: var(--cw-gold);
+  text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: cw-homerun 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both, cw-bob 1.2s ease-in-out 0.9s infinite;
+}
+
+.game__homerun strong {
+  font-size: clamp(2.6rem, 9vw, 5.5rem);
+  letter-spacing: 0.04em;
+}
+
+.game__homerun span {
+  color: var(--cw-text);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+@keyframes cw-homerun {
+  from {
+    transform: translateX(-50%) scale(0.2) rotate(-12deg);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(-50%) scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes cw-bob {
+  50% {
+    transform: translateX(-50%) translateY(-10px) scale(1.04);
+  }
+}
+
+.game__board {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(320px, 86vw);
+  padding: 18px 20px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--cw-radius);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+}
+
+.game__board h2 {
+  margin: 0 0 12px;
+  color: var(--cw-gold);
+  font-size: 1.2rem;
+}
+
+.game__board p {
+  margin: 12px 0 0;
+  color: var(--cw-text-soft);
+  font-size: 0.9rem;
+}
+
+.game__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--cw-radius);
+  background: var(--cw-accent);
+  color: var(--cw-accent-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game__option:hover {
+  background: var(--cw-accent-hover);
+}
+
+.game__option kbd {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.18);
+  font: inherit;
+}
+
+html,
+body {
+  margin: 0;
+  background: #151614;
+  color: #ecebe6;
+  font-family: Inter, system-ui, sans-serif;
+}

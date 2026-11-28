@@ -1,0 +1,69 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    # Skipped until the AWS_REGION variable and AWS_DEPLOY_ROLE_ARN secret are set (see README).
+    if: vars.AWS_REGION != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy infrastructure
+        run: npx cdk deploy OpenWorldBaseballSim --require-approval never
+        working-directory: infrastructure
+
+      - name: Read stack outputs
+        id: outputs
+        run: |
+          read_output() {
+            aws cloudformation describe-stacks --stack-name OpenWorldBaseballSim \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          {
+            echo "web_bucket=$(read_output WebBucketName)"
+            echo "distribution_id=$(read_output DistributionId)"
+            echo "web_url=$(read_output WebUrl)"
+            echo "name_servers=$(read_output ZoneNameServers)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build site
+        run: npm run build --workspace @owbs/app
+
+      - name: Publish
+        run: |
+          aws s3 sync app/dist "s3://${{ steps.outputs.outputs.web_bucket }}" --delete \
+            --exclude index.html --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp app/dist/index.html "s3://${{ steps.outputs.outputs.web_bucket }}/index.html" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.outputs.outputs.distribution_id }}" \
+            --paths '/*'
+
+      - name: Summary
+        run: |
+          {
+            echo "Deployed to ${{ steps.outputs.outputs.web_url }}"
+            echo
+            echo "Name servers for the open-world-baseball-sim NS records: ${{ steps.outputs.outputs.name_servers }}"
+          } >> "$GITHUB_STEP_SUMMARY"

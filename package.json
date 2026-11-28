@@ -1,0 +1,16 @@
+{
+  "name": "open-world-baseball-sim",
+  "private": true,
+  "type": "module",
+  "workspaces": ["app", "infrastructure"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "typecheck": "tsc -p infrastructure/tsconfig.json --noEmit && tsc -p app/tsconfig.json --noEmit",
+    "build": "npm run build --workspaces --if-present",
+    "dev": "npm run dev --workspace @owbs/app"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.1",
+    "typescript": "^5.9.3"
+  }
+}

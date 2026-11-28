@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fb6d9"/>
+      <stop offset="1" stop-color="#f1d9b5"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky)"/>
+  <g fill="#9aa7b4">
+    <rect x="10" y="70" width="60" height="130"/>
+    <rect x="80" y="40" width="50" height="160"/>
+    <rect x="300" y="55" width="70" height="145"/>
+    <rect x="380" y="85" width="44" height="115"/>
+  </g>
+  <g fill="#6d7d8c">
+    <rect x="40" y="110" width="70" height="90"/>
+    <rect x="140" y="75" width="56" height="125"/>
+    <rect x="250" y="95" width="62" height="105"/>
+    <rect x="410" y="60" width="64" height="140"/>
+  </g>
+  <g fill="#f4e2a1" opacity="0.85">
+    <rect x="150" y="90" width="8" height="10"/><rect x="166" y="90" width="8" height="10"/><rect x="182" y="90" width="8" height="10"/>
+    <rect x="150" y="112" width="8" height="10"/><rect x="182" y="112" width="8" height="10"/>
+    <rect x="262" y="110" width="8" height="10"/><rect x="278" y="110" width="8" height="10"/><rect x="294" y="110" width="8" height="10"/>
+    <rect x="420" y="76" width="8" height="10"/><rect x="440" y="76" width="8" height="10"/><rect x="420" y="98" width="8" height="10"/>
+  </g>
+  <rect y="196" width="480" height="44" fill="#3b3f43"/>
+  <rect y="192" width="480" height="6" fill="#b9b4a8"/>
+  <g fill="#e8e4d8"><rect x="20" y="216" width="34" height="4"/><rect x="100" y="216" width="34" height="4"/><rect x="180" y="216" width="34" height="4"/><rect x="260" y="216" width="34" height="4"/><rect x="340" y="216" width="34" height="4"/><rect x="420" y="216" width="34" height="4"/></g>
+  <g>
+    <circle cx="226" cy="150" r="7" fill="#e2b48c"/>
+    <rect x="218" y="158" width="16" height="22" rx="4" fill="#2f8f83"/>
+    <rect x="219" y="180" width="6" height="14" fill="#2c3440"/>
+    <rect x="227" y="180" width="6" height="14" fill="#2c3440"/>
+  </g>
+  <g><rect x="200" y="148" width="4" height="46" fill="#5b4632"/><circle cx="202" cy="140" r="16" fill="#4f8a4a"/></g>
+</svg>

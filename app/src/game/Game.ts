@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import { Avatar } from './Avatar.js';
+import { Ballpark } from './ballpark/Ballpark.js';
+import type { BallparkHud } from './ballpark/BallparkHud.js';
+import { CameraRig } from './CameraRig.js';
+import { City } from './City.js';
+import { ColliderGrid } from './ColliderGrid.js';
+import { Input } from './Input.js';
+import { Minimap } from './Minimap.js';
+import { Player } from './Player.js';
+import { Traffic } from './Traffic.js';
+import { Fleet } from './vehicles/Fleet.js';
+import { rearReach } from './vehicles/kinds.js';
+import { boxRect, rectsOverlap } from './vehicles/rectMath.js';
+import { SkidMarks } from './vehicles/SkidMarks.js';
+import type { Vehicle } from './vehicles/Vehicle.js';
+import type { VehicleWorld } from './vehicles/VehicleWorld.js';
+
+const DAY = { top: '#5e9fd6', bottom: '#e9dcc6', fog: '#d9d6cc', sky: 1.1, sun: 2.4, sunColor: '#fff1dc' };
+const NIGHT = { top: '#060b1a', bottom: '#1d2740', fog: '#141b2c', sky: 0.18, sun: 0.25, sunColor: '#9fb4ff' };
+const SUN_OFFSET = new THREE.Vector3(-40, 70, 30);
+const EXIT_SPEED = 4;
+const MAP_RANGE = 70;
+const DRIVING_MAP_RANGE = 110;
+
+function skyDome(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } },
+    vertexShader: `varying vec3 vPosition;
+      void main() {
+        vPosition = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform vec3 top;
+      uniform vec3 bottom;
+      varying vec3 vPosition;
+      void main() {
+        float h = clamp(normalize(vPosition).y * 1.6, 0.0, 1.0);
+        gl_FragColor = vec4(mix(bottom, top, h), 1.0);
+      }`,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), material);
+}
+
+export class Game {
+  readonly input: Input;
+  night = false;
+  onPrompt: (text: string) => void = () => {};
+  onBallpark: (hud: BallparkHud) => void = () => {};
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+  private readonly rig = new CameraRig(this.camera);
+  private readonly city = new City();
+  private readonly traffic = new Traffic();
+  private readonly fleet = new Fleet();
+  private readonly ballpark = new Ballpark();
+  private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
+  private readonly minimap = new Minimap(this.city.colliders);
+  private readonly skids = new SkidMarks();
+  private ballparkHud = '';
+  private driving: Vehicle | null = null;
+  private prompt = '';
+  private readonly world: VehicleWorld = {
+    blocked: (vehicle) => this.vehicleBlocked(vehicle),
+    ground: (x, z, y) => this.groundAt(x, z, y),
+  };
+  private readonly avatar = new Avatar();
+  private readonly player: Player;
+  private readonly sky = skyDome();
+  private readonly hemisphere = new THREE.HemisphereLight('#cfe3ff', '#6b6254', 1);
+  private readonly sun = new THREE.DirectionalLight('#ffffff', 2);
+  private readonly fog = new THREE.Fog('#ffffff', 70, 280);
+  private readonly resizeObserver: ResizeObserver;
+  private readonly clock = new THREE.Clock();
+  private frame = 0;
+  private readonly wish = new THREE.Vector2();
+
+  constructor(private readonly container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(this.renderer.domElement);
+    this.input = new Input(this.renderer.domElement);
+    this.input.onToggleNight = () => this.setNight(!this.night);
+
+    this.player = new Player(this.city.spawn);
+    this.player.heading = 0;
+    this.rig.yaw = Math.PI;
+    this.scene.fog = this.fog;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.avatar.root);
+    this.setNight(false);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  start() {
+    this.clock.start();
+    const tick = () => {
+      this.frame = requestAnimationFrame(tick);
+      this.step(Math.min(this.clock.getDelta(), 0.05));
+    };
+    tick();
+  }
+
+  setNight(night: boolean) {
+    this.night = night;
+    const mood = night ? NIGHT : DAY;
+    this.sky.material.uniforms.top?.value.set(mood.top);
+    this.sky.material.uniforms.bottom?.value.set(mood.bottom);
+    this.fog.color.set(mood.fog);
+    this.hemisphere.intensity = mood.sky;
+    this.sun.intensity = mood.sun;
+    this.sun.color.set(mood.sunColor);
+    this.city.setNight(night);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.resizeObserver.disconnect();
+    this.input.dispose();
+    this.scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.geometry.dispose();
+        const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+          material.dispose();
+        }
+      }
+    });
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  private resize() {
+    const { clientWidth, clientHeight } = this.container;
+    this.renderer.setSize(clientWidth, clientHeight);
+    this.camera.aspect = clientWidth / Math.max(1, clientHeight);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Where to draw the minimap, or null while it is hidden. */
+  setMinimap(canvas: HTMLCanvasElement | null) {
+    this.minimap.attach(canvas);
+  }
+
+  /** Picks an option on the ballpark board, for touch screens and clicks. */
+  chooseBoard(option: number) {
+    this.ballpark.choose(option);
+  }
+
+  closeBoard() {
+    this.ballpark.closeBoard();
+  }
+
+  private step(dt: number) {
+    const look = this.input.takeLook();
+    if (!this.ballpark.inStance) this.rig.look(look.x, look.y, 0.0025);
+    const digit = this.input.takeDigit();
+    if (digit !== null) this.ballpark.choose(digit);
+    this.rig.zoom(this.input.takeZoom());
+    const interact = this.input.takeInteract();
+
+    if (this.driving) this.stepDriving(dt, this.driving, interact);
+    else this.stepWalking(dt, interact);
+
+    const { position } = this.player;
+    this.sky.position.copy(this.camera.position);
+    this.sun.position.copy(position).add(SUN_OFFSET);
+    this.sun.target.position.copy(position);
+    this.renderer.render(this.scene, this.camera);
+    const driving = this.driving;
+    this.minimap.draw(
+      driving ? driving.x : position.x,
+      driving ? driving.z : position.z,
+      this.rig.yaw,
+      driving ? driving.heading : this.player.heading,
+      driving ? DRIVING_MAP_RANGE : MAP_RANGE,
+      [...this.fleet.all, ...this.traffic.vehicles],
+      driving,
+    );
+
+    const hud = this.ballpark.hud(Math.round(this.ballpark.charge * 50) / 50);
+    const key = JSON.stringify(hud);
+    if (key !== this.ballparkHud) {
+      this.ballparkHud = key;
+      this.onBallpark(hud);
+    }
+  }
+
+  private stepWalking(dt: number, interact: boolean) {
+    const move = this.input.move();
+    const forward = this.rig.forward();
+    this.wish.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
+
+    const { position } = this.player;
+    this.skids.update(null);
+    this.traffic.update(dt, [new THREE.Vector2(position.x, position.z), ...this.fleet.live.flatMap((vehicle) => vehicle.points())]);
+    const moving = move.x * move.x + move.y * move.y > 0.16;
+    const now = performance.now() / 1000;
+    if (this.ballpark.inStance && !moving) this.input.takeJump(now, 0);
+    else {
+      const colliders = [...this.nearbyColliders(position.x, position.z, 6), ...this.ballpark.blockers()];
+      this.player.update(
+        dt,
+        this.wish,
+        this.input.sprinting(),
+        this.input.crouching(),
+        (window) => this.input.takeJump(now, window),
+        colliders,
+      );
+    }
+
+    const park = this.ballpark.update(dt, this.player, this.avatar, interact, moving, this.input.swinging());
+    if (park.stance) this.player.placeAt(park.stance.spot, park.stance.heading);
+
+    const { velocity } = this.player;
+    this.avatar.root.position.copy(position);
+    this.avatar.root.rotation.y = this.player.heading;
+    this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround);
+
+    const free = !park.prompt && !this.ballpark.holdingBat;
+    const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
+    if (nearest && interact && !park.used) {
+      this.enter(nearest);
+      return;
+    }
+    this.setPrompt(park.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
+
+    if (park.stance) {
+      this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
+      this.rig.pitch += (0.1 - this.rig.pitch) * Math.min(1, dt * 6);
+      this.rig.scale = 0.65;
+      this.rig.update(dt, park.stance.focus, this.player.height, this.grid.near(position.x, position.z, 16));
+      return;
+    }
+    this.rig.scale = 1;
+    this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16));
+  }
+
+  private stepDriving(dt: number, vehicle: Vehicle, interact: boolean) {
+    const move = this.input.move();
+    vehicle.drive(dt, { throttle: move.y, steer: move.x, handbrake: this.input.handbrake() }, this.world);
+    this.traffic.update(dt, this.fleet.live.flatMap((other) => other.points()));
+    this.player.position.set(vehicle.x, vehicle.y, vehicle.z);
+    this.skids.update(vehicle);
+
+    const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
+    if (interact && slow && this.exit(vehicle)) return;
+    this.setPrompt(slow ? 'E  Get out' : '');
+    this.rig.follow(vehicle.travelHeading, dt);
+    this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
+    this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));
+  }
+
+  private enter(vehicle: Vehicle) {
+    this.fleet.wake(vehicle);
+    this.driving = vehicle;
+    this.avatar.root.visible = false;
+  }
+
+  private exit(vehicle: Vehicle): boolean {
+    const { spec, heading } = vehicle;
+    const forward = new THREE.Vector2(Math.sin(heading), Math.cos(heading));
+    const left = new THREE.Vector2(Math.cos(heading), -Math.sin(heading));
+    const reach = spec.width / 2 + 0.7;
+    const candidates = [
+      left.clone().multiplyScalar(reach).addScaledVector(forward, spec.frontAxle * 0.5),
+      left.clone().multiplyScalar(-reach).addScaledVector(forward, spec.frontAxle * 0.5),
+      forward.clone().multiplyScalar(spec.length / 2 + 0.9),
+      forward.clone().multiplyScalar(-rearReach(spec) - 0.9),
+    ];
+    const colliders = this.nearbyColliders(vehicle.x, vehicle.z, rearReach(spec) + 4);
+    const spot = new THREE.Vector3();
+    for (const offset of candidates) {
+      const x = vehicle.x + offset.x;
+      const z = vehicle.z + offset.y;
+      spot.set(x, this.groundAt(x, z, vehicle.y + 0.3), z);
+      if (this.player.fits(spot, colliders)) break;
+      spot.set(vehicle.x, vehicle.y + vehicle.height, vehicle.z);
+    }
+    vehicle.stop();
+    this.driving = null;
+    this.player.placeAt(spot, heading);
+    this.avatar.root.visible = true;
+    return true;
+  }
+
+  private nearbyColliders(x: number, z: number, reach: number): THREE.Box3[] {
+    return [
+      ...this.grid.near(x, z, reach),
+      ...this.fleet.colliders(x, z, reach),
+      ...this.traffic.colliders,
+    ];
+  }
+
+  private vehicleBlocked(vehicle: Vehicle): boolean {
+    const others = [...this.fleet.all, ...this.traffic.vehicles];
+    const scratch: THREE.Box3[] = [];
+    for (const rect of vehicle.rects) {
+      scratch.length = 0;
+      for (const box of this.grid.near(rect.x, rect.z, Math.hypot(rect.hx, rect.hz), scratch)) {
+        if (box.max.y <= vehicle.y + 0.35 || box.min.y >= vehicle.y + vehicle.height) continue;
+        if (rectsOverlap(rect, boxRect(box))) return true;
+      }
+      for (const other of others) {
+        if (other === vehicle || Math.abs(other.x - rect.x) > 30 || Math.abs(other.z - rect.z) > 30) continue;
+        if (other.rects.some((theirs) => rectsOverlap(rect, theirs))) return true;
+      }
+    }
+    return false;
+  }
+
+  /** The top of whatever low surface (road, curb, ramp) is under a point, ignoring anything too tall to drive up. */
+  private groundAt(x: number, z: number, y: number): number {
+    let ground = 0;
+    for (const box of this.grid.query(x, z, x, z)) {
+      if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
+      if (box.max.y <= y + 0.4 && box.max.y > ground) ground = box.max.y;
+    }
+    return ground;
+  }
+
+  private setPrompt(text: string) {
+    if (text === this.prompt) return;
+    this.prompt = text;
+    this.onPrompt(text);
+  }
+}

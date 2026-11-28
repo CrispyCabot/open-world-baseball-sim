@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+import { BLOCKS, PARKING_OFFSET, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
+import { createRandom, pick, type Random } from '../random.js';
+import { FleetMesh } from './FleetMesh.js';
+import { VEHICLE_KINDS, rearReach, vehicleSpec } from './kinds.js';
+import { distanceToRect } from './rectMath.js';
+import { Vehicle } from './Vehicle.js';
+import type { VehicleKind } from './VehicleSpec.js';
+
+const SEGMENT = 16.5;
+const GAP = 2.4;
+const SHOWCASE_GAP = 3.2;
+const DENSITY = 0.45;
+const ENTER_REACH = 1.6;
+
+interface Curb {
+  road: number;
+  block: number;
+  side: number;
+  alongX: boolean;
+}
+
+const SHOWCASE: [Curb, VehicleKind[]][] = [
+  [{ road: 3, block: 2, side: -1, alongX: true }, ['sedan', 'suv', 'pickup', 'boxTruck']],
+  [{ road: 3, block: 3, side: 1, alongX: true }, ['semi', 'bus']],
+  [{ road: 3, block: 3, side: -1, alongX: true }, ['semiTrailer']],
+];
+
+/** Left empty in front of the ballpark entrance. */
+const KEEP_CLEAR: Curb[] = [{ road: 3, block: 2, side: 1, alongX: true }];
+
+function sameCurb(a: Curb, b: Curb): boolean {
+  return a.road === b.road && a.block === b.block && a.side === b.side && a.alongX === b.alongX;
+}
+
+function weightedKind(random: Random): VehicleKind {
+  const specs = [...VEHICLE_KINDS.values()];
+  const total = specs.reduce((sum, spec) => sum + spec.parkingWeight, 0);
+  let roll = random() * total;
+  for (const spec of specs) {
+    roll -= spec.parkingWeight;
+    if (roll <= 0) return spec.kind;
+  }
+  return 'sedan';
+}
+
+/** Every vehicle that sits at the curb, plus the ones the player has driven and left somewhere. */
+export class Fleet {
+  readonly group = new THREE.Group();
+  readonly live: Vehicle[] = [];
+  private readonly parked: Vehicle[] = [];
+  private readonly mesh: FleetMesh;
+  private readonly random = createRandom(9031);
+
+  constructor() {
+    for (const [curb, kinds] of SHOWCASE) this.fillCurb(curb, kinds);
+    for (let road = 0; road <= BLOCKS; road++) {
+      for (let block = 0; block < BLOCKS; block++) {
+        for (const side of [-1, 1]) {
+          for (const alongX of [true, false]) {
+            const curb = { road, block, side, alongX };
+            if (SHOWCASE.some(([taken]) => sameCurb(taken, curb)) || KEEP_CLEAR.some((clear) => sameCurb(clear, curb))) continue;
+            this.fillCurb(curb, null);
+          }
+        }
+      }
+    }
+    this.mesh = new FleetMesh(this.parked);
+    this.group.add(this.mesh.group);
+  }
+
+  get all(): Vehicle[] {
+    return [...this.parked, ...this.live];
+  }
+
+  colliders(x: number, z: number, reach: number): THREE.Box3[] {
+    return this.all.filter((vehicle) => Math.hypot(vehicle.x - x, vehicle.z - z) < reach + 18).flatMap((vehicle) => vehicle.colliders);
+  }
+
+  /** The closest vehicle whose cab is within reach of the player. */
+  nearest(x: number, z: number): Vehicle | null {
+    let best: Vehicle | null = null;
+    let bestDistance = ENTER_REACH;
+    for (const vehicle of this.all) {
+      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10) continue;
+      const distance = distanceToRect(vehicle.cabRect, x, z);
+      if (distance < bestDistance) {
+        best = vehicle;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /** Swaps a parked vehicle for a live model with wheels that turn, and keeps it live from then on. */
+  wake(vehicle: Vehicle) {
+    const index = this.parked.indexOf(vehicle);
+    if (index < 0) return;
+    this.parked.splice(index, 1);
+    this.mesh.remove(vehicle);
+    this.group.add(vehicle.build(true));
+    this.live.push(vehicle);
+  }
+
+  private fillCurb(curb: Curb, kinds: VehicleKind[] | null) {
+    const across = roadCenter(curb.road) + curb.side * PARKING_OFFSET;
+    const heading = curb.alongX ? curb.side * (Math.PI / 2) : curb.side > 0 ? Math.PI : 0;
+    const forward = curb.alongX ? Math.sin(heading) : Math.cos(heading);
+    const centre = blockCenter(curb.block);
+    if (curb.alongX ? inBallparkLot(centre, across) : inBallparkLot(across, centre)) return;
+    let cursor = -SEGMENT;
+    const queue = kinds ? [...kinds] : null;
+    const gap = queue ? SHOWCASE_GAP : GAP;
+    while (cursor < SEGMENT) {
+      const kind = queue ? queue.shift() : weightedKind(this.random);
+      if (!kind) break;
+      const spec = vehicleSpec(kind);
+      const front = spec.length / 2;
+      const back = rearReach(spec);
+      const span = front + back;
+      if (cursor + span > SEGMENT) {
+        if (queue) break;
+        cursor += 2;
+        continue;
+      }
+      if (!queue && this.random() > DENSITY) {
+        cursor += span + gap;
+        continue;
+      }
+      const offset = forward > 0 ? cursor + back : cursor + front;
+      const along = centre + offset;
+      const vehicle = new Vehicle(spec, pick(this.random, spec.colors));
+      vehicle.setPose(curb.alongX ? along : across, curb.alongX ? across : along, heading);
+      this.parked.push(vehicle);
+      cursor += span + gap;
+    }
+  }
+}
