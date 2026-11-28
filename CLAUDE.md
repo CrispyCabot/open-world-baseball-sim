@@ -119,9 +119,12 @@ switching profile) uses that kept snapshot.
 - `Game.snapshot()` and the private `restore()` cover money, ownership,
   practice time, player, camera, vehicle in use, every live fleet vehicle's
   pose, damage, wreck flag and first 12 dents (by `Fleet` creation-order id),
-  the bat, the ballpark difficulty, the stadium (`StadiumState`: tier, plots,
+  the bat, the difficulty of each practice (`difficulty` for batting,
+  `groundBallDifficulty`, `flyBallDifficulty`) and the `throwMode` (`manual`
+  or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, minimap, stats and play time. The damage
-  fields, difficulty and stadium carry zod defaults, so older saves still load.
+  fields, difficulties, throw mode and stadium carry zod defaults (25, 25, 25,
+  manual), so older saves still load.
   The stadium restores last, after the fleet's poses, because rebuilding it
   retires parked vehicles on absorbed plots.
   Traffic is not saved.
@@ -307,13 +310,20 @@ switching profile) uses that kept snapshot.
   and third sit wholly in fair territory with an edge on the foul line and
   their outer corner at the 90 ft mark.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
-    down wherever E is pressed), the board (E opens it; 1 starts or stops
-    batting practice, $50 for 10 minutes unless the field is owned, 2 buys
-    the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
-    keep the board open; a step that changes the bat's size says so in a
-    notice; 7 and 8 start or stop ground ball and fly ball practice, see
-    Fielding below; once owned, 9 opens Ballpark Management, see below), and
-    the batter's box. The bat model (`bat.ts`, `reshapeBat`)
+    down wherever E is pressed), the board and the batter's box. The board
+    (E opens it, E closes it) has two screens, each with a heading and a note
+    line (`BallparkHud.boardTitle`, `boardNote`). The main screen: 1 Purchase
+    practice time ($50 for 10 more minutes on the one clock every practice
+    uses; hidden once the field is owned, when practice is free), 2 batting
+    practice, 3 ground ball practice and 4 fly ball practice (each starts or
+    stops that practice, stopping any other, and is disabled while there is
+    no time), 5 Difficulty, 6 buy the ballpark (until owned) and, once owned,
+    9 Ballpark Management (see below). The Difficulty screen keeps the board
+    open: 1 Batting, 2 Ground balls and 3 Fly balls pick which practice the
+    steps change (the picked one is `BoardOption.selected`, drawn gold) and
+    show each one's level of 100; 4 to 7 change it by -10, -1, +1 and +10 (a
+    batting step that changes the bat's size says so in a notice); 8 switches
+    throwing between Manual and Automatic (see Fielding); 9 goes back. The bat model (`bat.ts`, `reshapeBat`)
     follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
@@ -326,8 +336,9 @@ switching profile) uses that kept snapshot.
     uses to keep the player still); the box has to be left before it locks
     again. While the bat is carried an invisible wall closes the entrance.
   - Difficulty is 1 to 100 (`MIN_DIFFICULTY`, `MAX_DIFFICULTY`,
-    `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`) and saved in
-    the snapshot. `difficulty.ts` turns it into the fastball speed (24 to
+    `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`), one level
+    per practice, saved in the snapshot; `difficultyLevel` maps it to 0..1 for
+    every practice. For batting `difficulty.ts` turns it into the fastball speed (24 to
     42 m/s), the swing's load time (`chargeTime`, 0.58 to 0.2 s from no power
     to full and the same back down), the bat's size (`batScale`: a barrel 2x
     up to difficulty 25, 1.7x to 50, 1.35x to 75 and the regular bat above)
@@ -391,7 +402,10 @@ switching profile) uses that kept snapshot.
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses. Touch has a move stick, drag-to-look, Run and Crouch toggles,
   Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
-  While fielding, Dive, and Throw (held for power) once the ball is in hand.
+  While fielding, Dive, and once the ball is in hand Throw (held for power)
+  in manual throwing; in automatic throwing there is no Throw button and a
+  tap (under 10 px and 350 ms on the look layer) on a fielder throws to them
+  (`Input.pressPick` with the tap in device coordinates).
   In the super car the Run button becomes a held Boost button.
 
 ## Fielding (`app/src/game/ballpark/fielding/`)
@@ -404,65 +418,121 @@ itself is plain data.
 
 - Controllers, one interface each: `FielderController.think(play, self, dt)`
   returns a `FielderIntent` (ground move direction, sprint, dive, an optional
-  `ThrowIntent` of target point and power), `RunnerController` returns a
-  `RunnerIntent` (a goal in metres round the bases), `PitcherController.plan`
-  a `PitchPlan` and `BatterController.swing` a `BattedBall` or null. Bots now:
-  `FirstBaseBot` (stands on the bag, shifts up to a 1.2 m stretch to meet a
-  throw), `RunnerBot` (one base on a grounder; halfway on a fly, back on a
-  catch, on to the next base on a drop; the batter runs to first),
-  `PracticePitcherBot` (a 30 m/s fastball down the middle) and
-  `PracticeBatterBot` (hits the drill's planned ball). `PlayerFielder` is the
-  player: move keys relative to the camera, Shift, Dive, and with the ball
-  in hand a reticle (starts on the first baseman; mouse turns it and pushes
-  it out or in) and a held click whose power rises and falls over 0.55 s.
-  A player batter, pitcher or runner later is another controller in the
-  same slot.
-- `PlayState` (with `BallState`, `FielderState`, `RunnerState`,
-  `PlayEvent`) is all the play's data; only `FieldingPlay` changes it.
+  `ThrowIntent`, a point to face while standing, and whether they play the
+  batted ball and take throws), `RunnerController` returns a `RunnerIntent`
+  (a goal in metres round the bases), `PitcherController.plan` a `PitchPlan`
+  and `BatterController.swing` a `BattedBall` or null. The player and the bots
+  go through the same intents, so a dive, a throw and a catch work the same
+  for both.
+- A `ThrowIntent` is the throw exactly as made: the unit direction it leaves
+  the hand in, elevation included, and power 0 to 1 (12 to 38 m/s,
+  `throwSpeed`). `FieldingPlay` releases it 0.26 s in from `releasePoint`
+  (0.3 m ahead, 1.8 m up) along that direction and flies it with `flyBall`,
+  so it bounces and rolls. Nothing solves the arc for the player.
+  `throws.ts`'s `aimThrow` (the low arc arriving at 1.3 m over a target, with
+  drag) and `throwToward` exist only for bots and automatic throws.
+- Bots: `CoverBot` plays any infielder or the catcher. It sets up at its
+  `SPOTS` spot (`positions.ts`; the catcher crouched behind the plate) and,
+  at contact, covers the base `coverFor` gives: first, third and home always;
+  the second baseman takes second on balls to the left side (+X, toward
+  third), the shortstop on balls to the right, read where the ball first
+  passes 15 m out. A fielder with nothing to cover holds the spot and takes
+  no part. Covering fielders let the batted ball go by (`fieldBatted` false;
+  practice keeps every batted ball for the player) and catch throws; they
+  shift up to 1.2 m along the bag to meet one. With the ball, `chooseThrow`
+  (`botThrows.ts`) throws accurately (`ACCURATE_POWER` 0.85) to whoever
+  covers the bag of the lead runner the throw beats, and holds it while a
+  runner is still coming to its own bag to be tagged; so double plays and
+  relays happen. The first baseman's reach is 1.1 m against 0.85 m, and a
+  low or bouncing throw is caught like any other, so it scoops anything in
+  range. `RunnerBot` (one per runner): on a fly the batter runs to first and
+  the others stray 4 m, go back on a catch, and a runner on third tags up and
+  runs home on a catch in the outfield (past 40 m); on the ground everyone
+  takes a base, runners already on base take one more while the ball is
+  still past 40 m, and the batter stops at first. `PracticePitcherBot` throws
+  a 30 m/s fastball down the middle; `PracticeBatterBot` hits the drill's
+  planned ball at its difficulty.
+- `PlayerFielder` is the player: move keys relative to the camera, Shift, Dive,
+  and with the ball in hand a throw by `mode`. Manual: the aim starts on the
+  camera's heading and the last throw's elevation (6 degrees the first time);
+  the mouse or a drag turns it (0.0025 rad per pixel) and raises or lowers it
+  (0.0018, from -20 to 57 degrees), and a held click (or Throw) loads power
+  that rises and falls over 0.55 s, thrown on release. Automatic: a click
+  throws to the fielder under the sight (`pointed`, the nearest within 1.5 m
+  or 0.07 rad of the camera's centre ray), a tap to the one nearest the
+  tap's ray, accurately, through `throwTo`.
+- `PlayState` (with `BallState`, `FielderState`, `RunnerState`, `PlayEvent`,
+  `CatchZone`) is all the play's data; only `FieldingPlay` changes it.
   `FieldingPlay.step` asks every controller, moves fielders (walk 4.5, sprint
-  8, a dive lunges at 7 m/s for 0.4 s and leaves them down 0.85 s; a throw
-  plants them and releases 0.26 s in), moves the ball along its precomputed
-  path or with its holder, checks catches (the ball's segment this frame
-  within 0.85 m and below 2.5 m standing, 1.25 m around a point 0.9 m along
-  the dive and below 1.3 m diving), moves runners (7.2 m/s, the batter 0.25 s
-  after contact, others 0.15 s, leads of 1.5 m) and umpires: a catch on the
-  fly outs the batter and lifts forces; a fielder holding the ball within
-  1.9 m of the bag a forced runner needs, before he gets there, is a force
-  out (so a fielder can also run the ball to a bag); touching a base clears
-  the force; home scores. `settled` is true once nobody is running and no
-  throw or fly is still in the air.
-- Nothing is random. Batted balls come from `flight.ts`'s `flyBall`;
-  `battedBalls.ts` makes a topspin grounder along a line or solves a
-  backspin fly's exit speed for a landing spot. `throws.ts` solves the low
-  arc that arrives at 1.3 m over the target for the throw's speed (12 to
-  38 m/s from power), stepped exactly like `flyBall` with drag; a throw too
-  weak for the distance goes up at 35 degrees and falls short. The thrown
-  ball is a `flyBall` path too, so it bounces and rolls.
-- `drills.ts`: the shortstop (`SHORTSTOP` in `field.ts`, 7 grounders across
-  the line, 36 to 41 m/s, up to 6.5 m off) and centre field (`CENTRE_FIELD`,
-  7 flies 6 to 15 m from the spot with 3.1 to 4.1 s of hang), and 8 runner
-  setups (empty, first, first and second, second, corners, loaded, third,
-  second and third). The lists have different lengths so pairings keep
-  changing. `diamond.ts` holds base points, `alongBases` and the first bag
-  and first baseman's spot from `BASE_PATH` and `BASE_SIZE`.
-- `FieldingPractice` runs attempts: set up (the player is put on the spot
-  facing home), wind up, pitch, contact (the fly drill shows the landing
-  ring), live until settled or 12 s, then the call (`call` text such as
-  "Out at first by 0.42 s" or "Safe at first, the throw was 0.2 s late", and
-  `ruling` OUT or SAFE for the banner). Use or 4 s starts the next attempt;
-  walking during the result puts the drill on hold so the player can leave,
-  and Use away from the board resumes. While an attempt runs it drives the
-  player's body (`BallparkStep.body`, Game skips the walking physics), and
-  while aiming it sets `BallparkStep.view` (behind the thrower toward the
-  reticle) and `cameraYaw`. `FieldingView` draws the bots, the batter's swing
-  and dropped bat, the ball (parented to a holder's hand), the landing ring,
-  the reticle and a 3D power meter right of the thrower.
-- Practice time is shared with batting practice (`Economy.startPractice`
-  takes the drill); the snapshot keeps `drill` so a saved drill resumes.
-- To grow into the full game: add the other fielders as `FielderState`s
-  with bot controllers that cover their zones and bases, let the bots throw
-  (they return a `ThrowIntent` the same way), add tag plays next to the force
-  check, and keep outs and innings in a game state above `PlayState`.
+  8), moves the ball along its precomputed path or with its holder, checks
+  catches, moves runners (7.2 m/s, the batter 0.25 s after contact, others
+  0.15 s, leads of 1.5 m) and umpires.
+  - A dive is a leap along the move direction (or facing): 2.6 m/s up, so
+    0.53 s in the air at the higher of 7.5 m/s and the speed already going
+    that way plus 2 (at most 10), a 0.14 s slide at half that speed, then
+    0.26 s to get up: about 4 to 5 m covered and ready to throw 0.93 s after
+    take-off. In the air and the slide anything within catch range is caught:
+    0.9 m round the ground segment from the body 1.5 m out along the dive,
+    up to 1.8 m above the body. Only getting up cannot field.
+  - Standing catches: the ball's segment this frame within the fielder's
+    reach and below 2.5 m. A `CatchZone` (the fly drill's circle) replaces
+    that for the batted fly: as the ball lands, a fielder whose body (0.4 m,
+    or the dive's segment at 0.45 m) touches the circle has caught it.
+  - The umpire: a catch on the fly outs the batter, lifts forces and makes a
+    runner off their bag `mustReturn`; the ball held within 1.9 m
+    (`BAG_REACH`) of that bag first doubles them off. The ball held at the
+    bag a forced runner needs, before they get there, is a force out (so a
+    fielder can also run it there). A runner off a bag who comes within 1 m
+    of the fielder holding the ball is tagged out (margin: the time they were
+    still short of the bag plus how long the fielder had waited with it).
+    Touching a base clears the force; home scores. `settled` is true once
+    nobody is running and no throw or fly is still in the air.
+- Nothing is random. Batted balls come from `flight.ts`'s `flyBall` (which,
+  like `keepInside`, reads the live `FIELD_HALF_WIDTH`, so a wider park
+  widens the play); `battedBalls.ts` makes a topspin grounder along a line or
+  solves a backspin fly's exit speed for a landing spot.
+- Difficulty knobs are pure data in `tuning.ts`, each an [easiest, hardest]
+  pair read with `tune` (linear) or `tuneGeometric`:
+  `GROUND_BALL_TUNING` (spread across the shortstop's line 0.4 to 9 m;
+  softest grounder 31 to 40 m/s, hardest 34 to 48 m/s) and
+  `FLY_BALL_TUNING` (landing spread 4 to 16 m from the spot; launch 44 to 31
+  degrees, so less hang; the circle's radius 4 m down to twice the ball's
+  radius, geometric; the circle shows 0 to 1.6 s after contact; base hits
+  6 to 14 m off the line).
+- `drills.ts`: the shortstop (`GROUND_BALL_DRILL`, bots at first, second,
+  third and catcher; 9 grounders, each an offset across the line, a hardness
+  between the softest and hardest speed and a launch) and centre field
+  (`FLY_BALL_DRILL`, bots at every infield spot and catcher; 10 balls: 7
+  flies off the spot with the catch circle, two line drives landing short at
+  34 to 36 m and two grounders through the infield, the base hits to throw
+  in), and 8 runner setups (empty, first, first and second, second, corners,
+  loaded, third, second and third). The lists have different lengths so
+  pairings keep changing. `diamond.ts` holds base points, `alongBases` and
+  the first bag and first baseman's spot; `positions.ts` the set-up spots,
+  `coverSpot` and `coverFor`.
+- `FieldingPractice` runs attempts: set up (the player on the spot facing
+  home, the drill's bots on theirs), wind up, pitch, contact (a zoned fly's
+  circle shows after its delay until the ball is caught or lands), live
+  until settled or 12 s, then the call (`call` text such as "Out at first by
+  0.42 s", "Runner from second tagged out at home by 0.6 s" or "Base hit",
+  and `ruling` OUT when any out was made, else SAFE, for the banner). Use or
+  4 s starts the next attempt; walking during the result puts the drill on
+  hold so the player can leave, and Use away from the board resumes. While an
+  attempt runs it drives the player's body (`BallparkStep.body`, including
+  the dive's height; Game skips the walking physics), and while the ball is
+  in hand it sets `BallparkStep.view` 3.4 m behind and 2.2 m above the
+  thrower looking along the aim, with the sight 18 m out along it, and
+  `cameraYaw`. `FieldingView` draws every bot (`setFielders`), the batter's
+  swing and dropped bat, the ball (parented to a holder's hand), the catch
+  circle (an outline that becomes a solid disc as it shrinks), the sight, a
+  3D power meter right of the thrower in manual, and rings under the
+  fielders an automatic throw can pick, gold under the one pointed at.
+- Practice time is one clock (`Economy.buyPractice`, `canPractice`); the
+  snapshot keeps `drill` so a saved drill resumes.
+- To grow into the full game: put outfielders and a pitcher in the field as
+  more `FielderState`s, give the bots fielding of batted balls (set
+  `fieldBatted` when it is their ball) and dives with the same intents, and
+  keep outs and innings in a game state above `PlayState`.
 
 ## Ballpark management (`app/src/game/ballpark/management/`)
 
@@ -615,7 +685,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting difficulty, ballpark level, plots and facilities |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball and fly ball difficulty, throw mode, ballpark level, plots and facilities |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

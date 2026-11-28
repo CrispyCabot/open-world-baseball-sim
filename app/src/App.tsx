@@ -495,7 +495,7 @@ export function App() {
             <h1>Open World Baseball Sim</h1>
             <p>
               Explore the city on foot, or walk up to any parked car, truck or bus and drive it away. The ballpark fills
-              the blocks just south of the park: pay for batting practice at the board, or buy the whole field.
+              the blocks just south of the park: buy practice time at the board, or buy the whole field.
             </p>
             <div className="menu__stack">
               <button type="button" className="game__play" onClick={resume} disabled={running && !game}>
