@@ -118,7 +118,7 @@ export class Input {
     return this.mouseSwing || this.touchSwing;
   }
 
-  /** A number key pressed since the last call, 1 to 9. */
+  /** A number key pressed since the last call, 0 to 9. */
   takeDigit(): number | null {
     const digit = this.digit;
     this.digit = null;
@@ -193,8 +193,8 @@ export class Input {
       if (this.bound('minimap', event.code)) this.onToggleMap();
       if (this.bound('use', event.code)) this.pressInteract();
       if (this.bound('dive', event.code)) this.pressDive();
-      const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
-      if (digit) this.digit = Number(digit);
+      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+      if (digit !== undefined) this.digit = Number(digit);
     }
     this.held.add(event.code);
   };

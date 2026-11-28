@@ -10,4 +10,6 @@ export interface TouchControlsProps {
   throwing: boolean;
   /** An automatic throw is waiting: a tap on a fielder throws to them, so there is no Throw button. */
   picking: boolean;
+  /** On the mound in pitching practice: Pitch, held to load and let go to throw. */
+  pitching: boolean;
 }
