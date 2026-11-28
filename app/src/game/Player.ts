@@ -17,6 +17,10 @@ export const CROUCH_SPEED = 2;
 export class Player {
   readonly position: THREE.Vector3;
   readonly velocity = new THREE.Vector3();
+  /** Horizontal speed carried off a vehicle, kept through the air and handed to `velocity` on landing. */
+  readonly drift = new THREE.Vector3();
+  /** The collider underfoot, or null on open ground. */
+  ground: THREE.Box3 | null = null;
   heading = Math.PI;
   onGround = false;
   crouching = false;
@@ -34,6 +38,8 @@ export class Player {
   placeAt(spot: THREE.Vector3, heading = this.heading) {
     this.position.copy(spot);
     this.velocity.set(0, 0, 0);
+    this.drift.set(0, 0, 0);
+    this.ground = null;
     this.heading = heading;
     this.crouching = false;
   }
@@ -56,6 +62,10 @@ export class Player {
     colliders: readonly THREE.Box3[],
   ) {
     this.crouching = crouch || (this.crouching && this.blocked(colliders, STAND_HEIGHT));
+    if (this.onGround) {
+      this.velocity.add(this.drift);
+      this.drift.set(0, 0, 0);
+    }
     const speed = this.crouching ? CROUCH_SPEED : sprint ? SPRINT_SPEED : WALK_SPEED;
     const accel = this.onGround ? 14 : 4;
     const blend = Math.min(1, accel * dt);
@@ -75,9 +85,22 @@ export class Player {
     }
     this.velocity.y -= GRAVITY * dt;
 
-    this.moveAxis('x', this.velocity.x * dt, colliders);
-    this.moveAxis('z', this.velocity.z * dt, colliders);
+    this.moveAxis('x', (this.velocity.x + this.drift.x) * dt, colliders);
+    this.moveAxis('z', (this.velocity.z + this.drift.z) * dt, colliders);
     this.moveVertical(this.velocity.y * dt, colliders);
+  }
+
+  /** Moves with whatever is underfoot, still colliding with the world; `turn` also swings the heading and own velocity. */
+  ride(dx: number, dy: number, dz: number, turn: number, colliders: readonly THREE.Box3[]) {
+    this.position.y += dy;
+    this.moveAxis('x', dx, colliders);
+    this.moveAxis('z', dz, colliders);
+    this.heading += turn;
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    const { x, z } = this.velocity;
+    this.velocity.x = x * c + z * s;
+    this.velocity.z = -x * s + z * c;
   }
 
   private bounds(height = this.height): THREE.Box3 {
@@ -119,18 +142,21 @@ export class Player {
       const center = (collider.min[axis] + collider.max[axis]) / 2;
       this.position[axis] = this.position[axis] < center ? collider.min[axis] - HALF_WIDTH - SKIN : collider.max[axis] + HALF_WIDTH + SKIN;
       this.velocity[axis] = 0;
+      this.drift[axis] = 0;
     }
   }
 
   private moveVertical(distance: number, colliders: readonly THREE.Box3[]) {
     this.position.y += distance;
     this.onGround = false;
+    this.ground = null;
     for (const collider of colliders) {
       const box = this.bounds();
       if (!this.overlaps(collider, box)) continue;
       if (distance <= 0) {
         this.position.y = collider.max.y;
         this.onGround = true;
+        this.ground = collider;
       } else {
         this.position.y = collider.min.y - this.height - SKIN;
       }
@@ -140,6 +166,7 @@ export class Player {
       this.position.y = 0;
       this.velocity.y = 0;
       this.onGround = true;
+      this.ground = null;
     }
   }
 }

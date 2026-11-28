@@ -14,6 +14,7 @@ import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
 import { Minimap } from './Minimap.js';
 import { Player } from './Player.js';
+import { Ride } from './Ride.js';
 import { DAY, NIGHT, SUN_OFFSET, skyDome } from './sky.js';
 import { Traffic } from './Traffic.js';
 import type { Drive } from './vehicles/Drive.js';
@@ -70,6 +71,7 @@ export class Game {
   };
   private readonly avatar = new Avatar();
   private readonly player: Player;
+  private readonly ride = new Ride();
   private readonly sky = skyDome();
   private readonly hemisphere = new THREE.HemisphereLight('#cfe3ff', '#6b6254', 1);
   private readonly sun = new THREE.DirectionalLight('#ffffff', 2);
@@ -274,6 +276,7 @@ export class Game {
     if (!this.ballpark.inStance) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
 
+    if (!this.driving) this.ride.hold();
     this.stepVehicles(dt);
     if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact);
@@ -339,6 +342,7 @@ export class Game {
     if (this.ballpark.inStance && (!moving || this.ballpark.walkLocked)) this.input.takeJump(now, 0);
     else {
       const colliders = [...this.nearbyColliders(position.x, position.z, 6), ...this.ballpark.blockers()];
+      this.ride.carry(dt, this.player, colliders);
       this.player.update(
         dt,
         this.wish,
@@ -347,10 +351,14 @@ export class Game {
         (window) => this.input.takeJump(now, window),
         colliders,
       );
+      this.ride.land(this.player, this.everyone);
     }
 
     const park = this.ballpark.update(dt, this.player, this.avatar, interact, moving, this.input.swinging());
-    if (park.stance) this.player.placeAt(park.stance.spot, park.stance.heading);
+    if (park.stance) {
+      this.player.placeAt(park.stance.spot, park.stance.heading);
+      this.ride.clear();
+    }
 
     const { velocity } = this.player;
     this.avatar.root.position.copy(position);
@@ -383,7 +391,7 @@ export class Game {
     for (const vehicle of fleet.all) everyone.push(vehicle);
     for (const vehicle of traffic.vehicles) everyone.push(vehicle);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
-    if (!driving) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
+    if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
     traffic.update(dt, obstacles, player.position);
     if (driving) {
       const move = this.input.move();
@@ -409,6 +417,7 @@ export class Game {
 
   private enter(vehicle: Vehicle) {
     this.fleet.wake(vehicle);
+    this.ride.clear();
     this.driving = vehicle;
     this.avatar.root.visible = false;
   }
