@@ -1,0 +1,59 @@
+import { Duration, RemovalPolicy, Tags } from 'aws-cdk-lib';
+import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import { Construct } from 'constructs';
+import { fileURLToPath } from 'node:url';
+import type { ApiConstructProps } from './ApiConstructProps.js';
+
+export const API_FUNCTION_NAME = 'open-world-baseball-sim-api';
+
+export class ApiConstruct extends Construct {
+  readonly httpApi: apigwv2.HttpApi;
+  readonly fn: NodejsFunction;
+  readonly domain: apigwv2.DomainName | undefined;
+
+  constructor(scope: Construct, id: string, props: ApiConstructProps) {
+    super(scope, id);
+    Tags.of(this).add('component', 'api');
+
+    this.fn = new NodejsFunction(this, 'Fn', {
+      functionName: API_FUNCTION_NAME,
+      entry: fileURLToPath(new URL('../../../api/src/lambda.ts', import.meta.url)),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: Duration.seconds(29),
+      logGroup: new logs.LogGroup(this, 'FnLogGroup', {
+        logGroupName: `/aws/lambda/${API_FUNCTION_NAME}`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      bundling: { minify: true, sourceMap: true },
+      environment: {
+        TABLE_NAME: props.table.tableName,
+        USER_POOL_ID: props.userPoolId,
+        USER_POOL_CLIENT_ID: props.userPoolClientId,
+        WEB_ORIGINS: props.webOrigins.join(','),
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+    });
+    props.table.grantReadWriteData(this.fn);
+
+    if (props.domainName !== undefined && props.certificate !== undefined) {
+      this.domain = new apigwv2.DomainName(this, 'DomainName', {
+        domainName: props.domainName,
+        certificate: props.certificate,
+      });
+    }
+
+    this.httpApi = new apigwv2.HttpApi(this, 'HttpApi', {
+      apiName: 'open-world-baseball-sim-api',
+      ...(this.domain === undefined ? {} : { defaultDomainMapping: { domainName: this.domain } }),
+      defaultIntegration: new HttpLambdaIntegration('DefaultIntegration', this.fn),
+    });
+  }
+}

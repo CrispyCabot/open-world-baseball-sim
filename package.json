@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "packages/*",
+    "api",
     "app",
     "infrastructure"
   ],
@@ -11,11 +12,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/shared/tsconfig.json --noEmit && tsc -p infrastructure/tsconfig.json --noEmit && tsc -p app/tsconfig.json --noEmit",
+    "typecheck": "tsc --build && tsc -p infrastructure/tsconfig.json --noEmit && tsc -p app/tsconfig.json --noEmit",
     "build": "npm run build --workspaces --if-present",
-    "dev": "npm run dev --workspace @owbs/app"
+    "dev:env": "node scripts/write-dev-env.mjs",
+    "dev:api": "tsx watch --env-file-if-exists=.env.local api/src/dev-server.ts",
+    "dev:app": "npm run dev --workspace @owbs/app",
+    "dev": "concurrently -n api,app -c cyan,magenta \"npm:dev:api\" \"npm:dev:app\""
   },
   "devDependencies": {
+    "concurrently": "^9.2.4",
     "tsx": "^4.23.1",
     "typescript": "^5.9.3"
   }

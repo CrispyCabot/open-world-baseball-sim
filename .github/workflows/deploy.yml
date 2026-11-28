@@ -41,6 +41,9 @@ jobs:
               --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
           }
           {
+            echo "api_url=$(read_output ApiUrl)"
+            echo "user_pool_id=$(read_output UserPoolId)"
+            echo "client_id=$(read_output UserPoolClientId)"
             echo "web_bucket=$(read_output WebBucketName)"
             echo "distribution_id=$(read_output DistributionId)"
             echo "web_url=$(read_output WebUrl)"
@@ -49,6 +52,10 @@ jobs:
 
       - name: Build site
         run: npm run build --workspace @owbs/app
+        env:
+          VITE_API_URL: ${{ steps.outputs.outputs.api_url }}
+          VITE_USER_POOL_ID: ${{ steps.outputs.outputs.user_pool_id }}
+          VITE_USER_POOL_CLIENT_ID: ${{ steps.outputs.outputs.client_id }}
 
       - name: Publish
         run: |
@@ -64,6 +71,7 @@ jobs:
         run: |
           {
             echo "Deployed to ${{ steps.outputs.outputs.web_url }}"
+            echo "API at ${{ steps.outputs.outputs.api_url }}"
             echo
             echo "Name servers for the open-world-baseball-sim NS records: ${{ steps.outputs.outputs.name_servers }}"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,38 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import type { AuthedEnv } from './AuthedEnv.js';
+import { cognitoVerifier, createAuthMiddleware } from './auth.js';
+import { errorHandler, notFound } from './errors.js';
+import { registerProfileRoutes } from './routes/profiles.js';
+
+// The last two are the WebView origins of the Capacitor Android app, depending on its scheme setting.
+const FIXED_ORIGINS = ['http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
+
+function allowedOrigins(): Set<string> {
+  const configured = (process.env.WEB_ORIGINS ?? '').split(',').map((o) => o.trim());
+  return new Set([...configured.filter((o) => o !== ''), ...FIXED_ORIGINS]);
+}
+
+export function createApp(): Hono<AuthedEnv> {
+  const app = new Hono<AuthedEnv>();
+  const origins = allowedOrigins();
+
+  app.use(
+    '*',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowHeaders: ['Authorization', 'Content-Type'],
+    }),
+  );
+
+  const requireAuth = createAuthMiddleware(cognitoVerifier());
+  app.use('*', requireAuth);
+
+  app.get('/health', (c) => c.json({ status: 'ok' }));
+  registerProfileRoutes(app);
+
+  app.notFound(notFound);
+  app.onError(errorHandler);
+  return app;
+}
