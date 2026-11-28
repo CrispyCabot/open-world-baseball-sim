@@ -1,7 +1,4 @@
-import type { Vehicle } from './Vehicle.js';
-
-/** What a driven vehicle needs from the world around it. */
+/** What a vehicle needs from the world around it while it moves; crashes are worked out separately. */
 export interface VehicleWorld {
-  blocked(vehicle: Vehicle): boolean;
   ground(x: number, z: number, y: number): number;
 }

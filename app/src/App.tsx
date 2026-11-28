@@ -42,6 +42,11 @@ function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+function healthTone(health: number, onFire: boolean): string {
+  if (onFire || health < 30) return 'bad';
+  return health < 65 ? 'worn' : 'good';
+}
+
 export function App() {
   const account = useAccount();
   const profiles = useProfiles(account);
@@ -337,6 +342,12 @@ export function App() {
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
           {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
+          {playing && status && status.vehicleHealth !== null && (
+            <span className={`game__health game__health--${healthTone(status.vehicleHealth, status.onFire)}`}>
+              <span className="game__health-bar" style={{ width: `${status.vehicleHealth}%` }} />
+              <span className="game__health-label">{status.onFire ? 'On fire' : `Vehicle ${status.vehicleHealth}%`}</span>
+            </span>
+          )}
           <span className="game__spacer" />
           {playing && (
             <>

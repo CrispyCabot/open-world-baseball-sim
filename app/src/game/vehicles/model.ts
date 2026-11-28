@@ -20,6 +20,11 @@ export const vehicleMaterials: Record<Layer, THREE.MeshStandardMaterial> = {
   taillight: new THREE.MeshStandardMaterial({ color: '#a3201b', emissive: '#ff2a1a', emissiveIntensity: 0.3 }),
 };
 
+/** Swapped onto a burnt-out wreck's glass and lights; the body keeps its own scorched vertex colours. */
+export const charredMaterial = new THREE.MeshStandardMaterial({ color: '#141312', roughness: 0.95, metalness: 0.1 });
+
+export const CHAR_COLOR = new THREE.Color('#1d1a17');
+
 export function setVehicleNight(night: boolean) {
   vehicleMaterials.headlight.emissiveIntensity = night ? 2 : 0.4;
   vehicleMaterials.taillight.emissiveIntensity = night ? 1.5 : 0.3;
@@ -58,12 +63,18 @@ export function wheelGeometry(radius: number): THREE.BufferGeometry {
   return mergeGeometries([tire, hub]);
 }
 
-export function partsGeometry(parts: BodyPart[], width: number, paint: string): Partial<Record<Layer, THREE.BufferGeometry>> {
+function segments(size: number, cell: number): number {
+  return cell > 0 ? Math.max(1, Math.round(size / cell)) : 1;
+}
+
+/** cell above 0 splits every box into pieces about that size, so the body can be crumpled where it is hit. */
+export function partsGeometry(parts: BodyPart[], width: number, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
   const paintColor = new THREE.Color(paint);
   const buckets = new Map<Layer, THREE.BufferGeometry[]>();
   for (const part of parts) {
     const [x0, x1] = part.x ?? [-width / 2, width / 2];
-    const geometry = new THREE.BoxGeometry(x1 - x0, part.y[1] - part.y[0], part.z[1] - part.z[0]).translate(
+    const [w, h, d] = [x1 - x0, part.y[1] - part.y[0], part.z[1] - part.z[0]];
+    const geometry = new THREE.BoxGeometry(w, h, d, segments(w, cell), segments(h, cell), segments(d, cell)).translate(
       (x0 + x1) / 2,
       (part.y[0] + part.y[1]) / 2,
       (part.z[0] + part.z[1]) / 2,
@@ -87,8 +98,8 @@ export function wheelSpots(axles: number[], width: number, radius: number): [num
 }
 
 /** Every layer of a vehicle with its wheels merged in, for parked or background vehicles that never animate. */
-export function staticGeometry(spec: VehicleSpec, paint: string): Partial<Record<Layer, THREE.BufferGeometry>> {
-  const layers = partsGeometry(spec.parts, spec.width, paint);
+export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
+  const layers = partsGeometry(spec.parts, spec.width, paint, cell);
   const wheel = wheelGeometry(spec.wheelRadius);
   const wheels = wheelSpots([spec.frontAxle, ...spec.rearAxles], spec.width, spec.wheelRadius).map(([x, y, z]) =>
     wheel.clone().translate(x, y, z),
@@ -97,10 +108,10 @@ export function staticGeometry(spec: VehicleSpec, paint: string): Partial<Record
   return layers;
 }
 
-export function trailerStaticGeometry(spec: VehicleSpec, paint: string): Partial<Record<Layer, THREE.BufferGeometry>> {
+export function trailerStaticGeometry(spec: VehicleSpec, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
   const trailer = spec.trailer;
   if (!trailer) return {};
-  const layers = partsGeometry(trailer.parts, trailer.width, paint);
+  const layers = partsGeometry(trailer.parts, trailer.width, paint, cell);
   const wheel = wheelGeometry(trailer.wheelRadius);
   const wheels = wheelSpots(trailer.axles, trailer.width, trailer.wheelRadius).map(([x, y, z]) => wheel.clone().translate(x, y, z));
   layers.body = mergeGeometries([layers.body, ...wheels].filter((g): g is THREE.BufferGeometry => !!g));

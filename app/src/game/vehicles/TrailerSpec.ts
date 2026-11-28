@@ -8,5 +8,6 @@ export interface TrailerSpec {
   kingpin: number;
   axles: number[];
   wheelRadius: number;
+  mass: number;
   parts: BodyPart[];
 }

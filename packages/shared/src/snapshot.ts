@@ -5,12 +5,30 @@ const finite = z.number().finite();
 
 export const SNAPSHOT_VERSION = 1;
 
+/** A crumple pressed into a vehicle, in the local space of its cab or trailer. */
+export const dentSchema = z.object({
+  trailer: z.boolean(),
+  x: finite,
+  y: finite,
+  z: finite,
+  dx: finite,
+  dz: finite,
+  depth: finite.min(0),
+  radius: finite.min(0),
+});
+export type DentRecord = z.infer<typeof dentSchema>;
+
+export const MAX_SAVED_DENTS = 12;
+
 export const vehiclePoseSchema = z.object({
   id: z.number().int().min(0),
   x: finite,
   y: finite,
   z: finite,
   heading: finite,
+  damage: finite.min(0).max(100).default(0),
+  wrecked: z.boolean().default(false),
+  dents: z.array(dentSchema).max(MAX_SAVED_DENTS).default([]),
 });
 export type VehiclePose = z.infer<typeof vehiclePoseSchema>;
 

@@ -1,8 +1,23 @@
+import { type DentRecord, MAX_SAVED_DENTS } from '@owbs/shared';
 import * as THREE from 'three';
 import type { BodyPart } from './BodyPart.js';
+import { crumple } from './crumple.js';
+import { wear } from './damage.js';
 import type { Drive } from './Drive.js';
-import { type Layer, layerMeshes, partsGeometry, staticGeometry, trailerStaticGeometry, wheelGeometry, wheelSpots } from './model.js';
+import {
+  CHAR_COLOR,
+  charredMaterial,
+  type Layer,
+  layerMeshes,
+  partsGeometry,
+  staticGeometry,
+  trailerStaticGeometry,
+  vehicleMaterials,
+  wheelGeometry,
+  wheelSpots,
+} from './model.js';
 import type { Rect } from './Rect.js';
+import { distanceToRect } from './rectMath.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 import type { VehicleWorld } from './VehicleWorld.js';
 
@@ -14,6 +29,13 @@ const MAX_JACKKNIFE = 1.35;
 const DRIFT_SPEED = 5;
 const HANDBRAKE_DRAG = 4;
 const DRIFT_YAW = 3;
+/** Size of the pieces a live model's boxes are cut into, so a dent has vertices to move. */
+const DETAIL = 0.42;
+const PARKED_BRAKE = 4.5;
+const WRECK_BRAKE = 9;
+const SIDE_GRIP = 7.5;
+const GRAVITY = 18;
+const REST = 0.03;
 
 interface Slice {
   z0: number;
@@ -36,6 +58,10 @@ function approach(current: number, target: number, step: number): number {
   return current < target ? Math.min(target, current + step) : Math.max(target, current - step);
 }
 
+function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 export class Vehicle {
   x = 0;
   z = 0;
@@ -46,17 +72,56 @@ export class Vehicle {
   steer = 0;
   /** Sideways speed, to the left, while the rear end is sliding. */
   slip = 0;
+  /** Extra yaw rate (rad/s) from being hit, on top of what the steering does. */
+  spin = 0;
+  /** Total yaw rate last step, for working out how fast a corner is moving in a crash. */
+  yawRate = 0;
   /** How well the tyres hold the road: 1 is full grip, lower while the handbrake breaks the rear loose. */
   traction = 1;
+  damage = 0;
+  /** Seconds on fire, or -1. */
+  burnTime = -1;
+  /** Seconds the fire burns before the tank goes. */
+  fuse = 0;
+  /** Seconds since it exploded, or -1 while it is still a vehicle. */
+  wreckTime = -1;
+  /** The biggest change in speed a crash gave it since someone last looked. */
+  jolt = 0;
+  /** Moved along a traffic route rather than by physics. */
+  cruising = false;
+  /** Drawn as part of the merged parked mesh, so it has to be woken before it can move or crumple. */
+  baked = false;
+  /** Collision bookkeeping, set fresh every pass. */
+  stamp = 0;
+  order = 0;
+  readonly mass: number;
+  readonly inertia: number;
+  /** Radius round the cab's centre that covers the whole rig. */
+  readonly reach: number;
+  readonly dents: DentRecord[] = [];
   readonly colliders: THREE.Box3[] = [];
   readonly height: number;
+  readonly rects: Rect[];
   object: THREE.Group | null = null;
+  private readonly cabShape: Rect;
+  private readonly trailerShape: Rect | null;
   private readonly cabSlices: Slice[];
   private readonly trailerSlices: Slice[];
+  private readonly pull = Math.random() < 0.5 ? -1 : 1;
   private cab: THREE.Group | null = null;
   private trailer: THREE.Group | null = null;
   private readonly spinning: THREE.Object3D[] = [];
   private readonly steering: THREE.Object3D[] = [];
+  private readonly wheels: THREE.Object3D[] = [];
+  private readonly paintColors = new Map<THREE.BufferAttribute, Float32Array>();
+  private scorched = 0;
+  private hop = 0;
+  private hopSpeed = 0;
+  private sink = 0;
+  private tiltX = 0;
+  private tiltZ = 0;
+  private readonly hitch = new THREE.Vector2();
+  private readonly centre = new THREE.Vector2();
 
   constructor(
     readonly spec: VehicleSpec,
@@ -65,6 +130,15 @@ export class Vehicle {
     this.cabSlices = profile(spec.parts, spec.length);
     this.trailerSlices = spec.trailer ? profile(spec.trailer.parts, spec.trailer.length) : [];
     this.height = Math.max(...this.cabSlices.map((slice) => slice.top));
+    const trailer = spec.trailer;
+    this.mass = spec.mass + (trailer?.mass ?? 0);
+    const back = trailer ? -trailer.hitch + trailer.kingpin + trailer.length / 2 : spec.length / 2;
+    const rigLength = spec.length / 2 + back;
+    this.inertia = (this.mass * (rigLength * rigLength + spec.width * spec.width)) / 12;
+    this.reach = Math.max(spec.length / 2, back) + spec.width / 2 + 0.2;
+    this.cabShape = { x: 0, z: 0, hx: spec.width / 2, hz: spec.length / 2, heading: 0 };
+    this.trailerShape = trailer ? { x: 0, z: 0, hx: trailer.width / 2, hz: trailer.length / 2, heading: 0 } : null;
+    this.rects = this.trailerShape ? [this.cabShape, this.trailerShape] : [this.cabShape];
   }
 
   setPose(x: number, z: number, heading: number, y = 0) {
@@ -77,19 +151,23 @@ export class Vehicle {
   }
 
   get cabRect(): Rect {
-    return { x: this.x, z: this.z, hx: this.spec.width / 2, hz: this.spec.length / 2, heading: this.heading };
+    return this.cabShape;
   }
 
   get trailerRect(): Rect | null {
-    const trailer = this.spec.trailer;
-    if (!trailer) return null;
-    const centre = this.trailerCentre();
-    return { x: centre.x, z: centre.y, hx: trailer.width / 2, hz: trailer.length / 2, heading: this.trailerHeading };
+    return this.trailerShape;
   }
 
-  get rects(): Rect[] {
-    const trailer = this.trailerRect;
-    return trailer ? [this.cabRect, trailer] : [this.cabRect];
+  get burning(): boolean {
+    return this.burnTime >= 0 && this.wreckTime < 0;
+  }
+
+  get wrecked(): boolean {
+    return this.wreckTime >= 0;
+  }
+
+  get moving(): boolean {
+    return Math.abs(this.speed) > REST || Math.abs(this.slip) > REST || Math.abs(this.spin) > REST;
   }
 
   /** Points along the centre line of every part of the rig, for traffic to stop short of. */
@@ -118,12 +196,12 @@ export class Vehicle {
     return baked;
   }
 
-  /** A model with its wheels baked in, or with spinning and steering wheels when articulated. */
+  /** A model that can crumple, with its wheels baked in, or with spinning and steering wheels when articulated. */
   build(articulated: boolean): THREE.Group {
     const object = new THREE.Group();
     const cab = new THREE.Group();
     if (articulated) {
-      cab.add(...layerMeshes(partsGeometry(this.spec.parts, this.spec.width, this.paint)));
+      cab.add(...layerMeshes(partsGeometry(this.spec.parts, this.spec.width, this.paint, DETAIL)));
       const wheel = wheelGeometry(this.spec.wheelRadius);
       for (const [x, y, z] of wheelSpots([this.spec.frontAxle, ...this.spec.rearAxles], this.spec.width, this.spec.wheelRadius)) {
         const [mesh] = layerMeshes({ body: wheel });
@@ -133,16 +211,17 @@ export class Vehicle {
         pivot.add(mesh);
         cab.add(pivot);
         this.spinning.push(mesh);
+        this.wheels.push(pivot);
         if (z === this.spec.frontAxle) this.steering.push(pivot);
       }
     } else {
-      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint)));
+      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint, DETAIL)));
     }
     object.add(cab);
     this.cab = cab;
     if (this.spec.trailer) {
       const trailer = new THREE.Group();
-      trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint)));
+      trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint, DETAIL)));
       object.add(trailer);
       this.trailer = trailer;
     }
@@ -161,6 +240,8 @@ export class Vehicle {
     this.trailer = null;
     this.spinning.length = 0;
     this.steering.length = 0;
+    this.wheels.length = 0;
+    this.paintColors.clear();
   }
 
   /** The direction the body is actually travelling, between where it points and where it slides. */
@@ -172,24 +253,29 @@ export class Vehicle {
     this.speed = 0;
     this.steer = 0;
     this.slip = 0;
+    this.spin = 0;
+    this.yawRate = 0;
     this.traction = 1;
   }
 
   drive(dt: number, control: Drive, world: VehicleWorld) {
     const { spec } = this;
-    const before = { x: this.x, z: this.z, y: this.y, heading: this.heading, trailerHeading: this.trailerHeading };
+    const worn = this.burning ? 1 : wear(this.damage);
+    const maxSpeed = spec.maxSpeed * (1 - 0.45 * worn);
+    const acceleration = spec.acceleration * (1 - 0.4 * worn);
     const drifting = control.handbrake && Math.abs(this.speed) > DRIFT_SPEED;
 
     if (control.handbrake && !drifting) this.speed = approach(this.speed, 0, BRAKE * 1.2 * dt);
     else {
       if (control.throttle > 0.05) {
-        this.speed = this.speed < -0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + spec.acceleration * control.throttle * dt;
+        this.speed = this.speed < -0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + acceleration * control.throttle * dt;
       } else if (control.throttle < -0.05) {
-        this.speed = this.speed > 0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + spec.acceleration * 0.6 * control.throttle * dt;
+        this.speed = this.speed > 0.3 ? approach(this.speed, 0, BRAKE * dt) : this.speed + acceleration * 0.6 * control.throttle * dt;
       } else this.speed = approach(this.speed, 0, COAST * dt);
       if (drifting) this.speed = approach(this.speed, 0, HANDBRAKE_DRAG * dt);
     }
-    this.speed = THREE.MathUtils.clamp(this.speed, -REVERSE_SPEED, spec.maxSpeed);
+    if (this.speed > maxSpeed) this.speed = approach(this.speed, maxSpeed, BRAKE * dt);
+    this.speed = Math.max(this.speed, -REVERSE_SPEED);
     this.speed -= this.speed * Math.abs(this.speed) * 0.0009 * dt;
 
     const looseness = THREE.MathUtils.clamp((14 - spec.length) / 9, 0.3, 1);
@@ -199,15 +285,18 @@ export class Vehicle {
     const loose = 1 - this.traction;
 
     const grip = 1 / (1 + Math.abs(this.speed) / 14);
-    this.steer = approach(this.steer, -control.steer * spec.maxSteer * grip, (3 + 3 * loose) * dt);
+    const steer = THREE.MathUtils.clamp(control.steer + this.pull * worn * 0.22, -1, 1);
+    this.steer = approach(this.steer, -steer * spec.maxSteer * (1 - 0.3 * worn) * grip, (3 + 3 * loose) * dt);
 
     const rear = spec.rearAxles.reduce((sum, axle) => sum + axle, 0) / spec.rearAxles.length;
     const wheelbase = spec.frontAxle - rear;
     const bicycle = (this.speed * Math.tan(this.steer)) / wheelbase;
     let yaw = bicycle * (1 + 0.9 * loose);
     if (loose > 0.01) yaw = THREE.MathUtils.clamp(yaw, -Math.max(Math.abs(bicycle), DRIFT_YAW), Math.max(Math.abs(bicycle), DRIFT_YAW));
-    const turn = yaw * dt;
+    const turn = (yaw + this.spin) * dt;
+    this.yawRate = yaw + this.spin;
 
+    this.storeHitch();
     const pivot = THREE.MathUtils.lerp(rear, spec.frontAxle, 0.7 * loose);
     const fx = Math.sin(this.heading);
     const fz = Math.cos(this.heading);
@@ -217,54 +306,239 @@ export class Vehicle {
     this.x = px - Math.sin(this.heading) * pivot;
     this.z = pz - Math.cos(this.heading) * pivot;
 
-    const kept = turn * loose;
-    const forward = this.speed;
-    this.speed = forward * Math.cos(kept) + this.slip * Math.sin(kept);
-    this.slip = -forward * Math.sin(kept) + this.slip * Math.cos(kept);
+    this.keepMomentum(yaw * dt * loose + this.spin * dt);
     this.slip *= Math.exp(-THREE.MathUtils.lerp(1.2, 14, this.traction) * dt);
     if (Math.abs(this.slip) < 0.02) this.slip = 0;
+    this.spin *= Math.exp(-(1.5 + 3 * this.traction) * dt);
 
-    const trailer = spec.trailer;
-    if (trailer) {
-      const pull = trailer.kingpin - trailer.axles.reduce((sum, axle) => sum + axle, 0) / trailer.axles.length;
-      const bend = Math.atan2(Math.sin(this.heading - this.trailerHeading), Math.cos(this.heading - this.trailerHeading));
-      this.trailerHeading += ((this.speed * Math.sin(bend)) / pull) * dt;
-      const after = Math.atan2(Math.sin(this.heading - this.trailerHeading), Math.cos(this.heading - this.trailerHeading));
-      if (Math.abs(after) > MAX_JACKKNIFE) this.trailerHeading = this.heading - Math.sign(after) * MAX_JACKKNIFE;
-    }
-
+    this.followTrailer();
     this.y = approach(this.y, world.ground(this.x, this.z, this.y), 2.5 * dt);
-    if (world.blocked(this)) {
-      Object.assign(this, before);
-      this.speed = Math.abs(this.speed) > 2 ? -this.speed * 0.25 : 0;
-      this.slip *= -0.2;
-    }
-
     for (const wheel of this.spinning) wheel.rotation.x += (this.speed * dt) / spec.wheelRadius;
     for (const pivot of this.steering) pivot.rotation.y = this.steer;
     this.refresh();
   }
 
-  private trailerCentre(): THREE.Vector2 {
+  /** Rolls and slides with nobody at the wheel, braked as if parked, until the tyres scrub it to a stop. */
+  coast(dt: number, world: VehicleWorld) {
+    if (!this.moving) {
+      this.speed = 0;
+      this.slip = 0;
+      this.spin = 0;
+      this.yawRate = 0;
+      return;
+    }
+    const brake = this.wrecked ? WRECK_BRAKE : PARKED_BRAKE;
+    this.speed = approach(this.speed, 0, brake * dt);
+    this.slip = approach(this.slip, 0, SIDE_GRIP * dt);
+    const lever = this.inertia / this.mass / (this.reach * 0.5);
+    this.spin = approach(this.spin, 0, ((SIDE_GRIP * 0.8) / lever) * dt);
+    this.yawRate = this.spin;
+
+    this.storeHitch();
+    const turn = this.spin * dt;
+    this.heading += turn;
+    this.keepMomentum(turn);
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    this.x += (fx * this.speed + fz * this.slip) * dt;
+    this.z += (fz * this.speed - fx * this.slip) * dt;
+    this.followTrailer();
+    this.y = approach(this.y, world.ground(this.x, this.z, this.y), 2.5 * dt);
+    for (const wheel of this.spinning) wheel.rotation.x += (this.speed * dt) / this.spec.wheelRadius;
+    this.refresh();
+  }
+
+  /** Velocity of a point offset (rx, rz) from the cab's centre. */
+  velocityAt(rx: number, rz: number, out: THREE.Vector2): THREE.Vector2 {
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    return out.set(fx * this.speed + fz * this.slip + this.yawRate * rz, fz * this.speed - fx * this.slip - this.yawRate * rx);
+  }
+
+  applyImpulse(px: number, pz: number, rx: number, rz: number) {
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    const vx = px / this.mass;
+    const vz = pz / this.mass;
+    this.speed += vx * fx + vz * fz;
+    this.slip += vx * fz - vz * fx;
+    const turn = (px * rz - pz * rx) / this.inertia;
+    this.spin += turn;
+    this.yawRate += turn;
+  }
+
+  shift(dx: number, dz: number) {
+    this.x += dx;
+    this.z += dz;
+    this.refresh();
+  }
+
+  /** Crumples whichever of the cab or trailer is nearest the world point, pushing in along (dx, dz). */
+  dent(x: number, z: number, y: number, dx: number, dz: number, depth: number, radius: number) {
+    const trailer = this.trailerShape;
+    const onTrailer = !!trailer && distanceToRect(trailer, x, z) < distanceToRect(this.cabShape, x, z);
+    const rect = onTrailer && trailer ? trailer : this.cabShape;
+    const c = Math.cos(rect.heading);
+    const s = Math.sin(rect.heading);
+    const ox = x - rect.x;
+    const oz = z - rect.z;
+    const dent: DentRecord = {
+      trailer: onTrailer,
+      x: ox * c - oz * s,
+      y,
+      z: ox * s + oz * c,
+      dx: dx * c - dz * s,
+      dz: dx * s + dz * c,
+      depth,
+      radius,
+    };
+    if (this.applyDent(dent) && this.dents.length < MAX_SAVED_DENTS) this.dents.push(dent);
+  }
+
+  /** Darkens the paint towards charcoal, 0 untouched to 1 burnt out. */
+  scorch(amount: number) {
+    if (amount < this.scorched + 0.04 && amount < 1) return;
+    this.scorched = amount;
+    for (const group of [this.cab, this.trailer]) {
+      group?.traverse((child) => {
+        if (!(child instanceof THREE.Mesh) || child.material !== vehicleMaterials.body) return;
+        const color = child.geometry.getAttribute('color');
+        if (!(color instanceof THREE.BufferAttribute)) return;
+        const array = color.array as Float32Array;
+        let original = this.paintColors.get(color);
+        if (!original) {
+          original = array.slice();
+          this.paintColors.set(color, original);
+        }
+        for (let i = 0; i < array.length; i += 3) {
+          array[i] = THREE.MathUtils.lerp(original[i] ?? 0, CHAR_COLOR.r, amount);
+          array[i + 1] = THREE.MathUtils.lerp(original[i + 1] ?? 0, CHAR_COLOR.g, amount);
+          array[i + 2] = THREE.MathUtils.lerp(original[i + 2] ?? 0, CHAR_COLOR.b, amount);
+        }
+        color.needsUpdate = true;
+      });
+    }
+  }
+
+  /** Turns it into a burnt-out hulk: charred, sitting on flat tyres, glass and lights gone dark. */
+  wreck(blown: boolean) {
+    this.wreckTime = 0;
+    this.cruising = false;
+    this.scorch(1);
+    for (const group of [this.cab, this.trailer]) {
+      group?.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material !== vehicleMaterials.body) child.material = charredMaterial;
+      });
+    }
+    this.sink = 0.16;
+    this.tiltX = (Math.random() - 0.5) * 0.06;
+    this.tiltZ = (Math.random() - 0.5) * 0.08;
+    if (blown) this.hopSpeed = 4 + 4000 / this.mass;
+    this.refresh();
+  }
+
+  /** Puts back what a save remembers: the damage, every dent and, if it blew up, the hulk. */
+  restoreDamage(damage: number, wrecked: boolean, dents: readonly DentRecord[]) {
+    this.damage = damage;
+    for (const dent of dents) {
+      if (this.applyDent(dent) && this.dents.length < MAX_SAVED_DENTS) this.dents.push(dent);
+    }
+    if (wrecked) {
+      this.wreck(false);
+      this.wreckTime = Infinity;
+    }
+  }
+
+  /** The hop and fall of a hulk thrown up by its own explosion. */
+  animate(dt: number) {
+    if (this.hop <= 0 && this.hopSpeed <= 0) return;
+    this.hopSpeed -= GRAVITY * dt;
+    this.hop += this.hopSpeed * dt;
+    if (this.hop <= 0) {
+      this.hop = 0;
+      this.hopSpeed = this.hopSpeed < -3 ? -this.hopSpeed * 0.25 : 0;
+    }
+    this.refresh();
+  }
+
+  private applyDent(dent: DentRecord): boolean {
+    const group = dent.trailer ? this.trailer : this.cab;
+    if (!group) return false;
+    const width = dent.trailer ? (this.spec.trailer?.width ?? this.spec.width) : this.spec.width;
+    const length = dent.trailer ? (this.spec.trailer?.length ?? this.spec.length) : this.spec.length;
+    const limit = 0.35 * (Math.abs(dent.dx) * (width / 2) + Math.abs(dent.dz) * (length / 2));
+    let moved = false;
+    for (const child of group.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      moved = crumple(child.geometry, dent.x, dent.y, dent.z, dent.dx, dent.dz, dent.depth, dent.radius, limit) || moved;
+    }
+    if (!dent.trailer) {
+      for (const wheel of this.wheels) {
+        const reach = Math.hypot(wheel.position.x - dent.x, wheel.position.z - dent.z);
+        if (reach < dent.radius) wheel.rotation.z += (Math.random() - 0.5) * dent.depth * 0.6 * (1 - reach / dent.radius);
+      }
+    }
+    return moved;
+  }
+
+  private storeHitch() {
     const trailer = this.spec.trailer;
-    if (!trailer) return new THREE.Vector2(this.x, this.z);
+    if (trailer) this.hitch.set(this.x + Math.sin(this.heading) * trailer.hitch, this.z + Math.cos(this.heading) * trailer.hitch);
+  }
+
+  /** The trailer's axles roll towards wherever the hitch has gone, as a real one does. */
+  private followTrailer() {
+    const trailer = this.spec.trailer;
+    if (!trailer) return;
+    const pull = trailer.kingpin - trailer.axles.reduce((sum, axle) => sum + axle, 0) / trailer.axles.length;
+    const ax = this.hitch.x - Math.sin(this.trailerHeading) * pull;
+    const az = this.hitch.y - Math.cos(this.trailerHeading) * pull;
     const hx = this.x + Math.sin(this.heading) * trailer.hitch;
     const hz = this.z + Math.cos(this.heading) * trailer.hitch;
-    return new THREE.Vector2(hx - Math.sin(this.trailerHeading) * trailer.kingpin, hz - Math.cos(this.trailerHeading) * trailer.kingpin);
+    if (Math.hypot(hx - ax, hz - az) > 1e-6) this.trailerHeading = Math.atan2(hx - ax, hz - az);
+    const bend = wrapAngle(this.heading - this.trailerHeading);
+    if (Math.abs(bend) > MAX_JACKKNIFE) this.trailerHeading = this.heading - Math.sign(bend) * MAX_JACKKNIFE;
+  }
+
+  /** After the body turns by `turn`, rotates speed and slip back so its velocity in the world stays put. */
+  private keepMomentum(turn: number) {
+    if (turn === 0) return;
+    const forward = this.speed;
+    this.speed = forward * Math.cos(turn) + this.slip * Math.sin(turn);
+    this.slip = -forward * Math.sin(turn) + this.slip * Math.cos(turn);
+  }
+
+  private trailerCentre(): THREE.Vector2 {
+    const trailer = this.spec.trailer;
+    if (!trailer) return this.centre.set(this.x, this.z);
+    const hx = this.x + Math.sin(this.heading) * trailer.hitch;
+    const hz = this.z + Math.cos(this.heading) * trailer.hitch;
+    return this.centre.set(hx - Math.sin(this.trailerHeading) * trailer.kingpin, hz - Math.cos(this.trailerHeading) * trailer.kingpin);
   }
 
   private refresh() {
+    const lift = this.hop - this.sink;
     if (this.cab) {
-      this.cab.position.set(this.x, this.y, this.z);
-      this.cab.rotation.y = this.heading;
+      this.cab.position.set(this.x, this.y + lift, this.z);
+      this.cab.rotation.set(this.tiltX, this.heading, this.tiltZ);
     }
-    const centre = this.trailerCentre();
-    if (this.trailer) {
-      this.trailer.position.set(centre.x, this.y, centre.y);
-      this.trailer.rotation.y = this.trailerHeading;
-    }
+    const cab = this.cabShape;
+    cab.x = this.x;
+    cab.z = this.z;
+    cab.heading = this.heading;
     let used = this.addSlices(this.cabSlices, this.x, this.z, this.heading, this.spec.width, 0);
-    if (this.spec.trailer) used = this.addSlices(this.trailerSlices, centre.x, centre.y, this.trailerHeading, this.spec.trailer.width, used);
+    const trailer = this.trailerShape;
+    if (trailer && this.spec.trailer) {
+      const centre = this.trailerCentre();
+      trailer.x = centre.x;
+      trailer.z = centre.y;
+      trailer.heading = this.trailerHeading;
+      if (this.trailer) {
+        this.trailer.position.set(centre.x, this.y + lift, centre.y);
+        this.trailer.rotation.set(-this.tiltX, this.trailerHeading, -this.tiltZ);
+      }
+      used = this.addSlices(this.trailerSlices, centre.x, centre.y, this.trailerHeading, this.spec.trailer.width, used);
+    }
     this.colliders.length = used;
   }
 
@@ -281,7 +555,7 @@ export class Vehicle {
       const cz = z + fz * mid;
       const box = this.colliders[index] ?? new THREE.Box3();
       box.min.set(cx - ex, this.y, cz - ez);
-      box.max.set(cx + ex, this.y + slice.top, cz + ez);
+      box.max.set(cx + ex, this.y + slice.top - this.sink, cz + ez);
       this.colliders[index++] = box;
     }
     return index;

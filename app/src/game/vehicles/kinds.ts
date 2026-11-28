@@ -38,6 +38,7 @@ const boxTrailer: TrailerSpec = {
   kingpin: 5.75,
   axles: [-4.9, -6.1],
   wheelRadius: 0.52,
+  mass: 9000,
   parts: [
     { z: [-6.75, 6.75], y: [1.25, 4.0], finish: 'cargo' },
     { z: [-6.75, 6.75], y: [1.05, 1.25], finish: 'dark' },
@@ -68,6 +69,7 @@ const specs: VehicleSpec[] = [
     acceleration: 10,
     maxSteer: 0.62,
     parkingWeight: 5,
+    mass: 1500,
   },
   {
     kind: 'suv',
@@ -90,6 +92,7 @@ const specs: VehicleSpec[] = [
     acceleration: 9,
     maxSteer: 0.6,
     parkingWeight: 4,
+    mass: 2100,
   },
   {
     kind: 'pickup',
@@ -114,6 +117,7 @@ const specs: VehicleSpec[] = [
     acceleration: 8.5,
     maxSteer: 0.58,
     parkingWeight: 3,
+    mass: 2300,
   },
   {
     kind: 'boxTruck',
@@ -136,6 +140,7 @@ const specs: VehicleSpec[] = [
     acceleration: 5.5,
     maxSteer: 0.55,
     parkingWeight: 1.2,
+    mass: 7000,
   },
   {
     kind: 'bus',
@@ -158,6 +163,7 @@ const specs: VehicleSpec[] = [
     acceleration: 3.8,
     maxSteer: 0.6,
     parkingWeight: 0.8,
+    mass: 12500,
   },
   {
     kind: 'semi',
@@ -173,6 +179,7 @@ const specs: VehicleSpec[] = [
     acceleration: 5,
     maxSteer: 0.6,
     parkingWeight: 0.6,
+    mass: 8500,
   },
   {
     kind: 'semiTrailer',
@@ -188,6 +195,7 @@ const specs: VehicleSpec[] = [
     acceleration: 3.6,
     maxSteer: 0.6,
     parkingWeight: 0.6,
+    mass: 8500,
     trailer: boxTrailer,
   },
 ];

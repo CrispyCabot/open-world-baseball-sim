@@ -2,7 +2,9 @@
 
 A third-person open-world city game in the browser, served at
 `open-world-baseball-sim.chrisbridewell.dev`. Walk, drive any parked vehicle,
-drift, and take batting practice at the ballpark south of the park. Playing
+drift, crash (vehicles shove each other by mass, crumple where they are hit,
+smoke, catch fire and explode), and take batting practice at the ballpark
+south of the park. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
