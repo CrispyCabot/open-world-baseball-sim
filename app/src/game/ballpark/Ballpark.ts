@@ -17,12 +17,15 @@ import type { BallparkStep } from './BallparkStep.js';
 import type { BoardOption } from './BoardOption.js';
 import { createBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
-import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, STANCE, toField, toWorld } from './field.js';
+import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, STANCE, toField, toWorld } from './field.js';
+import { ZONE } from './zone.js';
 
 const REACH = 1.8;
 const BOARD_REACH = 3.2;
 const STEP_OUT = 0.4;
 const STANCE_SETTLE = 0.5;
+const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
+const ZONE_CENTRE = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
 const DIFFICULTY_STEPS: [number, number][] = [
   [3, -10],
   [4, -1],
@@ -94,7 +97,7 @@ export class Ballpark {
     return this.holdingBat ? [this.field.gate] : [];
   }
 
-  hud(power: number): BallparkHud {
+  hud(): BallparkHud {
     const { practice, economy } = this;
     const owned = economy.owns('ballpark');
     return {
@@ -104,7 +107,6 @@ export class Ballpark {
       practicing: practice.practicing,
       timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting,
-      power,
       call: practice.call,
       callId: practice.callId,
       homeRunFeet: practice.homeRunFeet,
@@ -150,10 +152,6 @@ export class Ballpark {
   private say(text: string) {
     this.notice = text;
     this.noticeId++;
-  }
-
-  get charge(): number {
-    return this.practice.charge ?? -1;
   }
 
   choose(option: number) {
@@ -234,6 +232,7 @@ export class Ballpark {
         spot: toWorld(STANCE),
         heading: -Math.PI / 2,
         focus: toWorld(new THREE.Vector3(0.45, 0, -0.4)),
+        view: { from: toWorld(CATCHER_EYE), at: toWorld(ZONE_CENTRE) },
       };
       step.prompt = 'Aim the bat with the mouse, hold left click to load, let go to swing. Walk to step out';
       return step;

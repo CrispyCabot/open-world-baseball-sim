@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import type { CameraView } from './CameraView.js';
 
 const MIN_DISTANCE = 2.2;
 const MAX_DISTANCE = 14;
 const MIN_PITCH = -0.45;
 const MAX_PITCH = 1.25;
+const VIEW_BLEND_TIME = 0.45;
 
 /** Third-person orbit that pulls in when a wall is between it and the player. */
 export class CameraRig {
@@ -17,6 +19,9 @@ export class CameraRig {
   private readonly focus = new THREE.Vector3();
   private readonly ray = new THREE.Ray();
   private readonly hit = new THREE.Vector3();
+  private readonly fixed: CameraView = { from: new THREE.Vector3(), at: new THREE.Vector3() };
+  private readonly lookTarget = new THREE.Vector3();
+  private viewBlend = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -51,7 +56,8 @@ export class CameraRig {
     return new THREE.Vector2(-Math.sin(this.yaw), -Math.cos(this.yaw));
   }
 
-  update(dt: number, target: THREE.Vector3, height: number, obstacles: readonly THREE.Box3[]) {
+  /** Orbits the target; while a fixed view is given the camera eases onto it, and back to the orbit once it is gone. */
+  update(dt: number, target: THREE.Vector3, height: number, obstacles: readonly THREE.Box3[], view: CameraView | null = null) {
     this.idle += dt;
     const lift = height * 0.85 + 0.25;
     this.focus.lerp(new THREE.Vector3(target.x, target.y + lift, target.z), this.focus.lengthSq() === 0 ? 1 : Math.min(1, dt * 14));
@@ -72,6 +78,14 @@ export class CameraRig {
 
     this.camera.position.copy(this.focus).addScaledVector(offset, this.actual);
     this.camera.position.y = Math.max(0.3, this.camera.position.y);
-    this.camera.lookAt(this.focus);
+
+    if (view) {
+      this.fixed.from.copy(view.from);
+      this.fixed.at.copy(view.at);
+    }
+    this.viewBlend = THREE.MathUtils.clamp(this.viewBlend + (view ? dt : -dt) / VIEW_BLEND_TIME, 0, 1);
+    const blend = THREE.MathUtils.smoothstep(this.viewBlend, 0, 1);
+    this.camera.position.lerp(this.fixed.from, blend);
+    this.camera.lookAt(this.lookTarget.lerpVectors(this.focus, this.fixed.at, blend));
   }
 }
