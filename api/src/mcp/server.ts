@@ -65,6 +65,9 @@ function describeProfile(p: Profile) {
     longestHomeRunFeet: snapshot.stats.longestHomeRunFeet,
     battingPracticeSecondsLeft: Math.round(snapshot.practiceSecondsLeft),
     battingDifficulty: snapshot.difficulty ?? DEFAULT_DIFFICULTY,
+    groundBallDifficulty: snapshot.groundBallDifficulty ?? DEFAULT_DIFFICULTY,
+    flyBallDifficulty: snapshot.flyBallDifficulty ?? DEFAULT_DIFFICULTY,
+    throwMode: snapshot.throwMode ?? 'manual',
   };
 }
 
