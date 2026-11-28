@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { PROPERTIES } from './economy.js';
+
+const finite = z.number().finite();
+
+export const SNAPSHOT_VERSION = 1;
+
+export const vehiclePoseSchema = z.object({
+  id: z.number().int().min(0),
+  x: finite,
+  y: finite,
+  z: finite,
+  heading: finite,
+});
+export type VehiclePose = z.infer<typeof vehiclePoseSchema>;
+
+export const batStateSchema = z.object({
+  place: z.enum(['rack', 'ground', 'held']),
+  x: finite,
+  y: finite,
+  z: finite,
+  heading: finite,
+});
+export type BatState = z.infer<typeof batStateSchema>;
+
+/** Everything needed to put a game back exactly where it was saved. */
+export const snapshotSchema = z.object({
+  version: z.literal(SNAPSHOT_VERSION),
+  money: finite.min(0),
+  owned: z.array(z.enum(PROPERTIES)),
+  practiceSecondsLeft: finite.min(0),
+  practicing: z.boolean(),
+  player: z.object({ x: finite, y: finite, z: finite, heading: finite }),
+  camera: z.object({ yaw: finite, pitch: finite, distance: finite }),
+  driving: z.number().int().min(0).nullable(),
+  vehicles: z.array(vehiclePoseSchema).max(500),
+  bat: batStateSchema,
+  night: z.boolean(),
+  minimap: z.boolean(),
+  stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
+  playSeconds: finite.min(0),
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;

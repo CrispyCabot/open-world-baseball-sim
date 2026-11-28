@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@owbs/shared": "*",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "three": "^0.187.0"

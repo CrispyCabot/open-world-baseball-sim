@@ -1,0 +1,69 @@
+import { z } from 'zod';
+
+export const ACTIONS = [
+  'forward',
+  'back',
+  'left',
+  'right',
+  'sprint',
+  'jump',
+  'handbrake',
+  'crouch',
+  'use',
+  'minimap',
+  'night',
+] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export const ACTION_LABELS: Record<Action, string> = {
+  forward: 'Walk forward or throttle',
+  back: 'Walk back or brake',
+  left: 'Walk or steer left',
+  right: 'Walk or steer right',
+  sprint: 'Sprint',
+  jump: 'Jump',
+  handbrake: 'Handbrake and drift',
+  crouch: 'Crouch (hold)',
+  use: 'Use: drive, bat, board',
+  minimap: 'Minimap on or off',
+  night: 'Day or night',
+};
+
+const keyCodes = z.array(z.string().min(1).max(32)).max(3);
+
+export const controlsSchema = z.object({
+  keys: z.object({
+    forward: keyCodes,
+    back: keyCodes,
+    left: keyCodes,
+    right: keyCodes,
+    sprint: keyCodes,
+    jump: keyCodes,
+    handbrake: keyCodes,
+    crouch: keyCodes,
+    use: keyCodes,
+    minimap: keyCodes,
+    night: keyCodes,
+  }),
+  mouseSensitivity: z.number().min(0.2).max(3),
+  invertY: z.boolean(),
+});
+export type Controls = z.infer<typeof controlsSchema>;
+
+export const DEFAULT_CONTROLS: Controls = {
+  keys: {
+    forward: ['KeyW', 'ArrowUp'],
+    back: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'],
+    right: ['KeyD', 'ArrowRight'],
+    sprint: ['ShiftLeft', 'ShiftRight'],
+    jump: ['Space'],
+    handbrake: ['Space'],
+    crouch: ['KeyC'],
+    use: ['KeyE', 'KeyF'],
+    minimap: ['KeyM'],
+    night: ['KeyN'],
+  },
+  mouseSensitivity: 1,
+  invertY: false,
+};
