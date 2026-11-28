@@ -19,3 +19,25 @@ jobs:
       - run: npm run build
       - run: npx cdk synth --quiet
         working-directory: infrastructure
+
+  android:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: android-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      VITE_API_URL: https://api.invalid
+      VITE_USER_POOL_ID: us-east-1_placeholder
+      VITE_USER_POOL_CLIENT_ID: placeholder
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run android:apk

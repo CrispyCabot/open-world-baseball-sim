@@ -15,6 +15,10 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    outputs:
+      api_url: ${{ steps.outputs.outputs.api_url }}
+      user_pool_id: ${{ steps.outputs.outputs.user_pool_id }}
+      client_id: ${{ steps.outputs.outputs.client_id }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,6 +52,7 @@ jobs:
             echo "distribution_id=$(read_output DistributionId)"
             echo "web_url=$(read_output WebUrl)"
             echo "name_servers=$(read_output ZoneNameServers)"
+            echo "mcp_url=$(read_output McpConnectorUrl)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build site
@@ -72,6 +77,42 @@ jobs:
           {
             echo "Deployed to ${{ steps.outputs.outputs.web_url }}"
             echo "API at ${{ steps.outputs.outputs.api_url }}"
+            echo "Claude connector at ${{ steps.outputs.outputs.mcp_url }}"
             echo
             echo "Name servers for the open-world-baseball-sim NS records: ${{ steps.outputs.outputs.name_servers }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    needs: deploy
+    runs-on: ubuntu-latest
+    concurrency:
+      group: android-production
+      cancel-in-progress: true
+    env:
+      VITE_API_URL: ${{ needs.deploy.outputs.api_url }}
+      VITE_USER_POOL_ID: ${{ needs.deploy.outputs.user_pool_id }}
+      VITE_USER_POOL_CLIENT_ID: ${{ needs.deploy.outputs.client_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Use the shared signing key
+        # The base64 debug.keystore in the ANDROID_DEBUG_KEYSTORE secret; without it each APK gets a new key and cannot update the last.
+        if: ${{ env.ANDROID_DEBUG_KEYSTORE != '' }}
+        env:
+          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
+      - run: npm run android:apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-world-baseball-sim-android
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
