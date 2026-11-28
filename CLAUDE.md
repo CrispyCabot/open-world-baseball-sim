@@ -35,7 +35,9 @@ Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
 (a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
 and runs three modes: `home` (Play or Continue, New game, load a profile),
 `playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save and Home; Profiles; Controls). `Game.setPaused` stops the simulation and
+Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
+Controls). `ProfilesClient` logs every failed API call to the console with
+its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, a vehicle health chip while driving (a bar that goes
 green, gold, then red and pulses on fire), the interaction prompt (with the bound use key), the
@@ -315,6 +317,8 @@ Save and patch both set `updatedAt`.
   `USER_POOL_CLIENT_ID` and `MCP_CLIENT_ID`). Sets `user` (`AuthedUser`:
   `sub`, `username`).
 - `db/profiles.ts`: every DynamoDB call. `routes/profiles.ts`: the handlers.
+  Expressions name attributes through `ExpressionAttributeNames`, since
+  `snapshot` and `name` are DynamoDB reserved words.
 - `mcp/`: the Claude connector (below).
 - Env vars: `TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
   `WEB_ORIGINS`, `MCP_CLIENT_ID`, `COGNITO_DOMAIN` and `API_ORIGIN`.
