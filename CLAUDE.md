@@ -35,7 +35,9 @@ Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
 (a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
 and runs three modes: `home` (Play or Continue, New game, load a profile),
 `playing` (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save and Home; Profiles; Controls). `Game.setPaused` stops the simulation and
+Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
+Controls). `ProfilesClient` logs every failed API call to the console with
+its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, a vehicle health chip while driving (a bar that goes
 green, gold, then red and pulses on fire), the interaction prompt (with the bound use key), the
@@ -166,13 +168,21 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   foul poles 209 ft down the lines, side fences, a 6 m
   backstop, the board, the bat rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
-  or lights slot in the same way.
+  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
+  are drawn larger than regulation so they read from the game camera; first
+  and third sit wholly in fair territory with an edge on the foul line and
+  their outer corner at the 90 ft mark.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
     down wherever E is pressed), the board (E opens it; 1 starts or stops
     batting practice, $50 for 10 minutes unless the field is owned, 2 buys
     the ballpark, 3 to 6 change the difficulty by -10, -1, +1 and +10 and
     keep the board open), and the batter's box. Carrying the bat into the
-    right-handed box locks a stance and a camera behind the plate. Walking
+    right-handed box locks a stance, and the stance's `view` (`CameraView`)
+    puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
+    looking at the zone's centre on the contact plane, so the pitcher stands
+    behind the zone and the pitch comes straight in. `CameraRig.update` eases
+    onto a given view and back to the orbit over 0.45 s; wheel zoom and look
+    are ignored in the stance, and the batter stays visible on the left. Walking
     steps out only once movement keys held on the way in have been let go
     and the stance has been held for 0.5 s (`walkLocked`, which `Game` also
     uses to keep the player still); the box has to be left before it locks
@@ -180,7 +190,8 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   - Difficulty is 1 to 100 (`MIN_DIFFICULTY`, `MAX_DIFFICULTY`,
     `DEFAULT_DIFFICULTY` 25 in `packages/shared/src/snapshot.ts`) and saved in
     the snapshot. `difficulty.ts` turns it into the fastball speed (24 to
-    42 m/s), the swing's full-load time (0.85 to 0.3 s) and `planPitch`, the
+    42 m/s), the swing's load time (`chargeTime`, 0.85 to 0.3 s from no power
+    to full and the same back down) and `planPitch`, the
     pitcher's choice: at 1 nearly all fastballs down the middle, at 100 about
     half fastballs with curveballs and changeups, corners and chase pitches
     (about 64% strikes). Only pitch choice and location are random.
@@ -204,14 +215,20 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
     spot; timing (window 0.1 s) and inside contact turn the bat toward the
     pull field. Friction leaves part of the sliding speed and makes the spin.
   - `BattingPractice.ts`: the pitcher, the swing and play. Mouse movement
-    (or touch drags) in the stance moves the aim, the swing takes its aim
+    (or touch drags) in the stance moves the aim (right and up on screen move
+    the bat right and up). Holding the click (or Swing) loads power, which
+    rises to full, falls back to nothing and keeps cycling until let go; the
+    swing takes that power (at least 0.15) and its aim
     when the click is let go and comes through square 0.12 s later; an early
     hit is played out when the pitch reaches the plane. A taken or missed
     pitch is called with its speed and kind. The next pitch comes 0.9 s after
     a hit (the batted ball keeps flying on its own clock) or 1.2 s after a
     pitch reaches the backstop. `StrikeZoneView.ts` draws the zone outline,
-    the bat icon (drawn from `batRadius`, so touching it means contact) and
-    the pitch marker 0.08 s before the crossing, on top of everything.
+    the bat icon (drawn from `batRadius`, so touching it means contact,
+    see-through so the pitch shows behind it), the pitch marker 0.08 s before
+    the crossing, and the vertical power meter beside the zone on the -X side
+    (the right as the camera sees it), filling bottom to top from green to
+    gold, all on top of everything. There is no DOM power meter.
   - `flight.ts` works out the whole path at contact (gravity, drag with
     C_D 0.35, Magnus lift from the spin, bounces, rolling, the fence from
     `fenceReach`, the side fences and the backstop) and classifies it as a
@@ -312,6 +329,8 @@ Save and patch both set `updatedAt`.
   `USER_POOL_CLIENT_ID` and `MCP_CLIENT_ID`). Sets `user` (`AuthedUser`:
   `sub`, `username`).
 - `db/profiles.ts`: every DynamoDB call. `routes/profiles.ts`: the handlers.
+  Expressions name attributes through `ExpressionAttributeNames`, since
+  `snapshot` and `name` are DynamoDB reserved words.
 - `mcp/`: the Claude connector (below).
 - Env vars: `TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
   `WEB_ORIGINS`, `MCP_CLIENT_ID`, `COGNITO_DOMAIN` and `API_ORIGIN`.

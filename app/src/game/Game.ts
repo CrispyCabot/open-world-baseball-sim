@@ -302,7 +302,8 @@ export class Game {
     }
     const digit = this.input.takeDigit();
     if (digit !== null) this.ballpark.choose(digit);
-    this.rig.zoom(this.input.takeZoom());
+    const zoom = this.input.takeZoom();
+    if (!this.ballpark.inStance) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
 
     this.stepVehicles(dt);
@@ -328,7 +329,7 @@ export class Game {
       driving,
     );
 
-    const hud = this.ballpark.hud(Math.round(this.ballpark.charge * 50) / 50);
+    const hud = this.ballpark.hud();
     const key = JSON.stringify(hud);
     if (key !== this.ballparkHud) {
       this.ballparkHud = key;
@@ -400,7 +401,7 @@ export class Game {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
       this.rig.pitch += (0.1 - this.rig.pitch) * Math.min(1, dt * 6);
       this.rig.scale = 0.65;
-      this.rig.update(dt, park.stance.focus, this.player.height, this.grid.near(position.x, position.z, 16));
+      this.rig.update(dt, park.stance.focus, this.player.height, this.grid.near(position.x, position.z, 16), park.stance.view);
       return;
     }
     this.rig.scale = 1;
