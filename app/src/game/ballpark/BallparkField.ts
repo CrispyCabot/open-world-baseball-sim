@@ -131,15 +131,15 @@ export class BallparkField {
     infield.push(first);
     this.patch(infield, this.dirt);
     this.patch(
-      Array.from({ length: 40 }, (_, n) => new THREE.Vector2(Math.sin((n / 40) * Math.PI * 2) * 6.5, Math.cos((n / 40) * Math.PI * 2) * 6.5)),
+      Array.from({ length: 40 }, (_, n) => new THREE.Vector2(Math.sin((n / 40) * Math.PI * 2) * 7.5, Math.cos((n / 40) * Math.PI * 2) * 7.5)),
       this.dirt,
     );
     const path = (ENTRANCE[0] + ENTRANCE[1]) / 2;
     this.strip(new THREE.Vector2(path, BACKSTOP_Z + 1.5), new THREE.Vector2(path, BACKSTOP_Z - 3), 3, this.dirt, GROUND_Y);
 
-    this.mesh(new THREE.CylinderGeometry(2.4, 2.74, 0.25, 32), this.dirt, 0, 0.125, MOUND, false);
-    this.solid(-1.8, MOUND - 1.8, 1.8, MOUND + 1.8, 0.25);
-    this.mesh(new THREE.BoxGeometry(0.61, 0.03, 0.15), this.chalk, 0, 0.26, MOUND, false);
+    this.mesh(new THREE.CylinderGeometry(3.4, 3.9, 0.25, 40), this.dirt, 0, 0.125, MOUND, false);
+    this.solid(-2.6, MOUND - 2.6, 2.6, MOUND + 2.6, 0.25);
+    this.mesh(new THREE.BoxGeometry(0.9, 0.04, 0.22), this.chalk, 0, 0.26, MOUND, false);
 
     const plate = new THREE.Shape([
       new THREE.Vector2(0, 0),
@@ -149,14 +149,16 @@ export class BallparkField {
       new THREE.Vector2(-0.216, -0.216),
     ]);
     this.mesh(new THREE.ShapeGeometry(plate).rotateX(-Math.PI / 2), this.chalk, 0, GROUND_Y + 0.01, 0, false);
-    const base = new THREE.BoxGeometry(0.38, 0.08, 0.38);
+    const size = 0.7;
+    const base = new THREE.BoxGeometry(size, 0.1, size);
     const corner = BASE_PATH * Math.SQRT1_2;
+    const inset = (size / 2) * Math.SQRT2;
     for (const [x, z] of [
-      [-corner, corner],
+      [-corner + inset, corner],
       [0, corner * 2],
-      [corner, corner],
+      [corner - inset, corner],
     ] as const) {
-      this.mesh(base, this.chalk, x, 0.04, z, false).rotation.y = Math.PI / 4;
+      this.mesh(base, this.chalk, x, 0.05, z, false).rotation.y = Math.PI / 4;
     }
 
     for (const side of [-1, 1]) {

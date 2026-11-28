@@ -183,7 +183,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   foul poles 209 ft down the lines, side fences, a 6 m
   backstop, the board, the bat rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
-  or lights slot in the same way.
+  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
+  are drawn larger than regulation so they read from the game camera; first
+  and third sit wholly in fair territory with an edge on the foul line and
+  their outer corner at the 90 ft mark.
   - `Ballpark.ts`: the bat (on the rack, carried in the right hand, or set
     down wherever E is pressed), the board (E opens it; 1 starts or stops
     batting practice, $50 for 10 minutes unless the field is owned, 2 buys
@@ -242,6 +245,59 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses. Touch has a move stick, drag-to-look, Run and Crouch toggles,
   Use, Jump (brake while driving) and, while batting, Swing; dragging aims.
+
+## Crashes and damage (`app/src/game/crash/`)
+
+`Game` owns one `Crashes`. Each frame `simulate()` collects the movers (the
+driven vehicle, every cruising traffic car and anything still rolling,
+sliding or spinning), splits the frame into up to 8 substeps so nothing moves
+more than 0.3 m per step, drives or coasts each mover, and calls
+`Collisions.resolve()`. A vehicle hit in a substep joins the movers for the
+rest of the frame. `update()` then runs damage states and effects.
+
+- `rectContact.ts`: separating-axis test between two oriented rects that
+  returns a `Contact` (normal from the first to the second, depth, and a
+  contact point: the deepest corner, or the middle of the overlap when two
+  edges lie flush).
+- `Collisions.ts`: mover against static boxes from the `ColliderGrid` (same
+  height filter as before: taller than 0.35 m above the vehicle and not
+  overhead) and mover against every other vehicle within reach. Each contact
+  is pushed apart by inverse mass, then gets a normal impulse with
+  restitution (0.12 between vehicles, 0.1 off walls) and a friction impulse
+  (0.45, 0.35) at the contact point, using each vehicle's mass and yaw
+  inertia, so a heavy vehicle shoves a light one and off-centre hits spin.
+  Two cruising traffic cars never collide with each other, and cruising cars
+  ignore walls. Every contact records an `Impact` per vehicle (the change in
+  speed it caused, the direction into the vehicle, how fast the surfaces slid)
+  into a fixed pool, and raises `Vehicle.jolt` for traffic to notice.
+- Damage (`vehicles/damage.ts`): 0 to 100. An impact over 2 m/s of change
+  adds `0.2 * (dv - 2)^2` scaled down for heavier vehicles, and over 1.8 m/s
+  it dents (depth and radius grow with dv, lighter vehicles crumple more).
+  Smoke from 35 (grey) and 65 (dark), fire at 100. Rough guide for a sedan:
+  a 15 m/s rear-end adds about 7, a 25 m/s wall hit sets it on fire.
+- A burning vehicle's fuse is 7 to 11 s (shortened by further hits); the
+  flames start over the engine (the rear for a bus) and spread along the body
+  while the paint scorches. Then it explodes: flash, fireball, black smoke,
+  ground dust, sparks, flying debris, a shockwave ring, a scorch decal and a
+  light flash. Every vehicle within 11 m (more for heavy ones) is shoved away,
+  dented on the side facing the blast and takes up to 70 damage, so close
+  neighbours can chain. `onExplosion` lets `Game` throw the player out of the
+  vehicle that blew, knock a nearby player off their feet and shake the
+  camera. The hulk burns for 16 s and smokes for 55 s.
+- `crumple.ts`: moves vertices within a radius of the hit along the hit
+  direction with a smooth falloff, a little positional-hash jitter so panels
+  buckle (shared corners hash the same, so faces stay joined), a slight sag,
+  and a limit 35% past the centre so dents cannot pass through the body. It
+  runs only on impacts, over one vehicle's geometry.
+- `Effects.ts`: `Particles.ts` pools (1400 glowing, 1800 smoke) of soft round
+  point sprites updated on the CPU into preallocated buffers, with fog handled
+  in the shader; `LOOKS` are the particle presets. `Debris.ts` is an instanced
+  pool of 160 chunks with gravity and bounces. Also three shockwave rings, 40
+  scorch decals in a ring buffer, and two point lights that follow the
+  brightest fires near the camera (the first one is borrowed for an
+  explosion flash). The light count never changes, so shaders never recompile.
+- Camera shake (`Crashes.shake`) comes from hard hits on the driven vehicle
+  and explosions; `Game.shakeCamera` offsets the camera after the rig.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
