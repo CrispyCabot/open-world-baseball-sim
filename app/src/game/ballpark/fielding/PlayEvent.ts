@@ -10,6 +10,7 @@ export interface PlayEvent {
   /** A catch made before the ball touched the ground. */
   fly?: boolean;
   diving?: boolean;
+  jumping?: boolean;
   /** A catch of a thrown ball rather than the batted one. */
   thrown?: boolean;
   /** An out made by tagging the runner off the bag, or by beating them back to it after a catch. */

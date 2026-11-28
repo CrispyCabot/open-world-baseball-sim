@@ -438,13 +438,13 @@ rest, so every role is driven through a controller interface and the play
 itself is plain data.
 
 - Controllers, one interface each: `FielderController.think(play, self, dt)`
-  returns a `FielderIntent` (ground move direction, sprint, dive, an optional
+  returns a `FielderIntent` (ground move direction, sprint, dive, jump, an optional
   `ThrowIntent`, a point to face while standing, and whether they play the
   batted ball and take throws), `RunnerController` returns a `RunnerIntent`
   (a goal in metres round the bases), `PitcherController.plan` a `PitchPlan`
   and `BatterController.swing` a `BattedBall` or null. The player and the bots
   go through the same intents, so a dive, a throw and a catch work the same
-  for both.
+  for both. Bots set `jump` false for now.
 - A `ThrowIntent` is the throw exactly as made: the unit direction it leaves
   the hand in, elevation included, and power 0 to 1 (12 to 38 m/s,
   `throwSpeed`). `FieldingPlay` releases it 0.26 s in from `releasePoint`
@@ -474,7 +474,9 @@ itself is plain data.
   a 30 m/s fastball down the middle; `PracticeBatterBot` hits the drill's
   planned ball at its difficulty.
 - `PlayerFielder` is the player: move keys relative to the camera, Shift, Dive,
-  and with the ball in hand a throw by `mode`. Manual: the aim starts on the
+  Jump (the jump key or the touch Jump button, read with `Input.takeJump` and a
+  0.15 s window; `Game` leaves the press for it while fielding drives the
+  body), and with the ball in hand, once landed, a throw by `mode`. Manual: the aim starts on the
   camera's heading and the last throw's elevation (6 degrees the first time);
   the mouse or a drag turns it (0.0025 rad per pixel) and raises or lowers it
   (0.0018, from -20 to 57 degrees), and a held click (or Throw) loads power
@@ -495,19 +497,34 @@ itself is plain data.
     take-off. In the air and the slide anything within catch range is caught:
     0.9 m round the ground segment from the body 1.5 m out along the dive,
     up to 1.8 m above the body. Only getting up cannot field.
+  - A jump goes straight up at 3.3 m/s (0.67 s in the air, 0.55 m high),
+    carrying the ground speed it left with and steering nothing until it
+    lands; `jumpAt` and `jumpLift` are on `FielderState`, and nothing can be
+    started or thrown in the air. In the air the glove reaches `JUMP_GLOVE`
+    (2.75 m) above the feet instead of 2.5 m, so a timed jump peaks at 3.3 m.
+    A jump within 1.2 m of the outfield wall (`fenceReach`, live) plants a
+    foot on it: the lift is raised, if needed, so the glove clears the live
+    `FENCE_HEIGHT` by 0.75 m, so a taller wall stays robbable.
+    `gloveOverWall()` gives how far over the top a jump there reaches.
   - Standing catches: the ball's segment this frame within the fielder's
-    reach and below 2.5 m. A `CatchZone` (the fly drill's circle) replaces
-    that for the batted fly: as the ball lands, a fielder whose body (0.4 m,
-    or the dive's segment at 0.45 m) touches the circle has caught it.
-  - The umpire: a catch on the fly outs the batter, lifts forces and makes a
+    reach and below 2.5 m (2.75 m above the feet in a jump). For the batted
+    fly with a `CatchZone` (the fly drill's circle) the reach on the way down
+    is the zone's `reach` instead (round the body, or the dive's segment), so
+    standing a little in front of the landing catches it at the chest; and as
+    the ball lands, a fielder whose body (0.4 m, or the dive's segment at
+    0.45 m) touches the circle has caught it.
+  - The umpire: a catch of the batted ball before its first bounce, whatever
+    its launch (a low liner is classed `ground`), is on the fly: it outs the batter, lifts forces and makes a
     runner off their bag `mustReturn`; the ball held within 1.9 m
     (`BAG_REACH`) of that bag first doubles them off. The ball held at the
     bag a forced runner needs, before they get there, is a force out (so a
     fielder can also run it there). A runner off a bag who comes within 1 m
     of the fielder holding the ball is tagged out (margin: the time they were
     still short of the bag plus how long the fielder had waited with it).
-    Touching a base clears the force; home scores. `settled` is true once
-    nobody is running and no throw or fly is still in the air.
+    Touching a base clears the force; home scores. A `homeRun` batted ball
+    still uncaught 1 m past the wall sets `PlayState.homeRun` and scores the
+    batter and every runner at once. `settled` is true then, or once nobody
+    is running and no throw or fly is still in the air.
 - Nothing is random. Batted balls come from `flight.ts`'s `flyBall` (which,
   like `keepInside`, reads the live `FIELD_HALF_WIDTH`, so a wider park
   widens the play); `battedBalls.ts` makes a topspin grounder along a line or
@@ -515,11 +532,17 @@ itself is plain data.
 - Difficulty knobs are pure data in `tuning.ts`, each an [easiest, hardest]
   pair read with `tune` (linear) or `tuneGeometric`:
   `GROUND_BALL_TUNING` (spread across the shortstop's line 0.4 to 9 m;
-  softest grounder 31 to 40 m/s, hardest 34 to 48 m/s) and
+  softest grounder 31 to 40 m/s, hardest 34 to 48 m/s; line drives 12 to 34%
+  of attempts at 33 to 44 m/s, passing 2 to 3.4 m to the side at 1 m up to
+  dive for, or 2.75 to 3.2 m over the spot to jump for) and
   `FLY_BALL_TUNING` (landing spread 4 to 16 m from the spot; launch 44 to 31
   degrees, so less hang; the circle's radius 4 m down to twice the ball's
-  radius, geometric; the circle shows 0 to 1.6 s after contact; base hits
-  6 to 14 m off the line).
+  radius, geometric; the circle shows 0 to 1.6 s after contact; the reach
+  on the way down 0.9 to 0.5 m; base hits 6 to 14 m off the line; home runs
+  to rob 10 to 30% of attempts, 2 to 10 m along the wall from straight back,
+  launched 38 to 30 degrees, crossing the wall from a quarter to three
+  quarters of the way from just over a standing glove (the higher of the
+  wall and 2.5 m, plus 0.3 m for the drop) to the peak of a jump there).
 - `drills.ts`: the shortstop (`GROUND_BALL_DRILL`, bots at first, second,
   third and catcher; 9 grounders, each an offset across the line, a hardness
   between the softest and hardest speed and a launch) and centre field
@@ -528,22 +551,35 @@ itself is plain data.
   34 to 36 m and two grounders through the infield, the base hits to throw
   in), and 8 runner setups (empty, first, first and second, second, corners,
   loaded, third, second and third). The lists have different lengths so
-  pairings keep changing. `diamond.ts` holds base points, `alongBases` and
+  pairings keep changing. Each drill's occasional special balls (the
+  shortstop's line drives, centre field's home runs to rob) replace attempt n
+  when `special(n, rate)` says so: evenly spaced at the tuned share, so a
+  difficulty always gives the same sequence, the k-th one taking the k-th
+  entry of `LINE_DRIVES` (jump, dive right, jump, dive left, dive right) or
+  `ROBBERIES` (where along the wall). `battedBalls.ts`'s `lineDriveThrough`
+  solves a liner's launch for its height passing a point and `flyOverWall`
+  the exit speed for the height crossing the live wall; the ball to rob gets
+  2 degrees more launch at a time (up to 55) until it takes as long to reach
+  the wall as the fielder needs to sprint there plus 1 s, so deeper walls
+  still leave time. It has no circle. `diamond.ts` holds base points, `alongBases` and
   the first bag and first baseman's spot; `positions.ts` the set-up spots,
   `coverSpot` and `coverFor`.
 - `FieldingPractice` runs attempts: set up (the player on the spot facing
   home, the drill's bots on theirs), wind up, pitch, contact (a zoned fly's
   circle shows after its delay until the ball is caught or lands), live
   until settled or 12 s, then the call (`call` text such as "Out at first by
-  0.42 s", "Runner from second tagged out at home by 0.6 s" or "Base hit",
-  and `ruling` OUT when any out was made, else SAFE, for the banner). Use or
-  4 s starts the next attempt; walking during the result puts the drill on
+  0.42 s", "Runner from second tagged out at home by 0.6 s", "Leaping catch!
+  Batter out", "Robbed! Home run taken away at the wall", "Home run over the
+  wall" or "Base hit", and `ruling` HOME RUN for a home run, OUT when any out
+  was made, else SAFE, for the banner). Only Use starts the next attempt,
+  never a timer; walking during the result puts the drill on
   hold so the player can leave, and Use away from the board resumes. While an
   attempt runs it drives the player's body (`BallparkStep.body`, including
   the dive's height; Game skips the walking physics), and while the ball is
   in hand it sets `BallparkStep.view` 3.4 m behind and 2.2 m above the
   thrower looking along the aim, with the sight 18 m out along it, and
-  `cameraYaw`. `FieldingView` draws every bot (`setFielders`), the batter's
+  `cameraYaw`. The player's figure and every bot raise the glove over the
+  head in a jump (`Avatar.reaching`, from `jumpAmount`). `FieldingView` draws every bot (`setFielders`), the batter's
   swing and dropped bat, the ball (parented to a holder's hand), the catch
   circle (an outline that becomes a solid disc as it shrinks), the sight, a
   3D power meter right of the thrower in manual, and rings under the

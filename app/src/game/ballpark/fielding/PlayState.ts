@@ -15,6 +15,8 @@ export interface PlayState {
   /** True once the batted ball has touched the ground without being caught. */
   landed: boolean;
   caughtOnFly: boolean;
+  /** True once the batted ball has cleared the outfield wall out of every fielder's reach; every runner scores. */
+  homeRun: boolean;
   /** The circle a fielder has to touch to catch the batted ball on the fly, when the drill draws one. */
   zone: CatchZone | null;
   ball: BallState;

@@ -12,7 +12,7 @@ import { CoverBot } from './CoverBot.js';
 import { runnersOn } from './drills.js';
 import type { FieldingDrill } from './FieldingDrill.js';
 import { BATTER_START, FieldingPlay, newFielder } from './FieldingPlay.js';
-import { diveAmount, FieldingView, throwPose } from './FieldingView.js';
+import { diveAmount, FieldingView, jumpAmount, throwPose } from './FieldingView.js';
 import type { PitcherController } from './PitcherController.js';
 import type { PlayerFielder } from './PlayerFielder.js';
 import { SPOTS } from './positions.js';
@@ -29,7 +29,6 @@ const SWING_TIME = 0.3;
 const CONTACT_AT = 0.4;
 const STANCE_ANGLE = -1.9;
 const MAX_PLAY = 12;
-const AUTO_NEXT = 4;
 const BASE_NAMES = ['home', 'first', 'second', 'third', 'home'];
 const RUNNER_NAMES = ['Batter', 'Runner from first', 'Runner from second', 'Runner from third'];
 const FIRST_BASE_REACH = 1.1;
@@ -188,6 +187,7 @@ export class FieldingPractice {
     const { play, drill } = this;
     if (!this.drivesBody || !play || !drill) {
       avatar.diving(0);
+      avatar.reaching(0);
       avatar.throwing(null);
       if (this.phase === 'hold' && play) this.view.draw(dt, play.state, null, drill?.position ?? '', avatar);
       return step;
@@ -243,13 +243,13 @@ export class FieldingPractice {
           play.state.ball.kind = null;
           this.enter('hold');
           avatar.diving(0);
+          avatar.reaching(0);
           avatar.throwing(null);
           this.view.showSight(null, this.aimAt, null);
           this.view.showTargets([], null);
           this.view.draw(dt, play.state, null, drill.position, avatar);
           return step;
         }
-        if (since >= AUTO_NEXT) this.next();
         break;
     }
 
@@ -259,6 +259,7 @@ export class FieldingPractice {
     if (!self || !state || !this.play) return step;
     this.view.draw(dt, state, this.phase === 'result' ? null : batting, drill.position, avatar);
     avatar.diving(diveAmount(state, self));
+    avatar.reaching(jumpAmount(state, self));
     avatar.throwing(throwPose(state, self));
 
     step.body = { position: toWorld(self.position), velocity: self.velocity.clone(), heading: self.heading };
@@ -305,10 +306,10 @@ export class FieldingPractice {
   }
 
   private prompt(drill: FieldingDrill): string {
-    if (this.phase === 'result') return `E  Next ${drill.ball}`;
+    if (this.phase === 'result') return `E  Next ${drill.ball}, or walk off to pause`;
     return drill.kind === 'flyBalls'
-      ? 'Fly ball practice: run under the ball to catch it, {dive} to dive'
-      : 'Ground ball practice: get in front of the ball to field it, {dive} to dive';
+      ? 'Fly ball practice: run under the ball to catch it, {dive} to dive, {jump} to jump (at the wall to rob a home run)'
+      : 'Ground ball practice: get in front of the ball to field it, {dive} to dive, {jump} to jump for a line drive';
   }
 
   private contact(play: FieldingPlay, pitch: Pitch) {
@@ -321,7 +322,7 @@ export class FieldingPractice {
     const zone = drill ? drill.zone(this.attempt, this.difficulty[drill.kind]) : null;
     const landing = result.path[result.landing];
     this.zone = zone && landing ? zone : null;
-    play.hit(result, this.zone && landing ? { centre: landing.clone().setY(0), radius: this.zone.radius } : null);
+    play.hit(result, this.zone && landing ? { centre: landing.clone().setY(0), radius: this.zone.radius, reach: this.zone.reach } : null);
     this.enter('live');
   }
 
@@ -331,7 +332,10 @@ export class FieldingPractice {
     const lines: string[] = [];
     if (state.caughtOnFly) {
       const caught = state.events.find((event) => event.kind === 'catch' && event.fly);
-      lines.push(caught?.diving ? 'Diving catch! Batter out' : 'Caught it. Batter out');
+      if (state.hit === 'homeRun') lines.push('Robbed! Home run taken away at the wall. Batter out');
+      else lines.push(caught?.diving ? 'Diving catch! Batter out' : caught?.jumping ? 'Leaping catch! Batter out' : 'Caught it. Batter out');
+    } else if (state.homeRun) {
+      lines.push('Home run over the wall');
     } else if (batter?.out) {
       const forced = state.events.find((event) => event.kind === 'out' && event.runner === 0);
       lines.push(`Out at first by ${(forced?.margin ?? 0).toFixed(2)} s`);
@@ -354,7 +358,7 @@ export class FieldingPractice {
     }
     if (state.runs > 0) lines.push(`${state.runs} run${state.runs > 1 ? 's' : ''} scored`);
     this.say(lines.join('. '));
-    this.ruling = state.outs > 0 ? 'OUT' : 'SAFE';
+    this.ruling = state.homeRun ? 'HOME RUN' : state.outs > 0 ? 'OUT' : 'SAFE';
     this.rulingId++;
     this.released = false;
     this.enter('result');

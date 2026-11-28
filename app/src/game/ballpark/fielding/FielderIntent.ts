@@ -8,6 +8,8 @@ export interface FielderIntent {
   sprint: boolean;
   /** Starts a dive along the move direction, or the facing direction when standing still. */
   dive: boolean;
+  /** Starts a jump straight up, keeping the speed already going; the glove reaches above the head while in the air. */
+  jump: boolean;
   /** Throws the ball, when this fielder has it. */
   throw: ThrowIntent | null;
   /** A field-space point to turn toward while standing still, or null to keep facing as they are. */

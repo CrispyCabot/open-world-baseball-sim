@@ -29,7 +29,7 @@ export class CoverBot implements FielderController {
   private readonly goal = new THREE.Vector3();
   private readonly cover = new THREE.Vector3();
   private readonly shift = new THREE.Vector3();
-  private readonly intent: FielderIntent = { move: new THREE.Vector2(), sprint: true, dive: false, throw: null, look: null, fieldBatted: false, takeThrows: false };
+  private readonly intent: FielderIntent = { move: new THREE.Vector2(), sprint: true, dive: false, jump: false, throw: null, look: null, fieldBatted: false, takeThrows: false };
 
   constructor(private readonly position: FieldPosition) {}
 

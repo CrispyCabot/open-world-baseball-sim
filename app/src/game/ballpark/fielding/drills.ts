@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { CENTRE_FIELD, SHORTSTOP } from '../field.js';
-import { flyBallTo, groundBall } from './battedBalls.js';
+import { SPRINT_SPEED } from '../../Player.js';
+import type { BattedBall } from '../BattedBall.js';
+import { CENTRE_FIELD, FENCE_HEIGHT, SHORTSTOP, fenceReach } from '../field.js';
+import { flyBallTo, flyOverWall, groundBall, lineDriveThrough } from './battedBalls.js';
 import type { FieldingDrill } from './FieldingDrill.js';
+import { CATCH_HEIGHT, gloveOverWall } from './FieldingPlay.js';
 import { FLY_BALL_TUNING, GROUND_BALL_TUNING, tune, tuneGeometric } from './tuning.js';
 
 /** Who is on base for attempt n, in a fixed cycle; its length differs from the hit lists so pairings keep changing. */
@@ -43,6 +46,19 @@ const FLIES: FlyDrillBall[] = [
   { kind: 'grounder', side: -0.6 },
 ];
 
+/** The shortstop's line drives in turn: over the head to jump for, or to one side (times the dive reach) to dive for. */
+type LineDrive = { catch: 'jump' } | { catch: 'dive'; side: number };
+
+const LINE_DRIVES: LineDrive[] = [{ catch: 'jump' }, { catch: 'dive', side: 1 }, { catch: 'jump' }, { catch: 'dive', side: -1 }, { catch: 'dive', side: 0.8 }];
+const DIVE_LINE_HEIGHT = 1;
+
+/** Where along the wall, from straight back, each ball to rob goes over, times the wall spread. */
+const ROBBERIES = [0.2, -0.8, 1, -0.4, 0.6, -1];
+const REACTION = 1;
+/** Roughly how far the ball drops from the wall to the furthest a glove reaches over it. */
+const WALL_DROP = 0.3;
+const MAX_WALL_LAUNCH = 55;
+
 const LINE_DRIVE_LAUNCH = 15;
 const LINE_DRIVE_REACH = 34;
 const GROUNDER_REACH = 60;
@@ -53,6 +69,48 @@ function pick<T>(list: T[], n: number): T {
   return item;
 }
 
+/**
+ * Which of the drill's occasional special balls attempt n is, or null for an ordinary one: at `rate` per attempt,
+ * spread evenly so the same difficulty always gives the same sequence.
+ */
+function special(n: number, rate: number): number | null {
+  const count = Math.floor((n + 1) * rate);
+  return count > Math.floor(n * rate) ? count - 1 : null;
+}
+
+const SHORTSTOP_LINE = new THREE.Vector3(SHORTSTOP.z, 0, -SHORTSTOP.x).normalize();
+
+function lineDrive(k: number, start: THREE.Vector3, difficulty: number): BattedBall {
+  const drive = pick(LINE_DRIVES, k);
+  const speed = tune(GROUND_BALL_TUNING.lineDriveSpeed, difficulty);
+  if (drive.catch === 'jump') return lineDriveThrough(start, SHORTSTOP, tune(GROUND_BALL_TUNING.overHead, difficulty), speed);
+  const through = SHORTSTOP.clone().addScaledVector(SHORTSTOP_LINE, drive.side * tune(GROUND_BALL_TUNING.diveReach, difficulty));
+  return lineDriveThrough(start, through, DIVE_LINE_HEIGHT, speed);
+}
+
+/**
+ * A fly over the wall between the lowest a standing glove there misses and the peak of a jump there, launched high
+ * enough to give the fielder time to get to the wall.
+ */
+function robbery(k: number, start: THREE.Vector3, difficulty: number): BattedBall {
+  const straight = Math.atan2(CENTRE_FIELD.x, CENTRE_FIELD.z);
+  const deep = fenceReach(Math.sin(straight), Math.cos(straight));
+  const yaw = straight + (pick(ROBBERIES, k) * tune(FLY_BALL_TUNING.wallSpread, difficulty)) / deep;
+  const reach = fenceReach(Math.sin(yaw), Math.cos(yaw));
+  const wall = new THREE.Vector3(Math.sin(yaw) * reach, 0, Math.cos(yaw) * reach);
+  const needed = wall.distanceTo(CENTRE_FIELD) / SPRINT_SPEED + REACTION;
+  const missed = Math.max(FENCE_HEIGHT, CATCH_HEIGHT) + WALL_DROP;
+  const peak = FENCE_HEIGHT + gloveOverWall() + WALL_DROP;
+  const height = THREE.MathUtils.lerp(missed, peak, tune(FLY_BALL_TUNING.overWall, difficulty));
+  let launch = tune(FLY_BALL_TUNING.wallLaunch, difficulty);
+  let shot = flyOverWall(start, yaw, height, launch);
+  while (shot.seconds < needed && launch < MAX_WALL_LAUNCH) {
+    launch += 2;
+    shot = flyOverWall(start, yaw, height, launch);
+  }
+  return shot.ball;
+}
+
 export const GROUND_BALL_DRILL: FieldingDrill = {
   kind: 'groundBalls',
   ball: 'ground ball',
@@ -60,11 +118,12 @@ export const GROUND_BALL_DRILL: FieldingDrill = {
   spot: SHORTSTOP,
   bots: ['firstBase', 'secondBase', 'thirdBase', 'catcher'],
   hit(n, start, difficulty) {
+    const drive = special(n, tune(GROUND_BALL_TUNING.lineDrives, difficulty));
+    if (drive !== null) return lineDrive(drive, start, difficulty);
     const [across, hardness, launch] = pick(GROUNDERS, n);
     const offset = across * tune(GROUND_BALL_TUNING.spread, difficulty);
     const speed = THREE.MathUtils.lerp(tune(GROUND_BALL_TUNING.softest, difficulty), tune(GROUND_BALL_TUNING.hardest, difficulty), hardness);
-    const line = new THREE.Vector3(SHORTSTOP.z, 0, -SHORTSTOP.x).normalize();
-    return groundBall(start, SHORTSTOP.clone().addScaledVector(line, offset), speed, launch);
+    return groundBall(start, SHORTSTOP.clone().addScaledVector(SHORTSTOP_LINE, offset), speed, launch);
   },
   zone: () => null,
 };
@@ -76,6 +135,8 @@ export const FLY_BALL_DRILL: FieldingDrill = {
   spot: CENTRE_FIELD,
   bots: ['firstBase', 'secondBase', 'shortstop', 'thirdBase', 'catcher'],
   hit(n, start, difficulty) {
+    const rob = special(n, tune(FLY_BALL_TUNING.robberies, difficulty));
+    if (rob !== null) return robbery(rob, start, difficulty);
     const ball = pick(FLIES, n);
     if (ball.kind === 'fly') {
       const spread = tune(FLY_BALL_TUNING.spread, difficulty);
@@ -87,7 +148,11 @@ export const FLY_BALL_DRILL: FieldingDrill = {
     return groundBall(start, new THREE.Vector3(side * 1.2, 0, GROUNDER_REACH), 44, 2);
   },
   zone(n, difficulty) {
-    if (pick(FLIES, n).kind !== 'fly') return null;
-    return { radius: tuneGeometric(FLY_BALL_TUNING.circle, difficulty), delay: tune(FLY_BALL_TUNING.circleDelay, difficulty) };
+    if (special(n, tune(FLY_BALL_TUNING.robberies, difficulty)) !== null || pick(FLIES, n).kind !== 'fly') return null;
+    return {
+      radius: tuneGeometric(FLY_BALL_TUNING.circle, difficulty),
+      delay: tune(FLY_BALL_TUNING.circleDelay, difficulty),
+      reach: tune(FLY_BALL_TUNING.bodyReach, difficulty),
+    };
   },
 };
