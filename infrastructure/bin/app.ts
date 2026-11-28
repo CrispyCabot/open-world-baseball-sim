@@ -12,7 +12,7 @@ const env = {
 new MainStack(app, 'OpenWorldBaseballSim', {
   stackName: 'OpenWorldBaseballSim',
   env,
-  useCustomDomain: false,
+  useCustomDomain: true,
 });
 
 new BootstrapStack(app, 'OpenWorldBaseballSimBootstrap', {
