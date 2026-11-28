@@ -98,8 +98,15 @@ export async function saveProfile(sub: string, id: string, input: SaveProfileReq
         TableName: tableName(),
         Key: key(sub, id),
         UpdateExpression:
-          'SET controls = :controls, snapshot = :snapshot, money = :money, playSeconds = :playSeconds, updatedAt = :now',
+          'SET #controls = :controls, #snapshot = :snapshot, #money = :money, #playSeconds = :playSeconds, #updatedAt = :now',
         ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeNames: {
+          '#controls': 'controls',
+          '#snapshot': 'snapshot',
+          '#money': 'money',
+          '#playSeconds': 'playSeconds',
+          '#updatedAt': 'updatedAt',
+        },
         ExpressionAttributeValues: {
           ':controls': input.controls,
           ':snapshot': input.snapshot,
