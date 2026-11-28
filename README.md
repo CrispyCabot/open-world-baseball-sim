@@ -58,7 +58,10 @@ Until an image is committed, Home draws a flat map of the city instead.
 
 The Android app is the website's build inside a Capacitor shell, so it has the
 same game, touch controls, accounts and save profiles, talking to the live API.
-It runs in landscape with the system bars hidden.
+It runs in landscape with the system bars hidden. The touch controls are
+multi-touch: steer with the stick, drag to look and tap any button at once.
+The launcher icon, splash and favicon are the baseball and bat in
+`app/src/assets/favicon.svg`, rendered to PNGs.
 
 ### Installing
 
