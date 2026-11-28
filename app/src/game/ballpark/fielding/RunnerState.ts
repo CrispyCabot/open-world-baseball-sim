@@ -1,5 +1,7 @@
 /** One runner in a play, from the batter (base 0) to a runner on third (base 3). */
 export interface RunnerState {
+  /** Metres a second round the bases, from the runner's Speed stat. */
+  speed: number;
   /** The base they started the play on, which also names them. */
   base: number;
   /** Metres run round the bases from home. */

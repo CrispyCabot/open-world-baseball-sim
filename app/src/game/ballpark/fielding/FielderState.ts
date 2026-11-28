@@ -1,3 +1,4 @@
+import type { PlayerStats } from '@owbs/shared';
 import type * as THREE from 'three';
 import type { ThrowIntent } from './ThrowIntent.js';
 
@@ -9,6 +10,8 @@ export interface FielderState {
   heading: number;
   /** Metres round them a ball is caught in while standing; a first baseman's stretch reaches further. */
   reach: number;
+  /** Strength sets throw speed and Speed sets running speed. */
+  stats: Readonly<PlayerStats>;
   /** Play clock when a dive started, until the fielder is back up. */
   diveAt: number | null;
   /** Ground direction (x, z) and speed of the dive. */

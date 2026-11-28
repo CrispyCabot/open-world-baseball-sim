@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+import type { MiniGame } from './MiniGame.js';
+import type { MiniGameHud } from './MiniGameHud.js';
+
+const REPS = 8;
+const SWEEP = 0.85;
+const BAND = 0.2;
+const NARROWING = 0.012;
+const REP_TIME = 0.8;
+
+/** Press when the needle is in the green: each rep's band moves, narrows and the needle quickens as the set goes on. */
+export class BenchPress implements MiniGame {
+  private clock = 0;
+  private rep = 0;
+  private total = 0;
+  private needle = 0;
+  private centre = 0.7;
+  private liftAt: number | null = null;
+  private liftTo = 1;
+  private feedback = '';
+
+  constructor() {
+    this.newBand();
+  }
+
+  get done(): boolean {
+    return this.rep >= REPS && this.liftAt === null;
+  }
+
+  get score(): number {
+    return this.total / REPS;
+  }
+
+  get pose(): number {
+    if (this.liftAt === null) return 0.04 * Math.sin(this.clock * 9);
+    return this.liftTo * Math.sin((Math.PI * (this.clock - this.liftAt)) / REP_TIME);
+  }
+
+  private get half(): number {
+    return (BAND - NARROWING * this.rep) / 2;
+  }
+
+  private newBand() {
+    this.centre = THREE.MathUtils.lerp(0.45, 0.85, Math.random());
+  }
+
+  update(dt: number, press: boolean) {
+    this.clock += dt;
+    if (this.liftAt !== null) {
+      if (this.clock - this.liftAt < REP_TIME) return;
+      this.liftAt = null;
+      if (this.rep < REPS) this.newBand();
+      return;
+    }
+    if (this.rep >= REPS) return;
+    const period = SWEEP * (1 - 0.04 * this.rep);
+    const cycle = (this.clock / period) % 2;
+    this.needle = cycle <= 1 ? cycle : 2 - cycle;
+    if (!press) return;
+    const off = Math.abs(this.needle - this.centre);
+    const half = this.half;
+    const accuracy = off <= half ? 1 - (0.3 * off) / half : Math.max(0, 0.5 - (off - half) * 3);
+    this.total += accuracy;
+    this.feedback = accuracy > 0.85 ? 'Strong rep' : accuracy >= 0.7 ? 'Good rep' : accuracy > 0 ? 'Shaky rep' : 'Missed it';
+    this.liftTo = THREE.MathUtils.lerp(0.35, 1, accuracy);
+    this.liftAt = this.clock;
+    this.rep++;
+  }
+
+  hud(): MiniGameHud {
+    return {
+      hint: 'Click when the needle is in the green band to press the bar.',
+      progress: `Rep ${Math.min(REPS, this.rep + 1)} of ${REPS}`,
+      feedback: this.feedback,
+      meter: { vertical: true, value: this.needle, band: [this.centre - this.half, this.centre + this.half] },
+      target: null,
+    };
+  }
+}

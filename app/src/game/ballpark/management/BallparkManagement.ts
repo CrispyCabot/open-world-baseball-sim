@@ -49,6 +49,7 @@ import type { ManagementView } from './ManagementView.js';
 import { ParkBuilder } from './ParkBuilder.js';
 import { buildStadium } from './stadium.js';
 import type { OfficeRoom } from './OfficeRoom.js';
+import type { TrainingSpot } from '../../training/TrainingSpot.js';
 import { LIGHTS_SWITCH, TIER_LOOKS } from './tiers.js';
 import type { TierRow } from './TierRow.js';
 
@@ -75,6 +76,8 @@ export class BallparkManagement {
   /** Always in the scene, dark until the offices are built, so adding them never changes the light count. */
   private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
   private office: OfficeRoom | null = null;
+  /** The training stations of the weight room and batting cages as last built, in field space. */
+  training: TrainingSpot[] = [];
   private readonly local = new THREE.Vector3();
 
   constructor(
@@ -243,8 +246,10 @@ export class BallparkManagement {
     buildStadium(builder, look);
     this.rig = has('lights') ? buildLights(builder, this.tier, this.lightsOn) : null;
     this.ballpark.setRacks(has('dugouts') ? buildDugouts(builder, this.tier) : null);
-    if (has('weightRoom')) buildWeightRoom(builder, this.tier);
-    if (has('battingCages')) buildBattingCages(builder, this.tier);
+    this.training = [
+      ...(has('weightRoom') ? buildWeightRoom(builder, this.tier) : []),
+      ...(has('battingCages') ? buildBattingCages(builder, this.tier) : []),
+    ];
     this.office = has('executiveOffices') ? buildExecutiveOffices(builder, this.tier) : null;
     if (this.office) this.officeLight.position.copy(this.office.light).add(HOME);
     this.officeLight.intensity = this.office ? OFFICE_LUX : 0;

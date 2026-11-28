@@ -12,5 +12,7 @@ export interface SwingInput {
   timing: number;
   /** 0..1 swing load. */
   power: number;
+  /** The batter's Strength stat; the default when left out. */
+  strength?: number;
   bat: BatShape;
 }

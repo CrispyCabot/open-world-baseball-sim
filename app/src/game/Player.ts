@@ -24,6 +24,8 @@ export class Player {
   heading = Math.PI;
   onGround = false;
   crouching = false;
+  /** Multiplies every walking, sprinting and crouching speed; set from the Speed stat. */
+  speedScale = 1;
   private sinceGround = 0;
   private readonly box = new THREE.Box3();
 
@@ -66,7 +68,7 @@ export class Player {
       this.velocity.add(this.drift);
       this.drift.set(0, 0, 0);
     }
-    const speed = this.crouching ? CROUCH_SPEED : sprint ? SPRINT_SPEED : WALK_SPEED;
+    const speed = (this.crouching ? CROUCH_SPEED : sprint ? SPRINT_SPEED : WALK_SPEED) * this.speedScale;
     const accel = this.onGround ? 14 : 4;
     const blend = Math.min(1, accel * dt);
     this.velocity.x += (wish.x * speed - this.velocity.x) * blend;
