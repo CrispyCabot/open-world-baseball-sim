@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROPERTIES } from './economy.js';
+import { DRILLS, PROPERTIES } from './economy.js';
 
 const finite = z.number().finite();
 
@@ -51,6 +51,7 @@ export const snapshotSchema = z.object({
   owned: z.array(z.enum(PROPERTIES)),
   practiceSecondsLeft: finite.min(0),
   practicing: z.boolean(),
+  drill: z.enum(DRILLS).default('batting'),
   player: z.object({ x: finite, y: finite, z: finite, heading: finite }),
   camera: z.object({ yaw: finite, pitch: finite, distance: finite }),
   driving: z.number().int().min(0).nullable(),

@@ -4,7 +4,7 @@ import { pressHandlers } from './ui/pressHandlers.js';
 
 const STICK_RADIUS = 46;
 
-export function TouchControls({ input, batting, boost }: TouchControlsProps) {
+export function TouchControls({ input, batting, boost, fielding, throwing }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -110,6 +110,22 @@ export function TouchControls({ input, batting, boost }: TouchControlsProps) {
             onPointerCancel={() => (input.touchSwing = false)}
           >
             Swing
+          </button>
+        )}
+        {throwing && (
+          <button
+            type="button"
+            className="touch-button touch-button--swing"
+            onPointerDown={() => (input.touchSwing = true)}
+            onPointerUp={() => (input.touchSwing = false)}
+            onPointerCancel={() => (input.touchSwing = false)}
+          >
+            Throw
+          </button>
+        )}
+        {fielding && !throwing && (
+          <button type="button" className="touch-button touch-button--swing" {...pressHandlers(() => input.pressDive())}>
+            Dive
           </button>
         )}
         {boost ? (

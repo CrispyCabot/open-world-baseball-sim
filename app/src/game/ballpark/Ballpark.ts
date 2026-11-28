@@ -2,10 +2,15 @@ import {
   BATTING_PRACTICE_MINUTES,
   BATTING_PRACTICE_PRICE,
   BALLPARK_PRICE,
+  FLY_BALL_PRACTICE_MINUTES,
+  FLY_BALL_PRACTICE_PRICE,
+  GROUND_BALL_PRACTICE_MINUTES,
+  GROUND_BALL_PRACTICE_PRICE,
   MAX_DIFFICULTY,
   MIN_DIFFICULTY,
   formatMoney,
   type BatState,
+  type Drill,
 } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
@@ -17,6 +22,10 @@ import type { BallparkStep } from './BallparkStep.js';
 import type { BoardOption } from './BoardOption.js';
 import { createBat, reshapeBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
+import { FLY_BALL_DRILL, GROUND_BALL_DRILL } from './fielding/drills.js';
+import type { FieldingDrill } from './fielding/FieldingDrill.js';
+import { FieldingPractice } from './fielding/FieldingPractice.js';
+import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, STANCE, toField, toWorld } from './field.js';
 import { ZONE } from './zone.js';
 
@@ -35,6 +44,12 @@ const DIFFICULTY_STEPS: [number, number][] = [
 
 type BatPlace = 'rack' | 'ground' | 'held';
 
+/** Board keys for the fielding drills, after the batting difficulty steps. */
+const DRILL_OPTIONS: [number, FieldingDrill, number, number][] = [
+  [7, GROUND_BALL_DRILL, GROUND_BALL_PRACTICE_PRICE, GROUND_BALL_PRACTICE_MINUTES],
+  [8, FLY_BALL_DRILL, FLY_BALL_PRACTICE_PRICE, FLY_BALL_PRACTICE_MINUTES],
+];
+
 function clock(seconds: number): string {
   const whole = Math.ceil(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -45,6 +60,7 @@ export class Ballpark {
   readonly group = new THREE.Group();
   readonly field = new BallparkField();
   private readonly practice = new BattingPractice();
+  private readonly fielding = new FieldingPractice();
   private readonly bat = createBat(this.practice.bat);
   private batScale = this.practice.bat.scale;
   private place: BatPlace = 'rack';
@@ -59,8 +75,28 @@ export class Ballpark {
   private noticeId = 0;
 
   constructor(private readonly economy: Economy) {
-    this.group.add(this.field.group, this.practice.group);
+    this.group.add(this.field.group, this.practice.group, this.fielding.view.group);
     this.putOnRack();
+  }
+
+  /** The player's side of fielding practice, which reads the game's input and camera. */
+  setPlayerFielder(controller: PlayerFielder) {
+    this.fielding.setController(controller);
+  }
+
+  /** True while screen movement aims something here (the bat or a throw) instead of turning the camera. */
+  get aiming(): boolean {
+    return this.batting || this.fielding.aiming;
+  }
+
+  /** True while a fielding attempt moves the player's body instead of the walking physics. */
+  get drivesBody(): boolean {
+    return this.fielding.drivesBody;
+  }
+
+  /** The drill running, for the save; batting when none or batting practice is. */
+  get drill(): Drill {
+    return this.fielding.kind ?? 'batting';
   }
 
   get colliders(): THREE.Box3[] {
@@ -105,7 +141,8 @@ export class Ballpark {
 
   /** Screen movement while in the stance moves the bat over the plate instead of the camera. */
   aim(dx: number, dy: number) {
-    this.practice.aim(dx, dy);
+    if (this.fielding.aiming) this.fielding.aim(dx, dy);
+    else this.practice.aim(dx, dy);
   }
 
   /** Extra walls this frame: the entrance closes while the bat is carried. */
@@ -120,21 +157,25 @@ export class Ballpark {
       board: this.boardOpen,
       options: this.boardOpen ? this.options() : [],
       owned,
-      practicing: practice.practicing,
+      practicing: practice.practicing || this.fielding.active,
       timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting,
-      call: practice.call,
-      callId: practice.callId,
+      call: this.fielding.active ? this.fielding.call : practice.call,
+      callId: practice.callId + this.fielding.callId,
       homeRunFeet: practice.homeRunFeet,
       homeRunId: practice.homeRunId,
       notice: this.notice,
       noticeId: this.noticeId,
       difficulty: practice.difficulty,
+      fielding: this.fielding.drivesBody,
+      throwing: this.fielding.aiming,
+      ruling: this.fielding.ruling,
+      rulingId: this.fielding.rulingId,
     };
   }
 
   get practicing(): boolean {
-    return this.practice.practicing;
+    return this.practice.practicing || this.fielding.active;
   }
 
   private options(): BoardOption[] {
@@ -162,6 +203,18 @@ export class Ballpark {
         disabled: change < 0 ? level <= MIN_DIFFICULTY : level >= MAX_DIFFICULTY,
       });
     }
+    for (const [key, drill, price, minutes] of DRILL_OPTIONS) {
+      const name = `${drill.ball.charAt(0).toUpperCase()}${drill.ball.slice(1)} practice`;
+      const running = this.fielding.kind === drill.kind;
+      const label = running
+        ? `Stop ${drill.ball} practice`
+        : owned
+          ? `${name}, free on your field`
+          : left > 0
+            ? `${name}, ${clock(left)} of practice left`
+            : `${name}: ${formatMoney(price)} for ${minutes} minutes`;
+      options.push({ key, label, disabled: !running && !owned && left <= 0 && economy.money < price });
+    }
     return options;
   }
 
@@ -172,9 +225,15 @@ export class Ballpark {
 
   choose(option: number) {
     if (!this.boardOpen) return;
+    const drill = DRILL_OPTIONS.find(([key]) => key === option)?.[1];
+    if (drill) {
+      this.chooseDrill(drill);
+      return;
+    }
+    if (option === 1 && this.fielding.active) this.fielding.stop();
     if (option === 1) {
       if (this.practice.practicing) this.practice.setActive(false);
-      else if (this.economy.startPractice()) this.practice.setActive(true);
+      else if (this.economy.startPractice('batting')) this.practice.setActive(true);
       else this.say('Not enough money for batting practice');
     } else if (option === 2 && !this.economy.owns('ballpark')) {
       if (this.economy.buy('ballpark')) this.say('The ballpark is yours. Batting practice is free from now on');
@@ -189,9 +248,32 @@ export class Ballpark {
     this.boardOpen = false;
   }
 
+  private chooseDrill(drill: FieldingDrill) {
+    this.boardOpen = false;
+    if (this.fielding.kind === drill.kind) {
+      this.fielding.stop();
+      return;
+    }
+    if (!this.economy.startPractice(drill.kind)) {
+      this.say(`Not enough money for ${drill.ball} practice`);
+      return;
+    }
+    this.startDrill(drill);
+  }
+
+  private startDrill(drill: FieldingDrill) {
+    this.practice.setActive(false);
+    this.batting = false;
+    if (this.place === 'held') this.putOnRack();
+    this.fielding.start(drill);
+  }
+
   /** Starts practice straight away when loading a save that was mid-session. */
-  resumePractice() {
-    if (this.economy.owns('ballpark') || this.economy.practiceSecondsLeft > 0) this.practice.setActive(true);
+  resumePractice(drill: Drill = 'batting') {
+    if (!this.economy.owns('ballpark') && this.economy.practiceSecondsLeft <= 0) return;
+    const fielding = DRILL_OPTIONS.find(([, candidate]) => candidate.kind === drill)?.[1];
+    if (fielding) this.startDrill(fielding);
+    else this.practice.setActive(true);
   }
 
   batState(): BatState {
@@ -219,7 +301,13 @@ export class Ballpark {
 
   update(dt: number, player: Player, avatar: Avatar, interact: boolean, moving: boolean, swinging: boolean): BallparkStep {
     const at = toField(player.position, this.local);
-    const step: BallparkStep = { prompt: '', used: false, stance: null };
+    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
+    if (this.fielding.active && !this.practice.practicing && !this.economy.tickPractice(dt)) {
+      this.fielding.stop();
+      this.say('Practice time is up. Pay at the board for more');
+    }
+    const fielded = this.fielding.update(dt, avatar, interact, moving);
+    if (this.fielding.drivesBody || fielded.used) return fielded;
     const inBox = at.x > BATTERS_BOX.x0 && at.x < BATTERS_BOX.x1 && at.z > BATTERS_BOX.z0 && at.z < BATTERS_BOX.z1;
     if (!inBox) this.mustLeaveBox = false;
 
@@ -282,6 +370,15 @@ export class Ballpark {
       if (interact && !inBox) {
         if (nearRack) this.putOnRack();
         else this.putDown(player);
+        step.used = true;
+      }
+      return step;
+    }
+
+    if (this.fielding.onHold) {
+      step.prompt = `E  Next ${this.fielding.ballName}. Stop at the board`;
+      if (interact) {
+        this.fielding.resume();
         step.used = true;
       }
       return step;

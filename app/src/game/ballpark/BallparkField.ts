@@ -44,6 +44,8 @@ function boardTexture(): THREE.CanvasTexture {
     ctx.font = '34px sans-serif';
     ctx.fillText('1  Batting practice', 256, 168);
     ctx.fillText('3 to 6  Difficulty', 256, 214);
+    ctx.font = '24px sans-serif';
+    ctx.fillText('7  Ground balls    8  Fly balls', 256, 240);
     ctx.font = '28px sans-serif';
     ctx.fillText('Press E to choose', 256, 270);
   }

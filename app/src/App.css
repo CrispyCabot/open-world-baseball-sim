@@ -261,6 +261,27 @@
   font-weight: 700;
 }
 
+.game__ruling {
+  position: absolute;
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(2.4rem, 8vw, 4.8rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-shadow: 0 4px 0 rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: cw-homerun 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.game__ruling--out {
+  color: #e8705c;
+}
+
+.game__ruling--safe {
+  color: var(--cw-accent-hover);
+}
+
 @keyframes cw-homerun {
   from {
     transform: translateX(-50%) scale(0.2) rotate(-12deg);

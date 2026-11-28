@@ -8,6 +8,7 @@ import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
 import { disposeTree } from './dispose.js';
+import { PlayerFielder } from './ballpark/fielding/PlayerFielder.js';
 import { Economy } from './Economy.js';
 import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
@@ -96,6 +97,7 @@ export class Game {
     this.input = new Input(this.renderer.domElement);
     this.input.setControls(options.controls);
     this.input.setEnabled(false);
+    this.ballpark.setPlayerFielder(new PlayerFielder(this.input, this.rig));
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
 
@@ -144,6 +146,7 @@ export class Game {
       owned: [...economy.owned],
       practiceSecondsLeft: economy.practiceSecondsLeft,
       practicing: this.ballpark.practicing,
+      drill: this.ballpark.drill,
       player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
       camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
       driving: driving ? fleet.idOf(driving) : null,
@@ -198,7 +201,7 @@ export class Game {
     if (driven && !driven.wrecked) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
-    if (snapshot.practicing) this.ballpark.resumePractice();
+    if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.setNight(snapshot.night);
   }
 
@@ -263,7 +266,7 @@ export class Game {
       return;
     }
     this.playSeconds += dt;
-    if (this.ballpark.inStance) {
+    if (this.ballpark.aiming) {
       const aim = this.input.takeAim();
       this.ballpark.aim(aim.x, aim.y);
     } else {
@@ -273,7 +276,7 @@ export class Game {
     const digit = this.input.takeDigit();
     if (digit !== null) this.ballpark.choose(digit);
     const zoom = this.input.takeZoom();
-    if (!this.ballpark.inStance) this.rig.zoom(zoom);
+    if (!this.ballpark.aiming) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
 
     if (!this.driving) this.ride.hold();
@@ -339,7 +342,9 @@ export class Game {
     this.skids.update(null);
     const moving = move.x * move.x + move.y * move.y > 0.16;
     const now = performance.now() / 1000;
-    if (this.ballpark.inStance && (!moving || this.ballpark.walkLocked)) this.input.takeJump(now, 0);
+    const fielding = this.ballpark.drivesBody;
+    if (!fielding) this.input.takeDive();
+    if (fielding || (this.ballpark.inStance && (!moving || this.ballpark.walkLocked))) this.input.takeJump(now, 0);
     else {
       const colliders = [...this.nearbyColliders(position.x, position.z, 6), ...this.ballpark.blockers()];
       this.ride.carry(dt, this.player, colliders);
@@ -355,10 +360,16 @@ export class Game {
     }
 
     const park = this.ballpark.update(dt, this.player, this.avatar, interact, moving, this.input.swinging());
-    if (park.stance) {
-      this.player.placeAt(park.stance.spot, park.stance.heading);
-      this.ride.clear();
+    if (park.stance) this.player.placeAt(park.stance.spot, park.stance.heading);
+    if (park.body) {
+      position.copy(park.body.position);
+      this.player.velocity.copy(park.body.velocity);
+      this.player.heading = park.body.heading;
+      this.player.onGround = true;
+      this.player.crouching = false;
     }
+    if (park.stance || park.body) this.ride.clear();
+    if (park.cameraYaw !== null) this.rig.yaw = park.cameraYaw;
 
     const { velocity } = this.player;
     this.avatar.root.position.copy(position);
@@ -381,7 +392,7 @@ export class Game {
       return;
     }
     this.rig.scale = 1;
-    this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16));
+    this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16), park.view);
   }
 
   /** Traffic first, then every vehicle that moves, in substeps, with their crashes resolved. */
