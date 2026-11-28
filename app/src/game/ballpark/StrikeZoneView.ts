@@ -5,6 +5,11 @@ import { BAT_HANDS, BAT_KNOB, BAT_TIP, batRadius } from './swing.js';
 import { ZONE } from './zone.js';
 
 const ON_TOP = 20;
+const METER_GAP = 0.08;
+const METER_WIDTH = 0.045;
+const METER_BORDER = 0.008;
+const WEAK = new THREE.Color('#6fb39d');
+const FULL = new THREE.Color('#f2c14e');
 
 function overlay(color: string, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -19,11 +24,13 @@ function batOutline(from: number, to: number): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(new THREE.Shape([...top, ...bottom]));
 }
 
-/** What the batter sees over the plate: the zone's outline, the aimed bat and where the pitch crossed. */
+/** What the batter sees over the plate: the zone, the aimed bat, the pitch marker and the power meter on the zone's -X side, its right from behind the plate. */
 export class StrikeZoneView {
   readonly group = new THREE.Group();
   private readonly bat = new THREE.Group();
   private readonly marker = new THREE.Group();
+  private readonly powerMaterial = overlay(WEAK.getStyle(), 0.95);
+  private readonly powerBar: THREE.Mesh;
 
   constructor() {
     const { left, right, bottom, top } = ZONE;
@@ -37,8 +44,8 @@ export class StrikeZoneView {
       new THREE.LineBasicMaterial({ color: '#f1eee6', transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false }),
     );
 
-    const barrel = new THREE.Mesh(batOutline(BAT_HANDS, BAT_TIP), overlay('#d7a965', 0.75));
-    const hands = new THREE.Mesh(batOutline(BAT_KNOB, BAT_HANDS), overlay('#26282b', 0.75));
+    const barrel = new THREE.Mesh(batOutline(BAT_HANDS, BAT_TIP), overlay('#d7a965', 0.55));
+    const hands = new THREE.Mesh(batOutline(BAT_KNOB, BAT_HANDS), overlay('#26282b', 0.6));
     const sweet = new THREE.Mesh(new THREE.PlaneGeometry(0.006, batRadius(0) * 2), overlay('#f2c14e', 0.95));
     this.bat.add(barrel, hands, sweet);
 
@@ -46,12 +53,25 @@ export class StrikeZoneView {
     const fill = new THREE.Mesh(new THREE.CircleGeometry(BALL_RADIUS * 0.82, 24), overlay('#f7f4ec', 0.85));
     this.marker.add(fill, ring);
 
+    const height = top - bottom;
+    const track = new THREE.Mesh(
+      new THREE.PlaneGeometry(METER_WIDTH + 2 * METER_BORDER, height + 2 * METER_BORDER).translate(0, height / 2, 0),
+      overlay('#151614', 0.6),
+    );
+    this.powerBar = new THREE.Mesh(new THREE.PlaneGeometry(METER_WIDTH, height).translate(0, height / 2, 0), this.powerMaterial);
+    const meter = new THREE.Group();
+    meter.position.set(left - METER_GAP - METER_WIDTH / 2, bottom, 0);
+    meter.add(track, this.powerBar);
+
     for (const object of [outline, barrel, hands, sweet, fill, ring]) object.renderOrder = ON_TOP;
+    track.renderOrder = ON_TOP - 2;
+    this.powerBar.renderOrder = ON_TOP - 1;
     sweet.renderOrder = ON_TOP + 1;
     ring.renderOrder = ON_TOP + 2;
     fill.renderOrder = ON_TOP + 2;
     this.group.position.z = CONTACT_Z;
-    this.group.add(outline, this.bat, this.marker);
+    this.group.add(meter, outline, this.bat, this.marker);
+    this.setPower(null);
     this.group.visible = false;
     this.marker.visible = false;
   }
@@ -63,6 +83,14 @@ export class StrikeZoneView {
   /** aim is the sweet spot's (x, height) on the contact plane. */
   setAim(aim: THREE.Vector2) {
     this.bat.position.set(aim.x, aim.y, 0);
+  }
+
+  /** Fills the meter from the bottom; null while no swing is being loaded. */
+  setPower(power: number | null) {
+    const value = power ?? 0;
+    this.powerBar.visible = value > 0;
+    this.powerBar.scale.y = Math.max(value, 0.001);
+    this.powerMaterial.color.lerpColors(WEAK, FULL, value);
   }
 
   showMarker(at: THREE.Vector3 | null) {

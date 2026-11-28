@@ -117,9 +117,11 @@ export class BattingPractice {
     this.level = THREE.MathUtils.clamp(Math.round(value), MIN_DIFFICULTY, MAX_DIFFICULTY);
   }
 
-  /** Charge from 0 to 1 while the swing is being loaded, else null. */
+  /** Power while the swing is held: up to full over the load time, back down to nothing, and round again until let go. */
   get charge(): number | null {
-    return this.chargeAt === null ? null : Math.min(1, (this.clock - this.chargeAt) / chargeTime(this.level));
+    if (this.chargeAt === null) return null;
+    const cycle = ((this.clock - this.chargeAt) / chargeTime(this.level)) % 2;
+    return cycle <= 1 ? cycle : 2 - cycle;
   }
 
   /** Moves the bat's sweet spot over the plate; dx and dy are screen movement (right and down). */
@@ -151,6 +153,7 @@ export class BattingPractice {
     this.zone.setVisible(batting);
     this.zone.setAim(this.aimPoint);
     const pose = this.updateSwing(batting, swinging);
+    this.zone.setPower(this.charge);
     this.updatePlay(batting);
     this.updateBatted();
     this.pitcher.update(dt, 0, false, false);
