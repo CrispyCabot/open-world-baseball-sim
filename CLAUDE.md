@@ -139,6 +139,24 @@ switching profile) uses that kept snapshot.
 - `game/Player.ts`: an axis-aligned box resolved one axis at a time against
   the colliders. Steps up to 0.45 m (curbs, benches), coyote time and a jump
   buffer, crouch shrinks the box and stays on while something is overhead.
+  `ground` is the collider underfoot. `drift` is horizontal speed carried
+  off a vehicle: kept whole through the air (air control acts on `velocity`
+  alone, so a jump on a moving vehicle comes down on it) and folded into `velocity` on landing, so ground
+  friction bleeds it. `ride()` moves the box by a platform's motion through
+  the normal axis collision, so a carry never pushes the player into a wall.
+- `game/Ride.ts`: carries the player with the vehicle they stand on, any
+  kind, cab or trailer (whichever rect is nearer). `Game` calls `hold()`
+  before the vehicles step (snapshots that part's centre, y and heading),
+  `carry()` before `Player.update` (translates by the part's move and rotates
+  the player's position, heading and own velocity about its centre by its
+  yaw change; the camera's free orbit is left alone) and `land()` after
+  (finds which vehicle owns `player.ground`; leaving adds the carried speed to
+  `drift`, landing on one subtracts its `velocityAt`, so walking stays relative
+  to the vehicle). A crash jolt over 3 m/s throws the rider off with the
+  pre-crash speed and a hop; an explosion knocks them off through
+  `Game.blast`; a jump of more than 4 m in a frame drops the ride. It zeroes
+  `jolt` on vehicles that are not cruising (only traffic reads it, and only
+  on cruising cars). A rider is not a traffic obstacle.
 - `game/Avatar.ts`: a jointed box figure posed procedurally for walk, sprint,
   crouch and air.
 - `game/CameraRig.ts`: orbit camera that ray-casts against the colliders and
