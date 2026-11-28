@@ -1,4 +1,12 @@
-import { BATTING_PRACTICE_MINUTES, BATTING_PRACTICE_PRICE, BALLPARK_PRICE, formatMoney, type BatState } from '@owbs/shared';
+import {
+  BATTING_PRACTICE_MINUTES,
+  BATTING_PRACTICE_PRICE,
+  BALLPARK_PRICE,
+  MAX_DIFFICULTY,
+  MIN_DIFFICULTY,
+  formatMoney,
+  type BatState,
+} from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
 import type { Economy } from '../Economy.js';
@@ -14,6 +22,13 @@ import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, STANCE, toField, to
 const REACH = 1.8;
 const BOARD_REACH = 3.2;
 const STEP_OUT = 0.4;
+const STANCE_SETTLE = 0.5;
+const DIFFICULTY_STEPS: [number, number][] = [
+  [3, -10],
+  [4, -1],
+  [5, 1],
+  [6, 10],
+];
 
 type BatPlace = 'rack' | 'ground' | 'held';
 
@@ -32,6 +47,8 @@ export class Ballpark {
   private readonly dropped = new THREE.Vector3();
   private batting = false;
   private mustLeaveBox = false;
+  private lockedFor = 0;
+  private walkReleased = false;
   private boardOpen = false;
   private readonly local = new THREE.Vector3();
   private notice = '';
@@ -52,6 +69,24 @@ export class Ballpark {
 
   get inStance(): boolean {
     return this.batting;
+  }
+
+  /** True just after the stance locks, and until movement keys held on the way in are let go. */
+  get walkLocked(): boolean {
+    return this.batting && !(this.walkReleased && this.lockedFor >= STANCE_SETTLE);
+  }
+
+  get difficulty(): number {
+    return this.practice.difficulty;
+  }
+
+  set difficulty(value: number) {
+    this.practice.difficulty = value;
+  }
+
+  /** Screen movement while in the stance moves the bat over the plate instead of the camera. */
+  aim(dx: number, dy: number) {
+    this.practice.aim(dx, dy);
   }
 
   /** Extra walls this frame: the entrance closes while the bat is carried. */
@@ -76,6 +111,7 @@ export class Ballpark {
       homeRunId: practice.homeRunId,
       notice: this.notice,
       noticeId: this.noticeId,
+      difficulty: practice.difficulty,
     };
   }
 
@@ -100,6 +136,14 @@ export class Ballpark {
     if (!owned) {
       options.push({ key: 2, label: `Buy the ballpark: ${formatMoney(BALLPARK_PRICE)}`, disabled: economy.money < BALLPARK_PRICE });
     }
+    const level = this.practice.difficulty;
+    for (const [key, change] of DIFFICULTY_STEPS) {
+      options.push({
+        key,
+        label: `${change < 0 ? 'Easier' : 'Harder'} by ${Math.abs(change)}`,
+        disabled: change < 0 ? level <= MIN_DIFFICULTY : level >= MAX_DIFFICULTY,
+      });
+    }
     return options;
   }
 
@@ -121,7 +165,11 @@ export class Ballpark {
     } else if (option === 2 && !this.economy.owns('ballpark')) {
       if (this.economy.buy('ballpark')) this.say('The ballpark is yours. Batting practice is free from now on');
       else this.say('Not enough money to buy the ballpark');
-    } else return;
+    } else {
+      const step = DIFFICULTY_STEPS.find(([key]) => key === option);
+      if (step) this.practice.difficulty += step[1];
+      return;
+    }
     this.boardOpen = false;
   }
 
@@ -159,12 +207,19 @@ export class Ballpark {
     const inBox = at.x > BATTERS_BOX.x0 && at.x < BATTERS_BOX.x1 && at.z > BATTERS_BOX.z0 && at.z < BATTERS_BOX.z1;
     if (!inBox) this.mustLeaveBox = false;
 
-    if (this.batting && moving) {
+    if (this.batting) {
+      this.lockedFor += dt;
+      if (!moving) this.walkReleased = true;
+    }
+    if (this.batting && moving && !this.walkLocked) {
       this.batting = false;
       this.mustLeaveBox = true;
     } else if (!this.batting && this.holdingBat && inBox && !this.mustLeaveBox && player.onGround) {
       this.batting = true;
       this.boardOpen = false;
+      this.lockedFor = 0;
+      this.walkReleased = false;
+      this.practice.centreAim();
     }
 
     if (this.practice.practicing && !this.economy.tickPractice(dt)) {
@@ -180,7 +235,7 @@ export class Ballpark {
         heading: -Math.PI / 2,
         focus: toWorld(new THREE.Vector3(0.45, 0, -0.4)),
       };
-      step.prompt = 'Hold left click to load, let go to swing. Walk to step out';
+      step.prompt = 'Aim the bat with the mouse, hold left click to load, let go to swing. Walk to step out';
       return step;
     }
     avatar.batting(null);

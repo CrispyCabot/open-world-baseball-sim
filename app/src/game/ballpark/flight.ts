@@ -5,9 +5,28 @@ import type { HitKind, HitResult } from './HitResult.js';
 export const GRAVITY = 9.81;
 export const PATH_STEP = 1 / 60;
 export const BALL_RADIUS = 0.037;
-const DRAG = 0.0042;
+/** Air density times the ball's cross-section over twice its mass (1.2 kg/m3, 0.145 kg). */
+const AIR = 0.0174;
+const DRAG_COEFFICIENT = 0.35;
+const SPIN_DECAY_TIME = 25;
 const SUB = 4;
 const MAX_TIME = 14;
+
+const cross = new THREE.Vector3();
+
+/** Gravity, drag and the Magnus lift of a spinning ball (spin in rad/s, right-hand rule). */
+export function airAcceleration(v: THREE.Vector3, spin: THREE.Vector3, into: THREE.Vector3): THREE.Vector3 {
+  const speed = v.length();
+  into.copy(v).multiplyScalar(-AIR * DRAG_COEFFICIENT * speed);
+  const omega = spin.length();
+  if (omega > 0 && speed > 0) {
+    const s = (BALL_RADIUS * omega) / speed;
+    const lift = s / (0.4 + 2.32 * s);
+    into.addScaledVector(cross.crossVectors(spin, v), (AIR * lift * speed) / omega);
+  }
+  into.y -= GRAVITY;
+  return into;
+}
 
 function foul(position: THREE.Vector3): boolean {
   return Math.abs(Math.atan2(position.x, position.z)) > FOUL_ANGLE;
@@ -21,25 +40,29 @@ function bounce(position: THREE.Vector3, v: THREE.Vector3, nx: number, nz: numbe
   position.z = back.y;
 }
 
-/** Steps a batted ball with gravity, drag, bounces, the outfield and side fences, and the backstop. */
-export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, launch: number): HitResult {
+/** Steps a batted ball with gravity, drag, spin, bounces, the outfield and side fences, and the backstop. */
+export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning: THREE.Vector3): HitResult {
   const position = start.clone();
   const v = velocity.clone();
+  const spin = spinning.clone();
+  const exitSpeed = v.length();
+  const launch = THREE.MathUtils.radToDeg(Math.atan2(v.y, Math.hypot(v.x, v.z)));
   const path = [position.clone()];
+  const acceleration = new THREE.Vector3();
   let landing = -1;
   let landingPoint: THREE.Vector3 | null = null;
   let homeRun = false;
   let foulFence = false;
   let rolling = false;
   const dt = PATH_STEP / SUB;
+  const decay = Math.exp(-dt / SPIN_DECAY_TIME);
 
   for (let t = 0; t < MAX_TIME; t += PATH_STEP) {
     for (let s = 0; s < SUB; s++) {
       const wasInside = Math.hypot(position.x, position.z) < fenceReach(position.x, position.z);
       if (!rolling) {
-        const speed = v.length();
-        v.addScaledVector(v, -DRAG * speed * dt);
-        v.y -= GRAVITY * dt;
+        v.addScaledVector(airAcceleration(v, spin, acceleration), dt);
+        spin.multiplyScalar(decay);
       } else {
         const ground = Math.hypot(v.x, v.z);
         const slow = Math.max(0, ground - 5 * dt);
@@ -70,6 +93,7 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, launch: n
       }
       if (position.y < BALL_RADIUS && !rolling) {
         position.y = BALL_RADIUS;
+        spin.set(0, 0, 0);
         if (!landingPoint) {
           landingPoint = position.clone();
           landing = path.length;
@@ -91,9 +115,9 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, launch: n
   const distance = Math.hypot(lands.x, lands.z);
   let kind: HitKind;
   if (homeRun) kind = 'homeRun';
-  else if (foulFence || (foul(lands) && distance > 1)) kind = 'foul';
+  else if (foulFence || (foul(lands) && distance > 1) || lands.z < 0) kind = 'foul';
   else if (launch > 25) kind = 'fly';
   else if (launch > 10) kind = 'line';
   else kind = 'ground';
-  return { kind, path, landing: Math.max(0, landing), distance };
+  return { kind, path, landing: Math.max(0, landing), distance, exitSpeed, launch };
 }

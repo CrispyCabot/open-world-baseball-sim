@@ -361,6 +361,12 @@ body {
   color: var(--cw-accent);
 }
 
+.game__board .game__difficulty {
+  margin: 0 0 10px;
+  color: var(--cw-text);
+  font-weight: 600;
+}
+
 .game__panel--top {
   z-index: 5;
   overflow-y: auto;

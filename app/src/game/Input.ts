@@ -87,6 +87,15 @@ export class Input {
     return look;
   }
 
+  /** Raw screen movement (right and down) scaled by sensitivity but never inverted, for aiming the bat. */
+  takeAim(): { x: number; y: number } {
+    const { mouseSensitivity } = this.controls;
+    const aim = { x: this.lookX * mouseSensitivity, y: this.lookY * mouseSensitivity };
+    this.lookX = 0;
+    this.lookY = 0;
+    return aim;
+  }
+
   takeZoom(): number {
     const steps = this.zoomSteps;
     this.zoomSteps = 0;
