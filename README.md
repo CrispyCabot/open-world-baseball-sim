@@ -35,6 +35,11 @@ ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices
 and world positions, so saves and plot purchases stay valid when it changes.
 
+Esc pauses while you play. On any open screen (the pause menu, the board and
+its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
+puts you straight back into play; if the browser keeps the mouse free after
+that, a "Click to resume" hint shows and a click picks it back up.
+
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |
 | `packages/shared` | zod schemas shared by the app and the API                             |
