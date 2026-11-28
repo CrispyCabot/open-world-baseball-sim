@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 
-const CELL_W = 512;
-const CELL_H = 128;
 const COLUMNS = 2;
 
 /** One canvas holding many sign faces, so every sign it holds draws in a single call. */
@@ -13,15 +11,19 @@ export class SignAtlas {
   private readonly rows: number;
   private used = 0;
 
-  constructor(readonly cells: number) {
+  constructor(
+    readonly cells: number,
+    private readonly cellW = 512,
+    private readonly cellH = 128,
+  ) {
     this.rows = Math.max(1, Math.ceil(cells / COLUMNS));
-    this.canvas.width = CELL_W * COLUMNS;
-    this.canvas.height = CELL_H * this.rows;
+    this.canvas.width = cellW * COLUMNS;
+    this.canvas.height = cellH * this.rows;
     this.ctx = this.canvas.getContext('2d');
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
-    this.material = new THREE.MeshStandardMaterial({ map: this.texture, emissiveMap: this.texture, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.6 });
+    this.material = new THREE.MeshStandardMaterial({ map: this.texture, emissiveMap: this.texture, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.6, alphaTest: 0.5 });
   }
 
   /** Paints the next free cell and returns a plane of the given size showing it, facing +z. */
@@ -32,11 +34,11 @@ export class SignAtlas {
     const col = index % COLUMNS;
     const row = Math.floor(index / COLUMNS);
     ctx.save();
-    ctx.translate(col * CELL_W, row * CELL_H);
+    ctx.translate(col * this.cellW, row * this.cellH);
     ctx.beginPath();
-    ctx.rect(0, 0, CELL_W, CELL_H);
+    ctx.rect(0, 0, this.cellW, this.cellH);
     ctx.clip();
-    paint(ctx, CELL_W, CELL_H);
+    paint(ctx, this.cellW, this.cellH);
     ctx.restore();
     this.texture.needsUpdate = true;
     const geometry = new THREE.PlaneGeometry(width, height);

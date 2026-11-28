@@ -5,7 +5,7 @@ export * from './profiles.js';
 export * from './snapshot.js';
 export * from './stadium.js';
 export * from './stores.js';
-export * from './storeEconomy.js';
+export * from './storeEconomics.js';
 export * from './storesState.js';
 export type * from './StoreItem.js';
 export type * from './StoreEconomy.js';

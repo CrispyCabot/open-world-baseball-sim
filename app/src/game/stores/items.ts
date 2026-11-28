@@ -118,6 +118,40 @@ function jewelry(index: number): THREE.BufferGeometry {
   return shape.build();
 }
 
+function mechanic(index: number): THREE.BufferGeometry {
+  const shape = new ShapeBuilder();
+  shape.box('#5b5f63', 0, -0.13, 0.15, 0.62, 0.025, 0.3);
+  switch (index) {
+    case 0:
+      for (const x of [-0.15, 0, 0.15]) shape.box('#e1a93c', x, -0.02, 0.15, 0.1, 0.2, 0.07).box('#25211e', x, 0.1, 0.15, 0.03, 0.04, 0.03);
+      break;
+    case 1:
+      for (const x of [-0.12, -0.04, 0.04, 0.12]) shape.add(new THREE.CylinderGeometry(0.014, 0.018, 0.16, 6), '#e9e6df', x, -0.04, 0.15);
+      break;
+    case 2:
+      for (const x of [-0.1, 0.1]) shape.box('#3a3d42', x, -0.05, 0.15, 0.16, 0.12, 0.04).box('#8a5a35', x, -0.05, 0.175, 0.14, 0.1, 0.01);
+      break;
+    case 3:
+      shape.box('#25211e', 0, -0.03, 0.15, 0.32, 0.18, 0.18).box('#c8423a', -0.1, 0.075, 0.15, 0.04, 0.03, 0.04).box('#2f6db3', 0.1, 0.075, 0.15, 0.04, 0.03, 0.04);
+      break;
+    case 4:
+      shape.add(new THREE.TorusGeometry(0.15, 0.06, 6, 18), '#25211e', 0, 0.06, 0.1);
+      break;
+    case 5:
+      shape.add(new THREE.CylinderGeometry(0.045, 0.045, 0.46, 10), '#b7bcc2', 0, -0.05, 0.12, 0, 0, Math.PI / 2);
+      shape.add(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 10), '#3a3d42', 0.25, -0.05, 0.12, 0, 0, Math.PI / 2);
+      break;
+    case 6:
+      shape.add(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 18), '#d9dde2', 0, 0.06, 0.06, Math.PI / 2);
+      for (let n = 0; n < 5; n++) shape.box('#8f969d', Math.cos((n / 5) * Math.PI * 2) * 0.08, 0.06 + Math.sin((n / 5) * Math.PI * 2) * 0.08, 0.095, 0.03, 0.12, 0.01, 0, 0, (n / 5) * Math.PI * 2);
+      break;
+    default:
+      shape.add(new THREE.TorusGeometry(0.08, 0.04, 6, 14), '#b7bcc2', 0, 0.02, 0.12);
+      shape.add(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 10), '#c8423a', 0.12, 0.08, 0.12, 0, 0, Math.PI / 2);
+  }
+  return shape.build();
+}
+
 const TOPPINGS = ['#f3d36b', '#b8302a', '#3d8a3d', '#6a9a3a', '#f0a830', '#7a3f1d', '#8a2b1f', '#2a2b2e'];
 
 function pizza(index: number): THREE.BufferGeometry {
@@ -138,7 +172,7 @@ function pizza(index: number): THREE.BufferGeometry {
   return shape.build();
 }
 
-const BUILDERS: Partial<Record<StoreKind, (index: number) => THREE.BufferGeometry>> = { glove, bat, grocery, jewelry, pizza };
+const BUILDERS: Partial<Record<StoreKind, (index: number) => THREE.BufferGeometry>> = { glove, bat, grocery, jewelry, pizza, mechanic };
 
 export function itemGeometry(kind: StoreKind, index: number): THREE.BufferGeometry {
   const key = `${kind}:${index}`;

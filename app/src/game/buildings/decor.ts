@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { InteriorBuilder } from './InteriorBuilder.js';
-import { interiorPaint } from './interiorMaterials.js';
+import { interiorGlow, interiorPaint } from './interiorMaterials.js';
 
 export function plant(builder: InteriorBuilder, s: number, v: number, y: number, size = 1) {
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * size, 0.22 * size, 0.5 * size, 10), interiorPaint('#8a5a3c'));
@@ -22,7 +22,7 @@ export function bench(builder: InteriorBuilder, s: number, v: number, y: number,
 
 /** Flat glowing panels in a line under a ceiling. */
 export function ceilingLights(builder: InteriorBuilder, s: number, v0: number, v1: number, y: number, spacing = 4) {
-  const glow = new THREE.MeshBasicMaterial({ color: '#fff6e0' });
+  const glow = interiorGlow('#fff6e0');
   const count = Math.max(1, Math.floor((v1 - v0) / spacing));
   for (let n = 0; n < count; n++) {
     const v = v0 + ((n + 0.5) * (v1 - v0)) / count;
