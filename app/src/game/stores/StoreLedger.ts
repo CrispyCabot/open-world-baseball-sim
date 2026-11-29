@@ -199,6 +199,24 @@ export class StoreLedger {
     return `Sold ${owned.name} for ${formatMoney(owned.spent)}${owned.cash > 0 ? `, plus the ${formatMoney(owned.cash)} it held` : ''}`;
   }
 
+  /** Forgets store fronts that were torn down, paying back any the player still owned; returns what that paid. */
+  remove(ids: readonly string[]): number {
+    let refund = 0;
+    for (const id of ids) {
+      const owned = this.owned.get(id);
+      const front = this.fronts.get(id);
+      if (owned) refund += owned.spent + owned.cash;
+      this.owned.delete(id);
+      this.timers.delete(id);
+      this.taken.delete(id);
+      this.versions.delete(id);
+      this.fronts.delete(id);
+      if (front) this.onSale({ storeId: id, store: front.name, item: '', amount: 0, removed: true });
+    }
+    this.economy.money += refund;
+    return refund;
+  }
+
   /** Hires a manager, the fee paid from the store's cash first and the rest from the player. */
   hireManager(id: string): string {
     const owned = this.owned.get(id);

@@ -11,4 +11,8 @@ export interface HomeView {
   spots: number;
   capacity: number;
   parked: string[];
+  /** What selling an owned home pays back: everything spent on it. */
+  refund: number;
+  /** Why an owned home cannot be sold yet, or an empty string. */
+  sellReason: string;
 }

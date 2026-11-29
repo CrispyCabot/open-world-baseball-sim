@@ -100,6 +100,8 @@ export type ClockState = z.infer<typeof clockStateSchema>;
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   mode: z.enum(GAME_MODES).default(DEFAULT_GAME_MODE),
+  /** Lays out the city for this game; null, as in every save made before seeds, is the classic city. */
+  citySeed: z.number().int().min(0).max(0xffffffff).nullable().default(null),
   money: finite.min(0),
   owned: z.array(z.enum(PROPERTIES)),
   specialCars: z.array(z.enum(SPECIAL_CARS)).default([]),

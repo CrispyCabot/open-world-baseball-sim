@@ -36,7 +36,7 @@ import type { ManagementAction } from './ballpark/management/ManagementAction.js
 import type { ManagementView } from './ballpark/management/ManagementView.js';
 import type { PlotSale } from './ballpark/management/PlotSale.js';
 import { CameraRig } from './CameraRig.js';
-import { City } from './City.js';
+import { CityHost } from './CityHost.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
 import { disposeTree } from './dispose.js';
@@ -91,7 +91,7 @@ function round(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-export class Game {
+export class Game extends CityHost {
   readonly input: Input;
   /** Game time of day. The time accelerator speeds only this, never physics or practice timers. */
   readonly clock = new GameClock();
@@ -127,9 +127,8 @@ export class Game {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 900);
   private readonly rig = new CameraRig(this.camera);
-  private readonly city = new City();
   private readonly traffic = new Traffic();
-  private readonly fleet = new Fleet();
+  private readonly fleet = new Fleet(this.city.design.fleetSeed);
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
@@ -171,6 +170,7 @@ export class Game {
     private readonly container: HTMLElement,
     options: GameOptions,
   ) {
+    super(options);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -187,6 +187,11 @@ export class Game {
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
+    this.stadium.occupants = (plot) => this.downtown.ownedOn(plot);
+    this.stadium.onGrow = (plots) => {
+      this.downtown.clearPlots(plots);
+      this.minimap.pins = this.downtown.pins();
+    };
     this.clock.listen((gameDt, clock) => {
       this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day);
       this.concessions.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day);
@@ -220,6 +225,7 @@ export class Game {
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
     this.downtown.placeSpecialCars();
+    this.downtown.clearDriveways();
     this.applyTime();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -294,6 +300,7 @@ export class Game {
     return {
       version: SNAPSHOT_VERSION,
       mode: economy.mode,
+      citySeed: this.city.design.seed,
       money: economy.money,
       owned: [...economy.owned],
       specialCars: [...economy.cars],
@@ -600,7 +607,7 @@ export class Game {
   /** Acts on the store screen; close is true when the screen should shut. */
   storeAct(action: StoreAction): { note: string; close: boolean } {
     const result = this.downtown.act(action, this.driving);
-    if (action.kind === 'buyHome') this.minimap.pins = this.downtown.pins();
+    if (action.kind === 'buyHome' || action.kind === 'sellHome') this.minimap.pins = this.downtown.pins();
     return result;
   }
 
