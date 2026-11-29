@@ -11,4 +11,6 @@ export interface PointOfInterest {
   z: number;
   /** Drawn with an owned badge, for properties the player has bought. */
   owned?: boolean;
+  /** The floor it is on, for stacking places that share a building, top floor first. */
+  floor?: number;
 }

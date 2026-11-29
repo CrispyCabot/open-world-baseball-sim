@@ -118,7 +118,7 @@ const CONCOURSE = STEP * 14;
 /**
  * The bowl down the lines, all of it walkable: a lower deck that steps up from the foul territory openings to a
  * concourse with concession stands, a roofed upper deck one step above it, and stairs from the plaza up to each end of
- * the concourse through gates A to D. The team store and hall of fame face the north road.
+ * the concourse through gates A to D. The team store and the walk-in hall of fame face the north road.
  */
 const LINE_BOWL: StadiumPiece[] = [
   ...lineSeats(16, 96, 23, 37, 14, STEP, STEP, false),
@@ -144,16 +144,9 @@ const LINE_BOWL: StadiumPiece[] = [
     { kind: 'arch', x: side * 58.8, z: -11.5, width: 4.6, text: side < 0 ? 'GATE A' : 'GATE B', turn: -side * (Math.PI / 2) },
     { kind: 'stairs', x: side * 97, z: 52.4, turn: Math.PI, width: 3, height: CONCOURSE, landing: 5.6, guard: side < 0 ? 1 : -1 },
     { kind: 'arch', x: side * 97, z: 53.2, width: 4.6, text: side < 0 ? 'GATE C' : 'GATE D', turn: Math.PI },
-    {
-      kind: 'building',
-      x0: side < 0 ? -98 : 80,
-      x1: side < 0 ? -80 : 98,
-      z0: -13,
-      z1: -3,
-      height: 6,
-      sign: side < 0 ? 'TEAM STORE' : 'HALL OF FAME',
-      signFacing: 'z-',
-    },
+    side < 0
+      ? { kind: 'building', x0: -98, x1: -80, z0: -13, z1: -3, height: 6, sign: 'TEAM STORE', signFacing: 'z-' }
+      : { kind: 'hall', x0: 80, x1: 98, z0: -13, z1: -3, height: 6, sign: 'HALL OF FAME' },
   ]),
 ];
 
@@ -279,7 +272,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     pieces: [],
     facilities: {
-      towerHeight: 18,
       tower: '#6d7378',
       wall: '#8a8f94',
       roof: '#5b5f63',
@@ -292,6 +284,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 64px sans-serif',
     },
     towers: SANDLOT_TOWERS,
+    lights: { height: 14, mast: 'wood', columns: 2, rows: 1, halo: 6, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'chainLink', roof: 'sheet', rail: 'chainLink', bench: 'plank', steps: false, cubbies: false, spareBats: 0, sign: 'none', cooler: false, pad: '#7a6a55' },
     bullpenStyle: { walls: 'chainLink', backstop: 'chainLink', bench: 'plank', roof: false, sign: 'none', lane: 'dirt', glow: false, pad: '#7a6a55' },
@@ -316,7 +309,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     pieces: [...sideStands(37, 43.5, -4, 22, 6, 0.5, 0.38, false), { kind: 'scoreboard', x: 22, z: 76.5, width: 8, height: 4, raise: 2.5, style: 'simple' }],
     facilities: {
-      towerHeight: 20,
       tower: '#9aa1a8',
       wall: '#a8573f',
       roof: '#4a5560',
@@ -329,6 +321,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 64px sans-serif',
     },
     towers: SANDLOT_TOWERS,
+    lights: { height: 18, mast: 'pole', columns: 3, rows: 2, halo: 8, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'pipe', bench: 'metal', steps: false, cubbies: false, spareBats: 2, sign: 'painted', cooler: true, pad: '#1f3d6b' },
     bullpenStyle: { walls: 'chainLink', backstop: 'chainLink', bench: 'plank', roof: false, sign: 'painted', lane: 'dirt', glow: false, pad: '#1f3d6b' },
@@ -370,7 +363,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       { kind: 'scoreboard', x: 22, z: 77, width: 12, height: 6, raise: 3, style: 'proper' },
     ],
     facilities: {
-      towerHeight: 24,
       tower: '#3d4247',
       wall: '#8c4a36',
       roof: '#2f3a45',
@@ -383,6 +375,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 60px serif',
     },
     towers: SANDLOT_TOWERS,
+    lights: { height: 24, mast: 'pole', columns: 4, rows: 2, halo: 10, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 3, sign: 'painted', cooler: true, pad: '#9e2a2b' },
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: false, sign: 'painted', lane: 'grass', glow: false, pad: '#9e2a2b' },
@@ -420,7 +413,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     pieces: MINOR_PARK,
     facilities: {
-      towerHeight: 28,
       tower: '#2e3238',
       wall: '#c7b79c',
       roof: '#e8e4da',
@@ -433,12 +425,13 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 60px sans-serif',
     },
     towers: MINOR_TOWERS,
+    lights: { height: 30, mast: 'monopole', columns: 5, rows: 3, halo: 14, catwalk: true, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 4, sign: 'painted', cooler: true, pad: '#1f5fa8' },
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'painted', lane: 'grass', glow: false, pad: '#1f5fa8' },
   },
   majorLeagues: {
-    blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, and a giant video board.',
+    blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, a giant video board and a walk-in hall of fame.',
     field: {
       ...SANDLOT_FIELD,
       infield: 'grass',
@@ -470,7 +463,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     pieces: [...MAJOR_BOWL, fenceScoreboard(MAJOR_SHAPE, 0, 7.5, 24, 12, 6, 'jumbo')],
     facilities: {
-      towerHeight: 34,
       tower: '#22262b',
       wall: '#d4cfc4',
       roof: '#eef0f2',
@@ -483,6 +475,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 58px sans-serif',
     },
     towers: MAJOR_TOWERS,
+    lights: { height: 40, mast: 'lattice', columns: 7, rows: 4, halo: 19, catwalk: true, beam: true },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 6, sign: 'lit', cooler: true, pad: '#14365e' },
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'lit', lane: 'grass', glow: false, pad: '#14365e' },
@@ -528,7 +521,6 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       { kind: 'arch', x: 128, z: -13.5, width: 14, text: 'LAUNCH PAD' },
     ],
     facilities: {
-      towerHeight: 40,
       tower: '#e9edf4',
       wall: '#e9edf4',
       roof: '#f4f6fb',
@@ -541,6 +533,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       font: 'bold 60px monospace',
     },
     towers: SPACE_TOWERS,
+    lights: { height: 48, mast: 'pylon', columns: 8, rows: 4, halo: 24, catwalk: true, beam: true },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'canopy', rail: 'glass', bench: 'pods', steps: true, cubbies: true, spareBats: 6, sign: 'hologram', cooler: false, pad: '#3b2a6e' },
     bullpenStyle: { walls: 'glass', backstop: 'glass', bench: 'padded', roof: true, sign: 'hologram', lane: 'grass', glow: true, pad: '#3b2a6e' },

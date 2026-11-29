@@ -1,17 +1,15 @@
 import { FACILITY_MIN_TIER, tierIndex, type Facility, type StadiumTier } from '@owbs/shared';
 import * as THREE from 'three';
-import { haloTexture, signTexture } from './canvases.js';
+import { signTexture } from './canvases.js';
 import type { FacilityStyle } from './FacilityStyle.js';
-import type { LightRig } from './LightRig.js';
 import type { ParkBuilder } from './ParkBuilder.js';
-import { CENTRE_FIELD } from '../field.js';
 import type { OfficeRoom } from './OfficeRoom.js';
 import { CAGE_DOOR, buildBench, buildTreadmill, cageSpots, weightRoomSpots } from '../../training/equipment.js';
 import type { TrainingSpot } from '../../training/TrainingSpot.js';
-import { LIGHTS_SWITCH, TIER_LOOKS } from './tiers.js';
+import { TIER_LOOKS } from './tiers.js';
 
 export const FACILITY_BLURBS: Record<Facility, string> = {
-  lights: 'Light towers round the field and a switch box behind home plate. They light the field at night.',
+  lights: 'Light towers round the field and a switch box behind home plate. They light the field at night, and grow taller and brighter with every park upgrade.',
   dugouts: 'A walk-in dugout along both the first and third base lines, each with a bench and a bat in its rack.',
   weightRoom: 'A walk-in gym in foul territory down the third base line, inside the walls: a bench press for Strength and a treadmill for Speed.',
   battingCages: 'Two netted batting cages in foul territory down the first base line, inside the walls, where a pitching machine trains Contact.',
@@ -25,52 +23,9 @@ export function facilityAllowed(facility: Facility, tier: StadiumTier): boolean 
   return tierIndex(tier) >= tierIndex(FACILITY_MIN_TIER[facility]);
 }
 
-
 function signFace(b: ParkBuilder, style: FacilityStyle, text: string, x: number, y: number, z: number, turn: number, width: number) {
   const frame = b.frame(x, z, turn);
   b.face(signTexture(text, style.trim, '#f4f1e8', style.font), 0, y, 0, width, width / 4, frame);
-}
-
-export function buildLights(b: ParkBuilder, tier: StadiumTier, on: boolean): LightRig {
-  const look = TIER_LOOKS[tier];
-  const style = look.facilities;
-  const tower = b.paint(style.tower, 0.5, 0.5);
-  const lamp = new THREE.MeshStandardMaterial({ color: '#f4f1e6', emissive: '#fff1cf', emissiveIntensity: 0, roughness: 0.3 });
-  const halo = new THREE.SpriteMaterial({ map: haloTexture(), color: '#fff3d0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-  const rig: LightRig = { lamp, halos: [], indicator: new THREE.MeshStandardMaterial({ color: '#2b2b2b' }), banks: [] };
-  const height = style.towerHeight;
-  const centre = new THREE.Vector3(0, 0, CENTRE_FIELD.z * 0.6);
-  for (const [x, z] of look.towers) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, height, 10), tower);
-    pole.position.set(x, height / 2, z);
-    b.add(pole);
-    b.solid(x - 0.55, x + 0.55, 0, height, z - 0.55, z + 0.55);
-    const frame = b.frame(x, z, Math.atan2(centre.x - x, centre.z - z), height);
-    b.box(tower, 0, 1.1, 0, 5, 2.6, 0.35, 0, frame);
-    b.box(tower, 0, -0.2, 0.6, 5, 0.12, 1.2, 0, frame);
-    for (let row = 0; row < 2; row++) {
-      for (let column = 0; column < 4; column++) b.box(lamp, -1.8 + column * 1.2, 0.5 + row * 1.2, 0.22, 1, 0.9, 0.12, 0, frame, false);
-    }
-    if (style.glow) b.box(b.glow(style.glow), 0, -0.4, 0, 1.4, 0.2, 1.4, 0, frame, false);
-    const at = new THREE.Vector3(0, 1.1, 0.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), frame.rotation.y).add(frame.position);
-    const sprite = new THREE.Sprite(halo);
-    sprite.position.copy(at);
-    sprite.scale.setScalar(11);
-    sprite.visible = on;
-    b.group.add(sprite);
-    rig.halos.push(sprite);
-    rig.banks.push({ at, aim: centre.clone().setZ(z < 20 ? 24 : CENTRE_FIELD.z * 0.85) });
-  }
-
-  const { x, z } = LIGHTS_SWITCH;
-  const panel = b.frame(x, z, 0);
-  b.box(b.paint(style.frame, 0.5, 0.4), 0, 0.6, 0, 0.12, 1.2, 0.12, 0, panel);
-  b.box(b.paint(style.wall, 0.6), 0, 1.45, 0, 0.8, 0.7, 0.3, 0, panel);
-  b.box(b.paint(style.trim, 0.5), 0.22, 1.4, 0.2, 0.08, 0.32, 0.1, 0, panel);
-  b.box(rig.indicator, -0.22, 1.62, 0.17, 0.14, 0.14, 0.04, 0, panel, false);
-  b.face(signTexture('LIGHTS', style.trim, '#f4f1e8', style.font), 0, 2, 0.16, 0.8, 0.2, panel);
-  b.solid(x - 0.45, x + 0.45, 0, 1.8, z - 0.25, z + 0.25);
-  return rig;
 }
 
 const ROOM_WALL = 0.25;
