@@ -1,4 +1,4 @@
-import { formatMoney, MAX_PROFILES } from '@owbs/shared';
+import { formatMoney, gameModeRules, MAX_PROFILES } from '@owbs/shared';
 import { useState } from 'react';
 import type { ProfilesPanelProps } from './ProfilesPanelProps.js';
 
@@ -7,7 +7,7 @@ function playTime(seconds: number): string {
   return minutes < 60 ? `${minutes} min played` : `${Math.floor(minutes / 60)} h ${minutes % 60} min played`;
 }
 
-export function ProfilesPanel({ account, profiles, activeId, choosing, busy, onLoad, onSaveOver, onSaveNew, onSignIn }: ProfilesPanelProps) {
+export function ProfilesPanel({ account, profiles, activeId, mode, choosing, busy, onLoad, onSaveOver, onSaveNew, onSignIn }: ProfilesPanelProps) {
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function ProfilesPanel({ account, profiles, activeId, choosing, busy, onL
           Sign out
         </button>
       </div>
-      {choosing && <p className="menu__notice">Pick a profile to save over, or save as a new one.</p>}
+      {choosing && <p className="menu__notice">Pick a {gameModeRules(mode).name} profile to save over, or save as a new one.</p>}
       {!activeId && !choosing && <p className="menu__hint">This game isn't saved to a profile yet. Save puts it in one.</p>}
       {profiles.error && <p className="menu__error">{profiles.error}</p>}
       <ul className="menu__profiles">
@@ -65,16 +65,20 @@ export function ProfilesPanel({ account, profiles, activeId, choosing, busy, onL
               <div className="menu__profile-head">
                 <strong>{profile.name}</strong>
                 <span>
-                  {formatMoney(profile.money)}, {playTime(profile.playSeconds)}
+                  {gameModeRules(profile.mode).name}, {formatMoney(profile.money)}, {playTime(profile.playSeconds)}
                   {profile.id === activeId ? ', playing now' : ''}
                 </span>
               </div>
             )}
             <div className="menu__row menu__row--wrap">
               {choosing ? (
-                <button type="button" className="menu__button menu__button--primary" disabled={busy} onClick={() => onSaveOver(profile.id)}>
-                  Save over this
-                </button>
+                profile.mode === mode ? (
+                  <button type="button" className="menu__button menu__button--primary" disabled={busy} onClick={() => onSaveOver(profile.id)}>
+                    Save over this
+                  </button>
+                ) : (
+                  <span className="menu__hint">Holds a {gameModeRules(profile.mode).name} game</span>
+                )
               ) : (
                 profile.id !== activeId && (
                   <button type="button" className="menu__button" disabled={busy} onClick={() => onLoad(profile.id)}>

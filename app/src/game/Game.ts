@@ -1,4 +1,18 @@
-import { DEFAULT_PLAYER_STATS, MAX_STAT, MIN_STAT, PROPERTY_PRICES, SNAPSHOT_VERSION, formatMoney, type PlayerStats, type Snapshot, type Stat } from '@owbs/shared';
+import {
+  DEFAULT_PLAYER_STATS,
+  MAX_STAT,
+  MIN_STAT,
+  PROPERTY_PRICES,
+  SNAPSHOT_VERSION,
+  SPECIAL_CARS,
+  SPECIAL_CAR_PRICES,
+  formatMoney,
+  type GameModeRules,
+  type PlayerStats,
+  type Snapshot,
+  type SpecialCar,
+  type Stat,
+} from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
@@ -144,6 +158,7 @@ export class Game {
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
     this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group);
     this.setNight(false);
+    this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -174,8 +189,10 @@ export class Game {
     const { player, rig, fleet, economy, driving } = this;
     return {
       version: SNAPSHOT_VERSION,
+      mode: economy.mode,
       money: economy.money,
       owned: [...economy.owned],
+      specialCars: [...economy.cars],
       practiceSecondsLeft: economy.practiceSecondsLeft,
       practicing: this.ballpark.practicing,
       drill: this.ballpark.drill,
@@ -220,6 +237,7 @@ export class Game {
     const { economy, fleet } = this;
     economy.money = snapshot.money;
     for (const property of snapshot.owned) economy.owned.add(property);
+    for (const car of snapshot.specialCars) economy.cars.add(car);
     economy.practiceSecondsLeft = snapshot.practiceSecondsLeft;
     Object.assign(this.stats, snapshot.stats);
     for (const [stat, value] of Object.entries(snapshot.playerStats) as [Stat, number][]) this.setStat(stat, value);
@@ -237,7 +255,7 @@ export class Game {
     this.rig.pitch = snapshot.camera.pitch;
     this.rig.zoomDistance = snapshot.camera.distance;
     const driven = snapshot.driving === null ? undefined : fleet.byId(snapshot.driving);
-    if (driven && !driven.wrecked) this.enter(driven);
+    if (driven && !driven.wrecked && !this.lockedCar(driven)) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
     this.ballpark.groundBallDifficulty = snapshot.groundBallDifficulty;
@@ -382,6 +400,17 @@ export class Game {
   }
 
   /** The player's stats as they stand, for the pause menu's Stats tab. */
+  get rules(): Readonly<GameModeRules> {
+    return this.economy.rules;
+  }
+
+  /** Sets a stat from the pause menu, which only a mode that allows editing stats permits. */
+  editStat(stat: Stat, value: number): boolean {
+    if (!this.rules.canEditStats) return false;
+    this.setStat(stat, value);
+    return true;
+  }
+
   statValues(): PlayerStats {
     return { ...this.playerStats };
   }
@@ -552,11 +581,15 @@ export class Game {
     const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
     const free = !park.prompt && !managed?.prompt && !station?.prompt && !station?.used && !this.ballpark.holdingBat;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
+    const locked = nearest ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used) {
-      this.enter(nearest);
-      return;
+      if (!locked) {
+        this.enter(nearest);
+        return;
+      }
+      if (this.economy.buyCar(locked)) this.ballpark.announce(`You bought the ${nearest.spec.name}`);
     }
-    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
+    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
@@ -567,6 +600,18 @@ export class Game {
     }
     this.rig.scale = 1;
     this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16), park.view);
+  }
+
+  /** A special car this game has not unlocked or bought yet, so it cannot be driven. */
+  private lockedCar(vehicle: Vehicle): SpecialCar | null {
+    const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
+    return car && !this.economy.hasCar(car) ? car : null;
+  }
+
+  private vehiclePrompt(vehicle: Vehicle, locked: SpecialCar | null): string {
+    if (!locked) return `E  Drive the ${vehicle.spec.name}`;
+    const price = formatMoney(SPECIAL_CAR_PRICES[locked]);
+    return this.economy.money >= SPECIAL_CAR_PRICES[locked] ? `E  Buy the ${vehicle.spec.name} for ${price}` : `The ${vehicle.spec.name} costs ${price}`;
   }
 
   /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */
