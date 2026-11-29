@@ -527,10 +527,34 @@ body {
   color: var(--cw-text);
 }
 
+.menu__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .menu__tabs {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.menu__close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+  color: var(--cw-text);
+  cursor: pointer;
+}
+
+.menu__close:hover {
+  background: rgb(255 255 255 / 0.2);
 }
 
 .menu__tab {

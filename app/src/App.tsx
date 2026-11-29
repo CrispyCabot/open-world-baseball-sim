@@ -716,19 +716,26 @@ export function App() {
       {mode === 'paused' && game && (
         <div className="game__panel">
           <div className="game__card menu">
-            <div className="menu__tabs" role="tablist">
-              {tabs.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === name}
-                  className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
-                  onClick={() => setTab(name)}
-                >
-                  {TAB_NAMES[name]}
-                </button>
-              ))}
+            <div className="menu__top">
+              <div className="menu__tabs" role="tablist">
+                {tabs.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === name}
+                    className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
+                    onClick={() => setTab(name)}
+                  >
+                    {TAB_NAMES[name]}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="menu__close" aria-label="Close menu" onClick={resume}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </button>
             </div>
             {tab === 'game' && (
               <div className="menu__stack">

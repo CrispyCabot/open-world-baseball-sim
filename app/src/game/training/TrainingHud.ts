@@ -9,6 +9,8 @@ export interface TrainingHud {
   value: number;
   game: MiniGameHud | null;
   result: string;
+  /** Just finished a set, so a click doesn't start the next one yet. */
+  resting: boolean;
   toast: string;
   toastId: number;
 }
