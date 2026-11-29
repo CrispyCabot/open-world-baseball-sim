@@ -31,6 +31,8 @@ export const PLOT_SPECS: Record<Plot, PlotSpec> = {
   cornerEast: spec('cornerEast', 3, 5, 'north', 'East of the centre field plots, behind the left field corner'),
   deepCentreWest: spec('deepCentreWest', 1, 6, 'north', 'South of the centre field plots, behind deep right-centre'),
   deepCentreEast: spec('deepCentreEast', 2, 6, 'north', 'South of the centre field plots, behind deep left-centre'),
+  deepCornerWest: spec('deepCornerWest', 0, 6, 'north', 'South of the west outfield corner plot, behind the deep right field corner'),
+  deepCornerEast: spec('deepCornerEast', 3, 6, 'north', 'South of the east outfield corner plot, behind the deep left field corner'),
 };
 
 function blocksOf(tier: StadiumTier): string[] {
@@ -45,8 +47,8 @@ const DEEP = PLOT_SPECS.deepCentreWest.area;
 
 /**
  * Minor Leagues takes the roads either side of the lot and the centre field blocks; Major Leagues the blocks either side
- * and the road along the centre field blocks' north edge; Space Leagues the far east column, the outfield corners and
- * deep centre with the roads between them.
+ * and the road along the centre field blocks' north edge; Space Leagues the far east column and the four blocks either
+ * side of deep centre, outfield corners included, with the roads between them.
  */
 export const TIER_EXPANSIONS: Partial<Record<StadiumTier, TierExpansion>> = {
   minorLeagues: { areas: [{ x0: WEST.x1, x1: EAST.x0, z0, z1: CENTRE.z1 }], blocks: blocksOf('minorLeagues') },

@@ -1381,7 +1381,8 @@ Nothing of it is saved, and it pays nothing.
   plots, since 330 ft lines need the blocks either side; Space Leagues needs
   the far east plots for the launch pad and, for 400 ft lines and 500 ft to
   centre, the outfield corner plots either side of the centre field plots and
-  the two deep centre plots south of them in the outer ring, taking road 6 and
+  the two deep centre plots south of them and the two deep corner plots beside
+  those (the offices and food courts stand there) in the outer ring, taking road 6 and
   leaving road 7 at the city's edge. A `TierExpansion` lists one or more
   areas. New plots go on the end of `PLOTS`. Walk up and press E to
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,

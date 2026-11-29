@@ -2,7 +2,7 @@ export const STADIUM_TIERS = ['sandlot', 'highSchool', 'college', 'minorLeagues'
 export type StadiumTier = (typeof STADIUM_TIERS)[number];
 
 /** New plots go on the end; saves name plots by these ids. */
-export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'] as const;
+export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast', 'deepCornerWest', 'deepCornerEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
 export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights', 'bullpen'] as const;
@@ -30,6 +30,8 @@ export const PLOT_NAMES: Record<Plot, string> = {
   cornerEast: 'Outfield corner plot, east block',
   deepCentreWest: 'Deep centre plot, west block',
   deepCentreEast: 'Deep centre plot, east block',
+  deepCornerWest: 'Deep corner plot, west block',
+  deepCornerEast: 'Deep corner plot, east block',
 };
 
 export const FACILITY_NAMES: Record<Facility, string> = {
@@ -49,7 +51,7 @@ export const TIER_PLOTS: Record<StadiumTier, readonly Plot[]> = {
   college: [],
   minorLeagues: ['centreWest', 'centreEast'],
   majorLeagues: ['westNorth', 'westSouth', 'eastNorth', 'eastSouth'],
-  spaceLeagues: ['farEastNorth', 'farEastSouth', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'],
+  spaceLeagues: ['farEastNorth', 'farEastSouth', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast', 'deepCornerWest', 'deepCornerEast'],
 };
 
 export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
@@ -76,6 +78,6 @@ export function plotTier(plot: Plot): StadiumTier {
 
 /**
  * The plot layout saves are written in. Layout 1 had Minor Leagues on the west plots and Major Leagues on the east ones;
- * layout 2 had Space Leagues on the far east plots alone.
+ * layout 2 had Space Leagues on the far east plots alone; layout 3 left out the deep corner plots that Space Leagues paves.
  */
-export const STADIUM_LAYOUT = 3;
+export const STADIUM_LAYOUT = 4;
