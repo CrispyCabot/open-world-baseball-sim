@@ -20,7 +20,7 @@ import { spotFor } from './positions.js';
 import { PracticeBatterBot } from './PracticeBatterBot.js';
 import { PracticePitcherBot } from './PracticePitcherBot.js';
 import { RunnerBot } from './RunnerBot.js';
-import { releasePoint } from './throws.js';
+import { throwCamera } from './throwCamera.js';
 import type { ZoneSpec } from './ZoneSpec.js';
 
 const READY_TIME = 1.4;
@@ -33,10 +33,6 @@ const MAX_PLAY = 12;
 const BASE_NAMES = ['home', 'first', 'second', 'third', 'home'];
 const RUNNER_NAMES = ['Batter', 'Runner from first', 'Runner from second', 'Runner from third'];
 const FIRST_BASE_REACH = 1.1;
-const SIGHT = 18;
-const SIGHT_BEHIND = 3.4;
-const SIGHT_SIDE = 0.5;
-const SIGHT_HEIGHT = 2.2;
 
 type Phase = 'off' | 'ready' | 'windup' | 'pitch' | 'live' | 'result' | 'hold';
 
@@ -80,7 +76,6 @@ export class FieldingPractice {
   private turned = false;
   private zone: ZoneSpec | null = null;
   private readonly aimAt = new THREE.Vector3();
-  private readonly aimFrom = new THREE.Vector3();
 
   setController(controller: PlayerFielder) {
     controller.mode = this.throwMode;
@@ -283,17 +278,9 @@ export class FieldingPractice {
 
   /** The camera behind the thrower looking along the throw, with the sight where the throw is heading, as aimed. */
   private aimThrow(step: BallparkStep, controller: PlayerFielder, from: THREE.Vector3, state: FieldingPlay['state']) {
-    const direction = controller.direction();
-    const release = releasePoint(from, direction, this.aimFrom);
-    this.aimAt.copy(release).addScaledVector(direction, SIGHT);
-    const flat = Math.hypot(direction.x, direction.z) || 1;
-    const forward = new THREE.Vector3(direction.x / flat, 0, direction.z / flat);
-    const right = new THREE.Vector3(-forward.z, 0, forward.x);
-    step.view = {
-      from: toWorld(from.clone().addScaledVector(forward, -SIGHT_BEHIND).addScaledVector(right, SIGHT_SIDE).setY(from.y + SIGHT_HEIGHT)),
-      at: toWorld(this.aimAt),
-    };
-    step.cameraYaw = Math.atan2(-forward.x, -forward.z);
+    const camera = throwCamera(from, controller.direction(), this.aimAt);
+    step.view = camera.view;
+    step.cameraYaw = camera.cameraYaw;
     if (controller.automatic) {
       this.view.showSight(from, this.aimAt, null);
       this.view.showTargets(

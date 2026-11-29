@@ -318,7 +318,7 @@ export class Downtown {
   private load(plan: BuildingPlan, floor: number) {
     this.unload();
     const stores = this.storesOn(plan, floor);
-    const atlas = new SignAtlas(stores.length + (plan.floors[floor]?.blanks.length ?? 0) + 2);
+    const atlas = new SignAtlas(stores.length + 2);
     const builder = new InteriorBuilder(plan.frame);
     if (plan.showroom) dressShowroom(builder, plan, this.tier(plan.showroom.id));
     else {
@@ -328,7 +328,7 @@ export class Downtown {
         for (const store of layout.stores) {
           if (layout.hall === 'mechanic') dressGarage(builder, layout, store, this.tier(store.id));
           else if (layout.hall) dressHall(builder, plan, layout);
-          else dressStore(builder, store, this.tier(store.id), layout.y, atlas);
+          else dressStore(builder, layout, store, this.tier(store.id), atlas);
         }
       }
     }
@@ -834,7 +834,8 @@ export class Downtown {
 
   /** Brings back owned stores, cars and the job; cars join the fleet here, before the saved vehicle poses are applied. */
   restore(saved: StoresState) {
-    this.ledger.restore(saved.owned, saved.bag);
+    const refund = this.ledger.restore(saved.owned, saved.bag);
+    if (refund > 0) this.announce(`The city rebuilt some of your stores and paid you back ${formatMoney(refund)}`);
     for (const car of saved.cars) {
       const spot = this.pizzaFront?.plan.frame ?? { x: 0, z: 0 };
       this.fleet.adopt(dealerSpec(car.model), car.color, spot.x, spot.z, 0);

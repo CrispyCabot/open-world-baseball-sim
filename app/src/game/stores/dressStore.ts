@@ -1,7 +1,10 @@
 import { STORE_KIND_NAMES } from '@owbs/shared';
+import type * as THREE from 'three';
 import { ceilingLights } from '../buildings/decor.js';
 import { DOORWAY_HEIGHT } from '../buildings/floorStructure.js';
-import { INTERIOR_FLOOR, PARTITION, SLAB } from '../buildings/planning.js';
+import { INTERIOR_FLOOR, SLAB } from '../buildings/planning.js';
+import type { FloorPlan } from '../buildings/FloorPlan.js';
+import type { LocalRect } from '../buildings/LocalRect.js';
 import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from '../buildings/interiorMaterials.js';
 import { letteredSign, type SignAtlas } from '../buildings/SignAtlas.js';
@@ -30,36 +33,38 @@ export function shelves(builder: InteriorBuilder, store: StoreFrontPlan, y: numb
   }
 }
 
-/** Dresses a shop's room for its tier: panelled walls, floor, shelves, a counter and the name over the door. */
-export function dressStore(builder: InteriorBuilder, store: StoreFrontPlan, tier: number, y: number, atlas: SignAtlas) {
+/**
+ * Dresses a floor-filling shop for its tier: panelled walls, floor, shelves under the wall slots, two display islands,
+ * a counter by the way in, rows of lights and the name on the wall facing the elevator.
+ */
+export function dressStore(builder: InteriorBuilder, floor: FloorPlan, store: StoreFrontPlan, tier: number, atlas: SignAtlas) {
   const theme = TIER_THEMES[tier] ?? TIER_THEMES[0];
   if (!theme) return;
   const accent = KIND_ACCENTS[store.kind];
-  const { rect, facing } = store;
-  const back = facing > 0 ? rect.s0 : rect.s1;
-  const front = facing > 0 ? rect.s1 - PARTITION : rect.s0 + PARTITION;
-  const s0 = Math.min(back, front);
-  const s1 = Math.max(back, front);
-  const v0 = rect.v0 + PARTITION / 2;
-  const v1 = rect.v1 - PARTITION / 2;
+  const { rect } = store;
+  const y = floor.y;
+  const { s0, s1, v0, v1 } = rect;
   const ceiling = y + INTERIOR_FLOOR - SLAB;
   const wall = interiorPaint(theme.wall, 0.85, 0, theme.glow);
   const trim = interiorPaint(theme.trim, 0.4, tier >= 2 ? 0.6 : 0, theme.glow);
+  const stripe = interiorPaint(accent, 0.6, 0, 0.3);
 
   builder.floor(interiorPaint(theme.floor, tier >= 3 ? 0.25 : 0.75, 0, theme.glow), s0, s1, v0, v1, y + 0.02);
-  builder.block(wall, back + (facing > 0 ? 0 : -PANEL), back + (facing > 0 ? PANEL : 0), y, ceiling, v0, v1, false);
-  builder.block(wall, s0, s1, y, ceiling, v0, v0 + PANEL, false);
-  builder.block(wall, s0, s1, y, ceiling, v1 - PANEL, v1, false);
-  const stripe = interiorPaint(accent, 0.6, 0, 0.3);
-  builder.block(stripe, back + (facing > 0 ? PANEL : -PANEL - 0.02), back + (facing > 0 ? PANEL + 0.02 : -PANEL), y + 2.25, y + 2.4, v0, v1, false);
-  builder.block(stripe, s0, s1, y + 2.25, y + 2.4, v0 + PANEL, v0 + PANEL + 0.02, false);
-  builder.block(stripe, s0, s1, y + 2.25, y + 2.4, v1 - PANEL - 0.02, v1 - PANEL, false);
-  if (tier >= 1) {
-    builder.block(trim, s0, s1, y + 0.02, y + 0.14, v0 + PANEL, v0 + PANEL + 0.03, false);
-    builder.block(trim, s0, s1, y + 0.02, y + 0.14, v1 - PANEL - 0.03, v1 - PANEL, false);
+  const walls: [LocalRect, LocalRect][] = [
+    [{ s0, s1: s0 + PANEL, v0, v1 }, { s0: s0 + PANEL, s1: s0 + PANEL + 0.02, v0, v1 }],
+    [{ s0: s1 - PANEL, s1, v0, v1 }, { s0: s1 - PANEL - 0.02, s1: s1 - PANEL, v0, v1 }],
+    [{ s0, s1, v0: v1 - PANEL, v1 }, { s0, s1, v0: v1 - PANEL - 0.02, v1: v1 - PANEL }],
+  ];
+  for (const [panel, face] of walls) {
+    builder.block(wall, panel.s0, panel.s1, y, ceiling, panel.v0, panel.v1, false);
+    builder.block(stripe, face.s0, face.s1, y + 2.25, y + 2.4, face.v0, face.v1, false);
+    if (tier >= 1) builder.block(trim, face.s0, face.s1, y + 0.02, y + 0.14, face.v0, face.v1, false);
   }
   if (store.kind === 'barber') dressBarber(builder, store, y);
-  else shelves(builder, store, y, theme.shelf);
+  else {
+    shelves(builder, store, y, theme.shelf);
+    islands(builder, floor, store, y, interiorPaint(theme.shelf, 0.7), trim);
+  }
 
   const { s, v } = store.counter;
   const counter = interiorPaint(theme.counter, 0.5, tier >= 3 ? 0.7 : 0.1, theme.glow);
@@ -67,11 +72,24 @@ export function dressStore(builder: InteriorBuilder, store: StoreFrontPlan, tier
   builder.block(trim, s - 0.65, s + 0.65, y + 1.0, y + 1.06, v - 0.34, v + 0.34, false);
   builder.block(interiorPaint('#2a2b2e', 0.5, 0.3), s - 0.2, s + 0.15, y + 1.06, y + 1.3, v - 0.12, v + 0.12, false);
   builder.block(interiorGlow(accent), s - 0.16, s + 0.11, y + 1.2, y + 1.27, v + 0.121, v + 0.125, false);
-  ceilingLights(builder, (s0 + s1) / 2, v0, v1, ceiling, 3);
+  const lanes = Math.max(1, Math.round((s1 - s0) / 5));
+  for (let n = 0; n < lanes; n++) ceilingLights(builder, s0 + ((n + 0.5) * (s1 - s0)) / lanes, v0, v1, ceiling, 3.5);
 
-  const outside = facing > 0 ? rect.s1 + 0.02 : rect.s0 - 0.02;
-  const width = Math.min(2.8, v1 - v0 - 0.4);
   const text = store.kind === 'pizza' ? STORE_KIND_NAMES.pizza : store.name;
-  const sign = atlas.sign(width, 0.6, store.kind === 'pizza' ? pizzaSign() : letteredSign(text, accent, '#ffffff'));
-  if (sign) builder.place(sign, outside, y + DOORWAY_HEIGHT + 0.5, (v0 + v1) / 2, facing * (Math.PI / 2));
+  const sign = atlas.sign(Math.min(4, s1 - s0 - 2), 0.7, store.kind === 'pizza' ? pizzaSign() : letteredSign(text, accent, '#ffffff'));
+  if (sign) builder.place(sign, 0, y + DOORWAY_HEIGHT + 0.55, v0 + 0.03, 0);
+}
+
+/** Two low display islands either side of the middle lane, clear of the door, the counter and the elevator. */
+function islands(builder: InteriorBuilder, floor: FloorPlan, store: StoreFrontPlan, y: number, board: THREE.Material, trim: THREE.Material) {
+  const { s0, s1, v0 } = store.rect;
+  const far = floor.elevator.v0 - 2.2;
+  const near = v0 + 3.2;
+  if (far - near < 2) return;
+  for (const side of [-1, 1]) {
+    const centre = side * ((s1 - s0) / 4);
+    if (Math.abs(centre) - 0.55 < 1.6 || Math.abs(centre) + 0.55 > (s1 - s0) / 2 - 1.4) continue;
+    builder.block(board, centre - 0.5, centre + 0.5, y, y + 1.1, near, far);
+    builder.block(trim, centre - 0.55, centre + 0.55, y + 1.1, y + 1.15, near - 0.05, far + 0.05, false);
+  }
 }

@@ -57,5 +57,5 @@ export function dressBarber(builder: InteriorBuilder, store: StoreFrontPlan, y: 
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 6), chrome);
   cap.position.y = 0.58;
   pole.add(cap);
-  builder.place(pole, front + out * 0.2, y + 1.6, rect.v1 - 0.35);
+  builder.place(pole, front - out * 0.35, y + 1.6, rect.v0 + 0.6);
 }

@@ -1,0 +1,93 @@
+import { feet } from '../ballpark/field.js';
+import type { PlayEvent } from '../ballpark/fielding/PlayEvent.js';
+import type { PlayState } from '../ballpark/fielding/PlayState.js';
+import type { HitResult } from '../ballpark/HitResult.js';
+import { FIELDER_NAMES, isGamePosition } from './lineup.js';
+import type { PlayOutcome } from './PlayOutcome.js';
+
+const BASE_NAMES = ['home', 'first', 'second', 'third', 'home'];
+const RUNNER_NAMES = ['Batter', 'Runner from first', 'Runner from second', 'Runner from third'];
+const HITS = ['', 'Single', 'Double', 'Triple', 'Inside-the-park home run'];
+
+function name(id: string | undefined): string {
+  return isGamePosition(id) ? FIELDER_NAMES[id] : 'the fielder';
+}
+
+function airOut(hit: HitResult | null): string {
+  if (!hit) return 'Caught';
+  if (hit.launch > 50) return 'Pop out';
+  if (hit.kind === 'foul') return 'Foul out';
+  return hit.kind === 'fly' || hit.kind === 'homeRun' ? 'Fly out' : 'Line out';
+}
+
+/** Runs that count when the play also made the inning's third out: those scored before it, and none at all when it was a force. */
+function countedRuns(state: PlayState, outsBefore: number): number {
+  const outs = state.events.filter((event) => event.kind === 'out');
+  const third = outsBefore + outs.length >= 3 ? outs[2 - outsBefore] : undefined;
+  if (!third) return state.runs;
+  if (!third.tag && !third.doubledOff) return 0;
+  return state.events.filter((event) => event.kind === 'score' && event.at < third.at).length;
+}
+
+/** Where each runner ended up, keeping one runner to a base; a runner caught between bases goes back to the last one touched. */
+function ends(state: PlayState): number[] {
+  const result = [0, 0, 0, 0];
+  const taken = new Set<number>();
+  const runners = [...state.runners].sort((a, b) => b.along - a.along);
+  for (const runner of runners) {
+    if (runner.out) continue;
+    if (runner.scored) {
+      result[runner.base] = 4;
+      continue;
+    }
+    let base = Math.max(1, Math.min(3, runner.touched));
+    while (taken.has(base) && base > 1) base--;
+    if (taken.has(base)) continue;
+    taken.add(base);
+    result[runner.base] = base;
+  }
+  return result;
+}
+
+function outLine(event: PlayEvent): string {
+  const runner = RUNNER_NAMES[event.runner ?? 0] ?? 'Runner';
+  const how = event.doubledOff ? 'doubled off' : event.tag ? 'tagged out' : 'forced out';
+  return `${runner} ${how} at ${BASE_NAMES[event.base ?? 0] ?? 'the bag'}`;
+}
+
+/** The finished play as the score keeps it, with the call: who caught it, who threw where, who was out and who scored. */
+export function readOutcome(state: PlayState, hit: HitResult | null, outsBefore: number): PlayOutcome {
+  const foul = state.hit === 'foul' && !state.caughtOnFly;
+  if (foul) return { foul: true, outs: 0, runs: 0, ends: [0, 0, 0, 0], hit: false, call: 'Foul ball', ruling: 'FOUL' };
+  const outs = state.events.filter((event) => event.kind === 'out');
+  const batterOut = outs.find((event) => event.runner === 0);
+  const fielded = state.events.find((event) => event.kind === 'catch' && !event.thrown);
+  const lines: string[] = [];
+  const batter = state.runners.find((runner) => runner.base === 0);
+  if (state.homeRun) lines.push(`Home run${hit ? `, ${feet(hit.distance)} ft` : ''}`);
+  else if (state.caughtOnFly) {
+    const how = fielded?.diving ? 'Diving catch' : fielded?.jumping ? 'Leaping catch' : '';
+    lines.push(`${how ? `${how}! ` : ''}${airOut(hit)} to ${name(fielded?.fielder)}`);
+  } else if (batterOut) {
+    const holder = state.events.filter((event) => event.kind === 'catch' && event.at <= batterOut.at).pop();
+    const by = fielded?.fielder === holder?.fielder ? `to ${name(fielded?.fielder)}, unassisted` : `${name(fielded?.fielder)} to ${name(holder?.fielder)}`;
+    lines.push(`Ground out, ${by}`);
+  } else if (batter && !batter.out) {
+    const bases = batter.scored ? 4 : Math.max(1, batter.touched);
+    lines.push(outs.length > 0 ? "Fielder's choice" : `${HITS[bases] ?? 'Single'}${fielded ? ` to ${name(fielded.fielder)}` : ''}`);
+  }
+  for (const event of outs) if (event.runner !== 0) lines.push(outLine(event));
+  if (outs.length >= 2) lines.unshift(outs.length >= 3 ? 'Triple play' : 'Double play');
+  const runs = countedRuns(state, outsBefore);
+  if (runs > 0) lines.push(`${runs} run${runs > 1 ? 's' : ''} ${runs > 1 ? 'score' : 'scores'}`);
+  const safe = !!batter && !batter.out;
+  return {
+    foul: false,
+    outs: outs.length,
+    runs,
+    ends: ends(state),
+    hit: safe && outs.length === 0,
+    call: lines.join('. '),
+    ruling: state.homeRun ? 'HOME RUN' : outs.length > 0 ? 'OUT' : 'SAFE',
+  };
+}

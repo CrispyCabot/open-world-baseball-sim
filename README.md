@@ -27,8 +27,14 @@ slider or changeup, hold left click to build power (the aim jumps off your spot
 when you press, so steer it back before you let go; the meter peaks and then
 falls, faster at higher difficulty, and the pitch goes by itself soon after) and work the count through
 walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
-batted ball playing out and goes straight to the next pitch). One Purchase
-practice time option buys minutes for any practice. The board's Difficulty
+batted ball playing out and goes straight to the next pitch). Play a practice
+game runs three innings against a team of bots: pick any position but catcher
+and bots fill the rest of your side. You take every one of your at-bats, and
+at pitcher every pitch, then field the ball yourself. With Play entire game on
+every pitch is played; off, the game simulates until a ball comes to you.
+Press Use after each play, walk off to pause, and end it at the board any time
+to see the final score. One Purchase
+practice time option buys minutes for any practice and the practice game. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
 show a bigger circle sooner; easier pitching practice knocks your aim off less, gives you
@@ -58,16 +64,16 @@ fastballs, a bat twice the size and a sprint two and a half times as fast. The
 mini games get harder as the stat they train rises, so the last few levels
 take real skill.
 Some city buildings can be walked into: each has 1 to as many floors as fit
-its height (an elevator by the lobby), corridors with plants and benches, and
-store fronts selling gloves, bats, groceries or jewelry off the wall, with
-new stock every so often. Buy a store with E at its counter to get its
+its height (an elevator at the back), and every floor is one whole store
+selling gloves, bats, groceries or jewelry off its walls, with new stock every
+so often. Buy a store with E at its counter to get its
 management screen: sell it back for everything you put in, upgrade it to a
 better look that earns more, restock it (a semi drives to the curb, unloads
 and drives off the map) and run a marketing campaign to sell faster; what is
 on the wall sells over time, even while the game is closed (up to 8 hours).
-A car dealership fills a whole building with cars to buy and drive straight
-out the door, with the super car spinning on a spotlit turntable by the door;
-a mechanic restores a damaged vehicle parked in its bay to full health and
+A car dealership fills a whole city block with 28 cars to buy and drive
+straight out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health and
 tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
 you take, with a bonus per pizza once you own the shop. Barbershops change
