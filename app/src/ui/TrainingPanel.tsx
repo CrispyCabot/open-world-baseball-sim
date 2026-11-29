@@ -47,7 +47,11 @@ export function TrainingPanel({ hud, touch, useKey }: TrainingPanelProps) {
         <p className="training__hint">{hud.result}</p>
       )}
       <p className="training__foot">
-        {game ? `${touch ? 'Use' : useKey} or move to stop` : `${touch ? 'Tap Swing' : 'Click'} for another set, ${touch ? 'Use' : useKey} or move to leave`}
+        {game
+          ? `${touch ? 'Use' : useKey} or move to stop`
+          : hud.resting
+            ? 'Catch your breath'
+            : `${touch ? 'Tap Swing' : 'Click'} for another set, ${touch ? 'Use' : useKey} or move to leave`}
       </p>
     </div>
   );

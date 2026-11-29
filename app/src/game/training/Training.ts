@@ -20,6 +20,8 @@ import type { TrainingStep } from './TrainingStep.js';
 const REACH = 1.2;
 /** Seconds at a station before movement keys step off it, so keys still held on the way on do not. */
 const SETTLE = 0.5;
+/** Seconds after a set before a click starts the next, so fast clicking can't run straight into another. */
+const REST = 1.5;
 const CAGE_BAT = 0.16;
 const STANCE_ANGLE = -1.9;
 const lerp = THREE.MathUtils.lerp;
@@ -58,6 +60,7 @@ export class Training {
   private spot: TrainingSpot | null = null;
   private game: MiniGame | null = null;
   private result = '';
+  private rest = 0;
   private held = true;
   private released = false;
   private seated = 0;
@@ -161,9 +164,12 @@ export class Training {
     if (game) {
       game.update(dt, press, this.aimX, this.aimY);
       if (game.done) this.finish(spot, game);
-    } else if (press) {
-      this.result = '';
-      this.start();
+    } else {
+      this.rest = Math.max(0, this.rest - dt);
+      if (press && this.rest === 0) {
+        this.result = '';
+        this.start();
+      }
     }
     this.aimX = 0;
     this.aimY = 0;
@@ -233,6 +239,7 @@ export class Training {
 
   private finish(spot: TrainingSpot, game: MiniGame) {
     this.game = null;
+    this.rest = REST;
     this.ball.visible = false;
     const stat = STATION_STAT[spot.station];
     const name = STAT_NAMES[stat];
@@ -270,6 +277,7 @@ export class Training {
       value: stat ? this.stats[stat] : 0,
       game: this.game?.hud() ?? null,
       result: this.result,
+      resting: this.rest > 0,
       toast: this.toast,
       toastId: this.toastId,
     };
