@@ -10,8 +10,9 @@ export const TRAFFIC = {
   comfortBrake: 4,
   brake: 8,
   emergencyBrake: 16,
-  /** Metres kept clear in front of the bumper when stopped behind anything. */
+  /** Metres kept clear in front of the bumper when stopped behind anything, plus this many seconds of travel when moving. */
   stopGap: 2.5,
+  headway: 0.8,
   /** Metres added to each side of a car's own path when looking for anything in the way. */
   sideMargin: 0.35,
   /** Metres of its own path ahead a car looks along, and the step between the poses it checks. */
@@ -35,6 +36,10 @@ export const TRAFFIC = {
   /** Gives way this long without moving and it takes the junction for `boldFor` seconds, so a ring of cars never locks. */
   jamLimit: 4,
   boldFor: 2,
+  /** Seconds a ring of cars blocking each other waits before the last of them backs up, at this speed, needing this many metres behind it. */
+  tangledFor: 1,
+  reverseSpeed: 1.5,
+  reverseRoom: 1.5,
   /** A jolt bigger than this (m/s) knocks a car off its route; touching another vehicle always does. */
   knockDv: 0.5,
   /** Seconds still before a knocked car tries to pull back into its lane, and metres it may be from it. */

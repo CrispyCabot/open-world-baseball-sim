@@ -1267,8 +1267,7 @@ export class Game extends CityHost {
     this.downtown.update(dt, player.position, obstacles, cars);
     obstacles.push(...cars);
     for (const vehicle of trucks) obstacles.push(...vehicle.points());
-    const onFoot = !driving && !this.ride.riding;
-    this.tows.update(dt, obstacles, () => this.towTargets(), { x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z, onFoot, driving, camera: this.camera });
+    this.tows.update(dt, obstacles, () => this.towTargets(), { x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z, onFoot: walker !== null, driving, camera: this.camera });
     this.tows.sweep(player.position.x, player.position.z);
     this.claimGarageCars(dt);
     fleet.cull(player.position.x, player.position.z);

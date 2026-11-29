@@ -7,7 +7,8 @@ moving vehicles), drive any parked vehicle
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
 smoke, catch fire and explode; tow trucks, one for every two wrecks waiting
 and shown on both maps, shove through the mess to haul them off, and traffic
-pulls over to park and refill the curbs), and take batting practice at the ballpark south
+keeps its distance, gives way at junctions and merges, crashes like any other
+vehicle when it does touch, and pulls over to park and refill the curbs), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
@@ -214,6 +215,8 @@ spent on them) before the park grows there, and are torn down when it does.
 `LANDMARKS` (`app/src/game/buildings/landmarks.ts`).
 Tow truck numbers (trucks per wreck, caps, dispatch delays, the stuck timeout)
 live in `TOW_TUNING` (`app/src/game/streets/towTuning.ts`), which the wiki reads.
+Traffic's numbers (speeds, gaps, braking, how far ahead it looks, giving way,
+rejoining, refills, parking) live in `TRAFFIC` (`app/src/game/traffic/tuning.ts`).
 
 G (or the Map chip) opens a full-screen city map you can drag and zoom, with
 the ballpark, its facilities, plots for sale, owned property and other places

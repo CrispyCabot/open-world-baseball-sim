@@ -34,6 +34,8 @@ export class MovingCar {
   /** Giving way this frame to a car that is not in its path yet, and for how many seconds it has stood still doing so. */
   yielding = false;
   giving = 0;
+  /** Seconds it has stood in a ring of cars each blocking the next. */
+  tangled = 0;
   /** Seconds a pull into the curb has been held up. */
   stalled = 0;
   /** The speed the planner allows this frame, and whether it has to stop at once. */

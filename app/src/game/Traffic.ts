@@ -18,6 +18,9 @@ const PATH_STEPS = Math.round(TRAFFIC.lookAhead / TRAFFIC.lookStep);
 /** A car easing into a curb spot was promised room by the spot check, so it looks with a smaller gap. */
 const PULL_GAP = 0.6;
 const PULL_SIDE = 0.1;
+/** Within about 11 degrees of each other's heading and a metre of each other's line, two vehicles share a lane. */
+const ALIGNED = 0.98;
+const IN_LANE = 1.2;
 
 function blankRect(): Rect {
   return { x: 0, z: 0, hx: 0, hz: 0, heading: 0 };
@@ -153,6 +156,7 @@ export class Traffic {
     this.forget();
     const driving = cars.filter((car) => !car.knocked);
     for (const car of driving) this.sweep(car, walker);
+    for (const car of driving) this.untangle(car, dt);
     for (const car of driving) this.foresee(car);
     for (const car of driving) this.giveWay(car, driven);
     for (const car of cars) {
@@ -234,23 +238,60 @@ export class Traffic {
     car.blocker = null;
     const candidates = this.candidates;
     candidates.length = 0;
-    for (const other of this.grid.near(vehicle.x, vehicle.z, TRAFFIC.lookAhead + gap, this.nearby)) {
-      if (other !== vehicle && !hits(other, body)) candidates.push(other);
+    const fx = Math.sin(body.heading);
+    const fz = Math.cos(body.heading);
+    for (const other of this.grid.near(vehicle.x, vehicle.z, TRAFFIC.lookAhead + gap + TRAFFIC.headway * car.speed, this.nearby)) {
+      if (other === vehicle) continue;
+      if (!hits(other, body)) candidates.push(other);
+      else if (other.rects.some((part) => touching(part, body) && (part.x - body.x) * fx + (part.z - body.z) * fz > 0)) {
+        free = 0;
+        lead = this.along(other, body.heading);
+        car.blocker = other;
+      }
     }
-    const reach = car.pulling ? Math.min(TRAFFIC.lookAhead + gap, car.pulling.left + gap) : TRAFFIC.lookAhead + gap;
-    for (let k = 1; k * TRAFFIC.lookStep <= reach + TRAFFIC.lookStep && candidates.length > 0; k++) {
+    const margin = gap + TRAFFIC.headway * car.speed;
+    const reach = car.pulling ? Math.min(TRAFFIC.lookAhead, car.pulling.left) + margin : TRAFFIC.lookAhead + margin;
+    for (let k = 1; !car.blocker && k * TRAFFIC.lookStep <= reach + TRAFFIC.lookStep && candidates.length > 0; k++) {
       const probe = car.footprint(k * TRAFFIC.lookStep, this.probe, side, 0);
       const blocker = candidates.find((other) => hits(other, probe));
       if (!blocker) continue;
-      free = Math.max(0, (k - 1) * TRAFFIC.lookStep - gap);
+      free = Math.max(0, (k - 1) * TRAFFIC.lookStep - margin);
       lead = this.along(blocker, probe.heading);
       car.blocker = blocker;
-      break;
     }
     const stepping = walker !== null && car.ahead(walker.x, walker.y, TRAFFIC.walkerStop);
     car.allowed = stepping ? 0 : Math.min(car.cruise, Math.sqrt(lead * lead + 2 * TRAFFIC.comfortBrake * free));
     car.hard = stepping || (free <= 0 && lead < car.speed);
     car.held = stepping || (free < 0.5 && lead < 0.5);
+  }
+
+  /**
+   * Cars that each stand in the next one's path, round to the first, would wait for ever, so after a moment the one that
+   * came last backs up a little along its lane, if nothing is behind it, to let the others through.
+   */
+  private untangle(car: MovingCar, dt: number) {
+    const ring = this.ring(car);
+    car.tangled = ring ? car.tangled + dt : 0;
+    if (!ring || car.tangled < TRAFFIC.tangledFor || car.pulling || ring.some((other) => other.id > car.id)) return;
+    const back = car.footprint(-TRAFFIC.reverseRoom, this.probe, TRAFFIC.sideMargin, 0);
+    const { vehicle } = car;
+    for (const other of this.grid.near(back.x, back.z, car.length, this.nearby)) {
+      if (other !== vehicle && other !== car.blocker && hits(other, back)) return;
+    }
+    car.allowed = -TRAFFIC.reverseSpeed;
+    car.hard = false;
+  }
+
+  /** The other cars in a ring of cars each blocked by the next and back to this one, or null. */
+  private ring(car: MovingCar): MovingCar[] | null {
+    const ring: MovingCar[] = [];
+    let next = car.blocker ? this.byVehicle.get(car.blocker) : undefined;
+    while (next && !next.knocked && ring.length < 6) {
+      if (next === car) return ring;
+      ring.push(next);
+      next = next.blocker ? this.byVehicle.get(next.blocker) : undefined;
+    }
+    return null;
   }
 
   /** Speed of a vehicle along a heading, never below 0. */
@@ -274,9 +315,13 @@ export class Traffic {
     const { vehicle } = car;
     let room = Infinity;
     for (const other of this.grid.near(vehicle.x, vehicle.z, TRAFFIC.yieldRange, this.nearby)) {
-      if (other === vehicle || other === driven || other === car.blocker || this.following(car, other)) continue;
+      if (other === vehicle || other === driven || this.following(car, other)) continue;
       const them = this.byVehicle.get(other);
       const cruising = them !== undefined && !them.knocked;
+      if (other === car.blocker) {
+        if (cruising) room = Math.min(room, this.roomBefore(car, them.future));
+        continue;
+      }
       if (cruising && (them.held || them.blocker === vehicle)) continue;
       if (!cruising && Math.hypot(other.speed, other.slip) < 1) continue;
       const theirs = cruising ? them.future : this.predict(other);
@@ -322,7 +367,7 @@ export class Traffic {
     return TRAFFIC.lookAhead;
   }
 
-  /** Another vehicle in the same lane, or coming up behind, is for whichever of the two is behind to keep clear of. */
+  /** Another vehicle squarely in the same lane is for whichever of the two is behind to keep clear of. */
   private following(car: MovingCar, other: Vehicle): boolean {
     const { vehicle } = car;
     const fx = Math.sin(vehicle.heading);
@@ -332,7 +377,7 @@ export class Traffic {
     const along = dx * fx + dz * fz;
     const across = Math.abs(dx * fz - dz * fx);
     const same = fx * Math.sin(other.heading) + fz * Math.cos(other.heading);
-    return (same > 0.9 && across < LANE_OFFSET) || (same > 0.5 && along < -car.length / 2);
+    return same > ALIGNED && across < IN_LANE && (along > 0 || along < -car.length / 2);
   }
 
   /** A vehicle outside traffic carried on at its present velocity, every part of it every yieldStep seconds, grown by yieldMargin. */
