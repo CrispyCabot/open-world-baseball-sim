@@ -51,7 +51,9 @@ Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
-fastballs, a bat twice the size and a sprint two and a half times as fast. A new
+fastballs, a bat twice the size and a sprint two and a half times as fast. The
+mini games get harder as the stat they train rises, so the last few levels
+take real skill. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive;
 Standard starts with $15,000, raises stats only by training and sells the super

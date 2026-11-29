@@ -1038,6 +1038,21 @@ Sandbox tab). A new rule goes on that interface.
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
   E, or moving after 0.5 s, steps off at the exit.
+- Each game takes the current value of the stat it trains, and
+  `training/difficulty.ts` sets how hard the set is from it, on one curve
+  every game reads (so any station that builds these games inherits it).
+  `trainingDifficulty` is 0 at 1, 1 at 30 (the original feel) and 2 at 100,
+  rising as a 2.5 power past 30, so it barely moves until the 70s and climbs
+  steeply in the last levels. Each knob is a `TrainingKnob` [easiest, normal,
+  hardest] read with `trainingKnob`. Bench: needle sweep 1.2 to 0.85 to
+  0.6 s, band 0.28 to 0.2 to 0.1 wide, slack past it 0.25 to 0.17 to 0.1.
+  Treadmill: band half width 0.13 to 0.08 to 0.045, slack 0.18 to 0.12 to
+  0.05, the belt's top pace 0.65 to 0.8 to 0.95. Cage: pitch travel 1.4 to
+  1.15 to 0.65 s (first) and 1 to 0.8 to 0.4 s (last), timing window 0.28 to
+  0.2 to 0.045 s, ball radius 0.13 to 0.11 to 0.05. Nothing new is random.
+  The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
+  not tapered further: at 98, `gains.ts` gives only its 0.1 floor, and only
+  for a set scoring 0.5 or more, which the harder set makes rare.
 - `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
   0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
