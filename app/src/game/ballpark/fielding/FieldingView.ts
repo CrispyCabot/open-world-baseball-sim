@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBall } from '../ballMesh.js';
 import { Avatar } from '../../Avatar.js';
 import type { AvatarLook } from '../../AvatarLook.js';
 import { diveAmount as leapDive, jumpAmount as leapReach } from '../../onFoot/leaps.js';
@@ -45,7 +46,7 @@ export class FieldingView {
   private readonly fielders = new Map<string, Avatar>();
   private readonly runners = RUNNERS.map((look) => new Avatar(look));
   private readonly bat = createBat();
-  private readonly ball: THREE.Mesh;
+  private readonly ball: THREE.Object3D;
   readonly circle = new CatchCircle();
   private readonly sight = new ThrowSight();
   private readonly last = new Map<Avatar, THREE.Vector3>();
@@ -53,8 +54,7 @@ export class FieldingView {
 
   constructor() {
     this.group.position.copy(HOME);
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
-    this.ball.castShadow = true;
+    this.ball = createBall();
     this.pitcher.root.rotation.y = Math.PI;
     this.runners[0]?.grip.add(this.bat);
 

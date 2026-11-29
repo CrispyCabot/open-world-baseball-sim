@@ -1,5 +1,6 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
+import { createBall } from './ballMesh.js';
 import { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { batSizeFactor } from '../stats/effects.js';
@@ -89,10 +90,9 @@ export class BattingPractice {
     this.group.add(this.pitcher.root, this.ball, this.batted, this.trail, this.ring, this.fireworks.group, this.atBat.group);
   }
 
-  private ballMesh(): THREE.Mesh {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
-    ball.castShadow = true;
-    ball.visible = false;
+  private ballMesh(): THREE.Object3D {
+    const ball = createBall();
+      ball.visible = false;
     return ball;
   }
 
