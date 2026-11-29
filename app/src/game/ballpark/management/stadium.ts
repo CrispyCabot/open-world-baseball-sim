@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { CURB_HEIGHT } from '../../layout.js';
 import { parkingTexture, scoreboardTexture, signAtlas, signTexture } from './canvases.js';
+import { buildHallShell } from './hallBuilder.js';
 import type { ParkBuilder } from './ParkBuilder.js';
 import type { StadiumPalette } from './StadiumPalette.js';
 import type { Facing, StadiumPiece } from './StadiumPiece.js';
 import type { TierLook } from './TierLook.js';
 
 type Piece<K extends StadiumPiece['kind']> = Extract<StadiumPiece, { kind: K }>;
+
+/** Roof posts stand on the top row, inset from its back edge, so none passes through the seats or shares a face with them. */
+const POST = 0.28;
+const POST_INSET = 0.07;
 
 const FACING_TURN: Record<Facing, number> = { 'x+': Math.PI / 2, 'x-': -Math.PI / 2, 'z+': 0, 'z-': Math.PI };
 
@@ -60,12 +65,13 @@ function stand(b: ParkBuilder, piece: Piece<'stand'>, palette: StadiumPalette) {
     place(b.paint(palette.roof, 0.6), r0, r1, roofY, roofY + 0.25, s0, s1, false);
     if (glow) place(glow, frontLow ? r0 - 0.05 : r1 - 0.05, frontLow ? r0 + 0.05 : r1 + 0.05, roofY - 0.06, roofY, s0, s1, false);
     const steel = b.paint(palette.steel, 0.5, 0.4);
+    const [p0, p1] = frontLow ? [back - POST_INSET - POST, back - POST_INSET] : [back + POST_INSET, back + POST_INSET + POST];
     const posts = Math.max(2, Math.round((s1 - s0) / 7) + 1);
     for (let n = 0; n < posts; n++) {
       const s = s0 + 0.2 + ((s1 - s0 - 0.4) * n) / (posts - 1);
-      const p0 = frontLow ? back - 0.4 : back;
-      place(steel, p0, p0 + 0.4, 0, roofY, s - 0.2, s + 0.2, true);
+      place(steel, p0, p1, top, roofY - 0.29, s - POST / 2, s + POST / 2, true);
     }
+    place(steel, p0, p1, roofY - 0.3, roofY + 0.05, s0 + 0.05, s1 - 0.05, false);
   }
 }
 
@@ -103,12 +109,15 @@ function seats(b: ParkBuilder, piece: Piece<'seats'>, palette: StadiumPalette) {
   b.box(b.paint(palette.roof, 0.6), length / 2, roofY + 0.12, piece.depth - reach / 2, length, 0.25, reach, 0, frame);
   if (glow) b.box(glow, length / 2, roofY - 0.03, piece.depth - reach, length, 0.06, 0.1, 0, frame, false);
   const steel = b.paint(palette.steel, 0.5, 0.4);
+  const postZ = piece.depth - POST_INSET - POST / 2;
   const posts = Math.max(2, Math.round(length / 7) + 1);
   for (let n = 0; n < posts; n++) {
     const x = 0.2 + ((length - 0.4) * n) / (posts - 1);
-    b.box(steel, x, roofY / 2, piece.depth - 0.2, 0.4, roofY, 0.4, 0, frame);
-    b.solidIn(frame, x - 0.2, x + 0.2, 0, roofY, piece.depth - 0.4, piece.depth);
+    const rise = roofY - 0.29 - top;
+    b.box(steel, x, top + rise / 2, postZ, POST, rise, POST, 0, frame);
+    b.solidIn(frame, x - POST / 2, x + POST / 2, top, roofY, postZ - POST / 2, postZ + POST / 2);
   }
+  b.box(steel, length / 2, roofY - 0.125, postZ, length - 0.1, 0.35, POST, 0, frame);
 }
 
 /** A flat concourse walkway between two decks of seats, built like seats along its front edge. */
@@ -321,6 +330,7 @@ export function buildStadium(b: ParkBuilder, look: TierLook) {
     else if (piece.kind === 'deck') deck(b, piece, look.palette);
     else if (piece.kind === 'scoreboard') scoreboard(b, piece, look.palette);
     else if (piece.kind === 'building') building(b, piece, look.palette);
+    else if (piece.kind === 'hall') buildHallShell(b, piece, look.palette);
     else if (piece.kind === 'ground') ground(b, piece, look.palette);
     else if (piece.kind === 'arch') arch(b, piece, look.palette);
     else if (piece.kind === 'halo') halo(b, piece, look.palette);

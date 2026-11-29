@@ -6,6 +6,8 @@ import {
   PROPERTY_PRICES,
   SNAPSHOT_VERSION,
   SPECIAL_CARS,
+  STATS,
+  STAT_NAMES,
   STORE_KIND_NAMES,
   appearanceSchema,
   barberPrice,
@@ -117,7 +119,7 @@ export class Game {
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
-  private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap);
+  private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap, () => this.careerRows());
   private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
   private readonly guide = new RouteGuide();
   private roadsRevision = -1;
@@ -469,6 +471,15 @@ export class Game {
     return { ...this.playerStats };
   }
 
+  /** The player's career for the hall of fame board: home runs, the longest one and each stat. */
+  private careerRows(): [string, string][] {
+    return [
+      ['Home runs', String(this.stats.homeRuns)],
+      ['Longest home run', `${this.stats.longestHomeRunFeet} ft`],
+      ...STATS.map((stat): [string, string] => [STAT_NAMES[stat], String(this.playerStats[stat])]),
+    ];
+  }
+
   /** Sets one stat, clamped to its scale, and refits whatever reads it. */
   setStat(stat: Stat, value: number) {
     this.playerStats[stat] = THREE.MathUtils.clamp(Math.round(value * 10) / 10, MIN_STAT, MAX_STAT);
@@ -540,7 +551,8 @@ export class Game {
     if (this.driving) return 'driving';
     if (this.autoWalk) return 'delivering';
     if (this.training.active) return 'training';
-    return this.ballpark.context ?? (this.downtown.indoors(this.player.position) ? 'indoors' : 'onFoot');
+    const { position } = this.player;
+    return this.ballpark.context ?? (this.downtown.indoors(position) || this.stadium.indoors(position) ? 'indoors' : 'onFoot');
   }
 
   private step(dt: number) {
