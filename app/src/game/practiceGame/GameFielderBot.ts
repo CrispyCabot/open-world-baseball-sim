@@ -51,7 +51,7 @@ export class GameFielderBot implements FielderController {
       if (!urgent) this.goal.copy(self.position);
     } else urgent = this.defence.goal(play, self, this.position, this.goal);
     const chasing = !play.ball.holder && this.defence.chasing(self.id);
-    const reading = chasing && play.ball.kind === 'batted' && play.clock - (play.contactAt ?? 0) < chaseReact(this.position);
+    const reading = chasing && play.ball.kind === 'batted' && play.clock - (play.contactAt ?? 0) < chaseReact(this.position, self);
     const dx = this.goal.x - self.position.x;
     const dz = this.goal.z - self.position.z;
     const distance = Math.hypot(dx, dz);

@@ -4,6 +4,8 @@ import type { TeamLine } from './TeamLine.js';
 export interface PracticeGameHud {
   away: TeamLine;
   home: TeamLine;
+  /** The inning of the first column on the line score, past 1 only deep into extra innings. */
+  firstInning: number;
   inning: number;
   top: boolean;
   balls: number;

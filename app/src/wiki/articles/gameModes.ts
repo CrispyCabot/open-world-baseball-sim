@@ -11,6 +11,7 @@ const RULE_ROWS: [string, (rules: GameModeRules) => string][] = [
   ['Special cars drivable from the start', (rules) => (rules.specialCarsUnlocked ? 'Yes, and free at the dealership' : `No, the super car costs ${formatMoney(SPECIAL_CAR_PRICES.superCar)}`)],
   ['Sandbox tab in the pause menu', (rules) => yesNo(rules.sandboxSettings)],
   ['Day and night can be stopped', (rules) => yesNo(rules.canStopClock)],
+  ['Ballpark upgrades need the tier\'s championship', (rules) => yesNo(rules.upgradeNeedsChampionship)],
 ];
 
 export function gameModesArticle({ mode }: WikiContext): WikiArticle {
@@ -47,6 +48,6 @@ export function gameModesArticle({ mode }: WikiContext): WikiArticle {
         ],
       },
     ],
-    related: ['money', 'stats', 'day-night', 'saving'],
+    related: ['money', 'stats', 'seasons', 'day-night', 'saving'],
   };
 }

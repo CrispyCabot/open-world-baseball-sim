@@ -1,4 +1,4 @@
-import { DEFAULT_DIFFICULTY } from '@owbs/shared';
+import { DEFAULT_DIFFICULTY, DEFAULT_STAT } from '@owbs/shared';
 import * as THREE from 'three';
 import { BatShape } from '../BatShape.js';
 import type { Count } from '../Count.js';
@@ -35,6 +35,8 @@ function outOfHand(pitch: Pitch): THREE.Vector2 {
  */
 export class BatterBot implements BatterController {
   difficulty = DEFAULT_DIFFICULTY;
+  /** The Strength stat behind the bat speed; a season batter's Batting sets it. */
+  strength = DEFAULT_STAT;
   private readonly bat = new BatShape();
   private expected = FIRST_EXPECTED_SPEED * INFIELD_SCALE;
 
@@ -69,7 +71,7 @@ export class BatterBot implements BatterController {
     const aim = new THREE.Vector2(read.x + gaussian() * aimSpread, read.y - LOFT + gaussian() * aimSpread);
     const load = tune(BATTER_TUNING.power, d) + (ahead ? 0.08 : 0) - (twoStrikes ? 0.1 : 0) + gaussian() * 0.08;
     const power = THREE.MathUtils.clamp(load, 0.3, 1);
-    return { swing: true, timing, batted: batContact({ ball, velocity, aim, timing, power, bat: this.bat }) };
+    return { swing: true, timing, batted: batContact({ ball, velocity, aim, timing, power, strength: this.strength, bat: this.bat }) };
   }
 
   /** distance is how far off the zone the pitch was read, 0 inside it. */
