@@ -87,7 +87,8 @@ switching profile) uses that kept snapshot.
 Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
-everything back to play: the pause menu (any tab), Ballpark Management, the
+everything back to play: the pause menu (any tab, which also has an X in its
+top-right corner), Ballpark Management, the
 city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
@@ -1109,7 +1110,9 @@ Sandbox tab). A new rule goes on that interface.
   `BenchPress` (Strength, 8 reps stopping a needle in a narrowing band),
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
-  E, or moving after 0.5 s, steps off at the exit.
+  E, or moving after 0.5 s, steps off at the exit. After a set ends, Swing
+  waits 1.5 s (`REST`) before starting the next, so fast clicking can't run
+  straight into another set.
 - Each game takes the current value of the stat it trains, and
   `training/difficulty.ts` sets how hard the set is from it, on one curve
   every game reads (so any station that builds these games inherits it).
