@@ -349,10 +349,27 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   an 8 ft outfield fence, side fences, a 6 m backstop, the board, the bat
   rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
-  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
+  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius at regulation)
   are drawn larger than regulation so they read from the game camera; first
   and third sit wholly in fair territory with an edge on the foul line and
-  their outer corner at the 90 ft mark.
+  their outer corner at the base path's mark.
+  - The infield's size is the live shape's `bases` (the base path): Sandlot
+    60 ft, High School 70, College 80, Minor and Major Leagues 90, Space
+    Leagues 110. `setFieldShape` sets the live `BASE_PATH`, `INFIELD_SCALE`
+    (against regulation's 90 ft, `REGULATION_BASES`), `MOUND` (60.5 ft at
+    regulation, about 74 ft at 110) and moves `PITCHER` and `SHORTSTOP` in
+    place; it returns true when the size changed, and Ballpark Management then
+    stops every practice (`Ballpark.stopPractices`). `BallparkField` scales the
+    infield arc (95 ft from the rubber at regulation), the mound, the base
+    paths and cut-outs and the home circle by `INFIELD_SCALE`, and so does the
+    minimap. The plate, the batter's boxes and the stance stay regulation,
+    since the batter, the bat's reach and the strike zone do not change.
+    `pitchRelease` is the release point off the mound in use, and
+    `pitchFromMound` (`pitching.ts`) throws every mound pitch (batting,
+    fielding and pitching practice) from it at the planned speed times
+    `INFIELD_SCALE`, so a pitch takes as long to reach the plate on any field
+    and each difficulty plays the same (the bot batter's first expected speed
+    scales too).
   - The fence follows the live `FIELD_SHAPE` (`FieldShape`: centre and line
     depths, a side wall's half width and how far the walls along the foul
     lines stand off them; `Infinity` leaves a wall out), set by
@@ -475,7 +492,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     home run, fly ball, line drive, ground ball or foul. `airAcceleration` is
     shared with pitches. The path to the first bounce is drawn with a ring
     where it lands and the distance and exit speed are called out; a home
-    run also fires `Fireworks.ts` over the fence and a banner.
+    run also fires `Fireworks.ts` over the fence and a banner. A ball that
+    comes down at least 3 m past the wall stays where it lands, and batting
+    practice cuts a drive out of the park where it first runs into a
+    building or stand (`Ballpark.setObstacles`, the game's collider grid),
+    keeping the full carry as its distance. A batted ball stays in view for
+    5.5 s, or until 1.5 s after it lands if that is later.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
   lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
   E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
@@ -607,11 +629,11 @@ itself is plain data.
   `throws.ts`'s `aimThrow` (the low arc arriving at 1.3 m over a target, with
   drag) and `throwToward` exist only for bots and automatic throws.
 - Bots: `CoverBot` plays any infielder or the catcher. It sets up at its
-  `SPOTS` spot (`positions.ts`; the catcher crouched behind the plate) and,
+  `spotFor` spot (`positions.ts`, read live from the infield in use; the catcher crouched behind the plate) and,
   at contact, covers the base `coverFor` gives: first, third and home always;
   the second baseman takes second on balls to the left side (+X, toward
   third), the shortstop on balls to the right, read where the ball first
-  passes 15 m out. A fielder with nothing to cover holds the spot and takes
+  passes 15 m out (on a regulation infield, scaled with the one in use). A fielder with nothing to cover holds the spot and takes
   no part. Covering fielders let the batted ball go by (`fieldBatted` false;
   practice keeps every batted ball for the player) and catch throws; they
   shift up to 1.2 m along the bag to meet one. With the ball, `chooseThrow`
@@ -720,9 +742,13 @@ itself is plain data.
   the exit speed for the height crossing the live wall; the ball to rob gets
   2 degrees more launch at a time (up to 55) until it takes as long to reach
   the wall as the fielder needs to sprint there plus 1 s, so deeper walls
-  still leave time. It has no circle. `diamond.ts` holds base points, `alongBases` and
-  the first bag and first baseman's spot; `positions.ts` the set-up spots,
-  `coverSpot` and `coverFor`.
+  still leave time. It has no circle. `diamond.ts` holds base points, `alongBases`,
+  `basesRound` and the first bag and first baseman's spot (`firstBag`,
+  `firstBaseman`), all read from the live `BASE_PATH`; `positions.ts` the
+  set-up spots (`spotFor`: the infielders scale from their regulation spots),
+  `coverSpot` and `coverFor`. The grounders' spread scales with the infield
+  and their speeds do not, nor do runner speeds, so a bigger infield gives
+  the fielder, the throw and the runner more time, as on a real one.
 - `FieldingPractice` runs attempts: set up (the player on the spot facing
   home, the drill's bots on theirs), wind up, pitch, contact (a zoned fly's
   circle shows after its delay until the ball is caught or lands), live
@@ -782,10 +808,12 @@ through the fielding controllers, so either can later be a bot or the player.
   field shape) against an imagined nine-man defence: caught in the air (a
   foul only on a pop-up), thrown out at first against a 4.1 s runner, an
   infield single, or a single, double or triple by where and when an
-  outfielder gets to it; over the fence is a home run.
+  outfielder gets to it; over the fence is a home run. The infielders stand at
+  the live `spotFor` spots and the runner's times scale with `INFIELD_SCALE`.
 - `PitchingPractice` runs it: the player stands on the mound (`BallparkStep.
   body`) with the camera behind them looking in at the zone
-  (`CameraView.fov` narrows the lens; the live ball gets a high view from
+  (`CameraView.fov` narrows the lens, more on a longer mound so the plate
+  looks the same size on every infield; the live ball gets a high view from
   behind home), a crouched catcher and three bot batters taking turns in the
   box. `TargetView` draws the zone, the gold reticle, the intended spot, a
   power meter (a peak line at full, red while falling) and a time fuse on
@@ -815,7 +843,8 @@ through the fielding controllers, so either can later be a bot or the player.
   (`ManagementAction`), which returns the note to show. Close or Esc returns to play.
 - `BallparkManagement.ts` owns the state and rebuilds the park on every
   change: it calls `setFieldShape` with the tier's `shape` (an exported
-  `let` in `field.ts`, so `flight.ts` and fielding read the new fence),
+  `let` in `field.ts`, so `flight.ts` and fielding read the new fence and
+  infield),
   restyles `BallparkField` with the tier's
   `FieldLook` (swapping its colliders in the grid), clears the city blocks of
   every tier built so far (`TIER_EXPANSIONS`), builds the stadium and the owned
@@ -837,7 +866,7 @@ through the fielding controllers, so either can later be a bot or the player.
 - Dugouts (`dugouts.ts`) are walk-in: a floor, back and end walls, a roof, a
   bench and a front rail over the middle half, so the outer quarters are open.
   `TierLook.dugout` is measured for a 90 ft base path and its centre and
-  stand-off scale with `BASE_PATH`, read at build time. The colliders and the
+  stand-off scale with `INFIELD_SCALE`, read at build time. The colliders and the
   rack spot are the same at every tier; the look comes
   from `TierLook.dugoutStyle` (`DugoutStyle`): chain-link on posts with a
   sheet roof and a plank bench (Sandlot), block walls with a pipe rail and a
@@ -881,12 +910,21 @@ through the fielding controllers, so either can later be a bot or the player.
   speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
   names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
-  base tuning is the default player, and straight lines down to 1 and up to
-  100. Strength: `batSpeedFactor` (0.93 to 1.18, exit speed) and
-  `throwSpeedFactor` (0.92 to 1.16, every fielder's throw and the player's
-  pitches). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
-  scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners)
-  and `diveSpeedFactor` (0.95 to 1.1, the dive's speed and cap, on foot and in the field).
+  base tuning is the default player, a straight line down to 1 and a power
+  curve (exponent 1.8) up to 100, so the top end gets a bit ridiculous.
+  Strength: `batSpeedFactor` (0.93 to 1.88: a perfect full swing at a default
+  fastball carries about 375 ft at 20 and 700 at 100) and `throwSpeedFactor`
+  (0.92 to 1.635: the player's full-effort four-seamer is 92 mph at 20 and 150
+  at 100); fielders' throws use `fieldThrowFactor`, the same capped at 1.4
+  (119 mph) so throws to the bases stay controllable. Contact:
+  `batSizeFactor` (0.9 to 2, on top of the difficulty's bat scale). Speed:
+  `runSpeedFactor` (0.9 to 2.5: a sprint is 8 m/s at 20 and 20 at 100, on
+  foot, fielders, runners; `Player` already splits moves into 0.25 m steps,
+  so nothing tunnels through walls) and `diveSpeedFactor` (0.95 to 2.2, so a
+  dive still outruns the sprint it comes out of).
+- `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
+  max carry (worked out with `batContact` and `flyBall`, cached per value),
+  pitch and throw speeds, bat size and sprint speed.
 - `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
   (`speed`) and `Ballpark.setPlayerStats` (bat size and strength in
   batting practice, the player's fielder in fielding practice).
@@ -911,7 +949,7 @@ through the fielding controllers, so either can later be a bot or the player.
   without edits. From the usable core blocks it picks the dealership (largest
   building at least 14 m square, `carStore`, one tall floor), Misters Pizza and
   the mechanic (nearest the park, the mechanic needing an 11 by 13 m
-  footprint), then marks plain buildings as `store` by chance (18% next to the
+  footprint), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
   `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
   here and reuse the rest.
@@ -920,7 +958,8 @@ through the fielding controllers, so either can later be a bot or the player.
   turn. `planning.ts` (`planBuilding`) lays out each floor: lobby, corridor,
   elevator, store fronts with their wall `SlotPlan`s (two rows, at most 24),
   a ground-floor garage for the mechanic and showroom bays for cars.
-  `cityPlan.ts` plans every enterable building and then makes sure each
+  The mechanic's, gym's and cages' ground floors are one `hall` room
+  (`planHall`). `cityPlan.ts` plans every enterable building and then makes sure each
   `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
   every kind is reachable outside the buyable plots.
 - `City.openBuilding(id)` collapses the building's box and door (its bake tag
@@ -957,20 +996,41 @@ through the fielding controllers, so either can later be a bot or the player.
   curb, unloads crates for 7 s, fills the store and drives off the map; a
   knocked, wrecked or burning truck still counts as delivered.
 - `stores/PizzaJob.ts`: hire, quit, start and cancel; a run picks a customer
-  160 to 700 m away by road and pays from `PIZZA_JOB`, ticking down to 0. The
-  route is self-contained in `Downtown.guide()` and `PizzaJob`, so it can move
-  onto a shared navigation module later. At the customer (12 m, under 7 m/s)
-  the player gets out and walks to the door (`delivering`), then is paid.
+  160 to 700 m away by road and pays from `PIZZA_JOB` (priced on the streets
+  graph's lane route), ticking down to 0. `Downtown` sets the customer's door
+  as `Game.navigation`'s destination (`source: 'delivery'`, `exact`, 12 m
+  radius, replacing any waypoint) and its `onArrive` marks the delivery
+  arrived; ending a delivery clears the destination only while it is still
+  the delivery's. Once there (under 7 m/s) the player gets out and walks to the
+  door (`delivering`), then is paid.
+- Barbershops are `barber` fronts (in `SHOP_KINDS`, weight 0.8, no wall
+  slots, `stores/barber.ts` dresses chairs, mirrors and a pole) and not
+  ownable (`ownable()` in shared `stores.ts`). E at the desk opens the
+  `barber` screen: `Game.barberCamera` turns the player to the mirrors and
+  frames their face, `ui/BarberPanel.tsx` edits an `Appearance`
+  (`packages/shared/src/appearance.ts`: skin, hair colour and style, facial
+  hair, shirt, trousers, shoes, cap and its colour) with `Game.previewLook`
+  on the live figure, and `Game.buyLook` charges `barberPrice` (a fee per
+  changed field, `BARBER_FEES`). The look saves as `snapshot.appearance` and
+  `Avatar.setAppearance` applies it to the one player figure used everywhere.
+- The city gym and batting cages (`gym`, `cages`, not ownable) build the
+  ballpark's own `buildBench`, `buildTreadmill` and a cage lane with a
+  `ParkBuilder` in `stores/trainingHall.ts`, and give `Training` field-space
+  `TrainingSpot`s with a `fee` from `trainingFee` (shared
+  `storeEconomics.ts`, the one place a game mode could waive it). `Training`
+  charges it through its `pay` hook when a session starts; the ballpark's
+  stations have no fee.
 - `stores/Downtown.ts` owns all of it for `Game`: `update` (sales, trucks,
   streaming), `walk` and `drive` (prompts, E to open a store screen, the
   elevator, the delivery), `view`/`act` (the `StoreView` and `StoreAction`s the
   `StorePanel` shows and sends), `state`/`restore`, and `places()`, the
   `PlaceOfInterest` list (id, kind, name, building, floor, position, owned)
-  that `Game.places()` exposes for a map. Buying a car calls `Fleet.adopt`
+  that `Game.mapPoints()` adds to the city map, one POI kind per store kind
+  (`stores/storePoiKinds.ts`, styles in `worldmap/poiKinds.ts`). Buying a car calls `Fleet.adopt`
   (after the seeded vehicles, so their ids stay put) in its bay facing the
   door and seats the player; the mechanic calls `Vehicle.repair()` for the
   vehicle in its bay.
-- The connector's `get_profile` returns `stores`, `cars` and `pizzaJob`.
+- The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -1078,7 +1138,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars and the pizza job |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, the pizza job and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

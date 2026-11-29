@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKSTOP_Z, CONTACT_Z } from './field.js';
+import { BACKSTOP_Z, CONTACT_Z, INFIELD_SCALE, pitchRelease } from './field.js';
 import { BALL_RADIUS, GRAVITY, airAcceleration } from './flight.js';
 import type { Pitch } from './Pitch.js';
 import type { PitchKind, PitchSpec } from './PitchSpec.js';
@@ -95,6 +95,14 @@ export function throwPitch(kind: PitchKind, fastball: number, release: THREE.Vec
   const marker = Number.isFinite(crossAt) ? pathAt(path, crossAt, PITCH_STEP, new THREE.Vector3()) : (path[path.length - 1] ?? release).clone();
   if (call.strike && call.at && faceDistance(marker.x, marker.y) > BALL_RADIUS) marker.set(call.at.x, call.at.y, CONTACT_Z);
   return { kind, speed: velocity.length(), path, crossAt, call, inDirt: bounce * PITCH_STEP < crossAt, marker };
+}
+
+/**
+ * A pitch from the mound in use. Its speed scales with the infield's size as well as the distance does, so a
+ * pitch at a given difficulty takes as long to reach the plate on every field.
+ */
+export function pitchFromMound(kind: PitchKind, fastball: number, target: THREE.Vector2, spinShare = 1): Pitch {
+  return throwPitch(kind, fastball * INFIELD_SCALE, pitchRelease(), target, spinShare);
 }
 
 /** The ball's centre and velocity as the pitch reaches the contact plane. */

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Area } from './Area.js';
-import { BASE_PATH, HOME, MOUND, fenceLine, sideWall } from './ballpark/field.js';
+import { BASE_PATH, HOME, INFIELD_SCALE, MOUND, fenceLine, sideWall } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { CityLayout } from './CityLayout.js';
 import type { RouteProgress } from './navigation/RouteProgress.js';
@@ -55,7 +55,7 @@ export function paintCity(ctx: CanvasRenderingContext2D, buildings: readonly THR
   ctx.fill();
   ctx.fillStyle = MAP_COLOURS.dirt;
   ctx.beginPath();
-  ctx.arc(HOME.x, HOME.z + MOUND, 29, 0, Math.PI * 2);
+  ctx.arc(HOME.x, HOME.z + MOUND, 29 * INFIELD_SCALE, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = MAP_COLOURS.grass;
   ctx.beginPath();

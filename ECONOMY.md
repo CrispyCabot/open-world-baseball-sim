@@ -94,3 +94,29 @@ a full wall selling nonstop at the base tier, before restock costs.
 Pizza delivery pays (60 + $0.45 a metre of route + $12 a turn) times a random
 0.85 to 1.2, falling steadily to $0 over 35 s plus 0.16 s a metre. Routes run
 160 to 700 m. Owning Misters Pizza adds $120 to every delivery.
+
+## Services
+
+The barbershop, the city gym and the city batting cages cannot be bought.
+
+| Barbershop change | Fee |
+| --- | --- |
+| Haircut | $45 |
+| Hair colour | $60 |
+| Facial hair | $25 |
+| Skin tone | $150 |
+| Shirt | $80 |
+| Trousers | $70 |
+| Shoes | $90 |
+| Cap on or off | $35 |
+| Cap colour (while wearing one) | $35 |
+
+You pay for every field that differs from your saved look, all at once.
+
+| Training in the city | Fee | Trains |
+| --- | --- | --- |
+| Gym session (bench press or treadmill) | $75 | Strength or Speed |
+| Batting cage session | $60 | Contact |
+
+A session is one sit-down at a station, for as many sets as you like before
+you step off. The ballpark's own weight room and batting cages are free.

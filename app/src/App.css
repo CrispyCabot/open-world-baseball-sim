@@ -894,6 +894,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.menu__stat-note {
+  color: var(--cw-gold);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .menu__stat-blurb {
   color: var(--cw-text-soft);
   font-size: 0.82rem;

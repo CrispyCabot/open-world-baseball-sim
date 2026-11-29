@@ -158,6 +158,7 @@ export class Game {
     this.input.setEnabled(false);
     this.ballpark.setPlayerFielder(new PlayerFielder(this.input, this.rig));
     this.ballpark.setPlayerStats(this.playerStats);
+    this.ballpark.setObstacles((point) => this.grid.near(point.x, point.z, 0.5).some((box) => box.containsPoint(point)));
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
@@ -282,8 +283,8 @@ export class Game {
     this.ballpark.flyBallDifficulty = snapshot.flyBallDifficulty;
     this.ballpark.pitchingDifficulty = snapshot.pitchingDifficulty;
     this.ballpark.throwMode = snapshot.throwMode;
-    if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.stadium.restore(snapshot.stadium);
+    if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.setNight(snapshot.night);
   }
 

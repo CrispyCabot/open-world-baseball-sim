@@ -38,12 +38,17 @@ School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
 blocks either side for a 400 ft centre field; every level paints its true
-fence distances on the outfield wall), and adds lights (with a switch
+fence distances on the outfield wall; the infield grows too, from 60 ft bases
+at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
+110 ft in the Space Leagues, with the mound, the fielders and every practice
+moving with it), and adds lights (with a switch
 by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
+They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
+fastballs, a bat twice the size and a sprint two and a half times as fast.
 Some city buildings can be walked into: each has 1 to as many floors as fit
 its height (an elevator by the lobby), corridors with plants and benches, and
 store fronts selling gloves, bats, groceries or jewelry off the wall, with
@@ -55,8 +60,12 @@ on the wall sells over time, even while the game is closed (up to 8 hours).
 A car dealership fills a whole building with cars to buy and drive straight
 out the door; a mechanic restores a damaged vehicle parked in its bay to full
 health; Misters Pizza (look for the black and white dog with a slice) hires
-you to deliver pizzas by a GPS route on the minimap, paying less the longer
-you take, with a bonus per pizza once you own the shop. A new
+you to deliver pizzas, routing you there on the map, paying less the longer
+you take, with a bonus per pizza once you own the shop. Barbershops change
+your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
+your player, and a city gym and batting cages run the same training drills
+for a fee per session before you own the ballpark's free ones. Every store
+shows on the city map. A new
 game starts with $5,000,000. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a

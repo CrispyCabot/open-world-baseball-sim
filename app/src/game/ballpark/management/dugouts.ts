@@ -1,7 +1,7 @@
 import type { StadiumTier } from '@owbs/shared';
 import * as THREE from 'three';
 import type { BatRack } from '../BatRack.js';
-import { BASE_PATH } from '../field.js';
+import { INFIELD_SCALE } from '../field.js';
 import { chainLinkTexture, signTexture } from './canvases.js';
 import type { DugoutStyle } from './DugoutStyle.js';
 import type { ParkBuilder } from './ParkBuilder.js';
@@ -18,8 +18,6 @@ const BAT_TILT = -0.219;
 const BAT_LENGTH = 0.86;
 const CANOPY_SLOPE = 0.12;
 const CANOPY_BASE = 0.05;
-/** The base path `TierLook.dugout` is measured for; a longer one moves the dugouts out and down the lines with it. */
-const NINETY_FEET = 27.43;
 const SPARE_SLOTS = [-0.4, 0.4, -0.27, 0.27, -0.14, 0.14];
 
 /** Everything one dugout is built from, shared by both sides. */
@@ -324,11 +322,10 @@ function sign(kit: DugoutKit, frame: THREE.Group, text: string, depth: number, s
 export function buildDugouts(b: ParkBuilder, tier: StadiumTier): BatRack[] {
   const { dugout, dugoutStyle: style } = TIER_LOOKS[tier];
   const kit = new DugoutKit(b, tier);
-  const scale = BASE_PATH / NINETY_FEET;
   const length = dugout.to - dugout.from;
   const depth = dugout.depth;
-  const along = ((dugout.from + dugout.to) / 2) * scale;
-  const out = dugout.out * scale + depth / 2;
+  const along = ((dugout.from + dugout.to) / 2) * INFIELD_SCALE;
+  const out = dugout.out * INFIELD_SCALE + depth / 2;
   const half = length / 2;
   const back = -depth / 2;
   const railHalf = length / 4;

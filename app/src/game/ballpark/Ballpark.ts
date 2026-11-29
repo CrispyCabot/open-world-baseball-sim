@@ -29,7 +29,7 @@ import type { FieldingDrill } from './fielding/FieldingDrill.js';
 import { FieldingPractice } from './fielding/FieldingPractice.js';
 import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
-import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, STANCE, toField, toWorld } from './field.js';
+import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, SANDLOT_SHAPE, STANCE, setFieldShape, toField, toWorld } from './field.js';
 import { ZONE } from './zone.js';
 
 const REACH = 1.8;
@@ -75,6 +75,12 @@ type BatPlace = 'rack' | 'ground' | 'held';
 /** The field's own rack, used until the dugouts hold the bats. */
 const FIELD_RACK: BatRack = { at: BAT_RACK.clone().add(new THREE.Vector3(0.25, 0.08, 0.05)), heading: 0 };
 const RACK_LEAN = -1.79;
+
+/** A new game starts on the sandlot, whatever park an earlier game on this page left in use. */
+function sandlotField(): BallparkField {
+  setFieldShape(SANDLOT_SHAPE);
+  return new BallparkField();
+}
 type BoardScreen = 'main' | 'difficulty';
 
 function clock(seconds: number): string {
@@ -85,7 +91,7 @@ function clock(seconds: number): string {
 /** Ties the field, the bat, the board and batting practice to the player. */
 export class Ballpark {
   readonly group = new THREE.Group();
-  field = new BallparkField();
+  field = sandlotField();
   private manageId = 0;
   private readonly practice = new BattingPractice();
   private readonly fielding = new FieldingPractice();
@@ -117,6 +123,12 @@ export class Ballpark {
   /** The player's side of fielding practice, which reads the game's input and camera. */
   setPlayerFielder(controller: PlayerFielder) {
     this.fielding.setController(controller);
+  }
+
+  /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
+  setObstacles(solid: (world: THREE.Vector3) => boolean) {
+    const world = new THREE.Vector3();
+    this.practice.blocked = (point) => solid(toWorld(point, world));
   }
 
   /** The player's stats, read live by batting, fielding and pitching; call again after they change to refit the bat. */
@@ -354,6 +366,13 @@ export class Ballpark {
   /** Shows a notice from something else at the ballpark, such as buying a plot or the lights switch. */
   announce(text: string) {
     this.say(text);
+  }
+
+  /** Ends every practice, as when the infield is rebuilt at another size under them. */
+  stopPractices() {
+    this.practice.setActive(false);
+    this.fielding.stop();
+    this.pitching.stop();
   }
 
   /** Rebuilds the field of play in a tier's look, with or without its own bat rack; returns the colliders that went and came. */

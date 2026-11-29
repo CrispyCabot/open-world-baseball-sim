@@ -11,6 +11,8 @@ const DRAG_COEFFICIENT = 0.35;
 const SPIN_DECAY_TIME = 25;
 const SUB = 4;
 const MAX_TIME = 14;
+/** Metres past the wall a ball has to come down to stay there, well clear of any glove at the wall. */
+const OUT_OF_PARK = 3;
 
 const cross = new THREE.Vector3();
 
@@ -47,7 +49,10 @@ function bounce(position: THREE.Vector3, v: THREE.Vector3, reach: number) {
   position.z *= scale;
 }
 
-/** Steps a batted ball with gravity, drag, spin, bounces, the walls of the field in use and the backstop. */
+/**
+ * Steps a batted ball with gravity, drag, spin, bounces, the walls of the field in use and the backstop. A ball that
+ * comes down out of the park stays where it lands.
+ */
 export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning: THREE.Vector3): HitResult {
   const position = start.clone();
   const v = velocity.clone();
@@ -61,6 +66,7 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning:
   let homeRun = false;
   let foulFence = false;
   let rolling = false;
+  let settled = false;
   const dt = PATH_STEP / SUB;
   const decay = Math.exp(-dt / SPIN_DECAY_TIME);
 
@@ -98,6 +104,8 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning:
         if (!landingPoint) {
           landingPoint = position.clone();
           landing = path.length;
+          settled = after >= reach + OUT_OF_PARK;
+          if (settled) break;
         }
         v.y = -v.y * 0.42;
         v.x *= 0.72;
@@ -109,7 +117,7 @@ export function flyBall(start: THREE.Vector3, velocity: THREE.Vector3, spinning:
       }
     }
     path.push(position.clone());
-    if (rolling && Math.hypot(v.x, v.z) < 0.05) break;
+    if (settled || (rolling && Math.hypot(v.x, v.z) < 0.05)) break;
   }
 
   const lands = landingPoint ?? position;
