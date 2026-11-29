@@ -1,6 +1,7 @@
 import type { Area } from '../../Area.js';
 import type { FieldLook } from '../FieldLook.js';
 import type { FieldShape } from '../FieldShape.js';
+import type { DugoutStyle } from './DugoutStyle.js';
 import type { FacilityStyle } from './FacilityStyle.js';
 import type { StadiumPalette } from './StadiumPalette.js';
 import type { StadiumPiece } from './StadiumPiece.js';
@@ -20,4 +21,5 @@ export interface TierLook {
   spots: { weightRoom: Area; battingCages: Area; executiveOffices: Area };
   /** Where the dugouts sit off each foul line: along the line from home, and out from it. */
   dugout: { from: number; to: number; out: number; depth: number };
+  dugoutStyle: DugoutStyle;
 }

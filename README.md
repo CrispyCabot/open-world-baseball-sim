@@ -27,11 +27,11 @@ goes exactly where you aim, elevation included, at the power you time, or
 Automatic, where you click or tap a fielder to throw to them. Once you own the ballpark, the
 board's Ballpark Management screen upgrades it from a sandlot through High
 School, College (grass infield), Minor Leagues and Major Leagues to the Space
-Leagues, buying the neighbouring plots it grows into on foot (Minor Leagues
+Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
 blocks either side for a 400 ft centre field; every level paints its true
 fence distances on the outfield wall), and adds lights (with a switch
-by the backstop), walk-in dugouts with a bat in each, a weight room and
+by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and

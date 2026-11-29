@@ -1,6 +1,7 @@
 import type { StadiumTier } from '@owbs/shared';
 import { SANDLOT_FIELD } from '../BallparkField.js';
 import { SANDLOT_SHAPE, shapeReach } from '../field.js';
+import { GLOW_POLE, LIT_POLE, PAINTED_POLE, SCREEN_POLE, TALL_SCREEN_POLE } from '../foulPoles.js';
 import type { FieldShape } from '../FieldShape.js';
 import type { StadiumPiece } from './StadiumPiece.js';
 import type { TierLook } from './TierLook.js';
@@ -175,10 +176,11 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: SANDLOT_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'chainLink', roof: 'sheet', rail: 'chainLink', bench: 'plank', steps: false, cubbies: false, spareBats: 0, sign: 'none', cooler: false, pad: '#7a6a55' },
   },
   highSchool: {
     blurb: 'Aluminium bleachers down both lines, a simple scoreboard and a school-blue fence.',
-    field: { ...SANDLOT_FIELD, dirt: '#b07a4e', fence: '#1f3d6b', backstopBase: '#1f3d6b' },
+    field: { ...SANDLOT_FIELD, dirt: '#b07a4e', fence: '#1f3d6b', backstopBase: '#1f3d6b', pole: PAINTED_POLE },
     shape: SANDLOT_SHAPE,
     spots: LOT_SPOTS,
     palette: {
@@ -210,6 +212,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: SANDLOT_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'block', roof: 'flat', rail: 'pipe', bench: 'metal', steps: false, cubbies: false, spareBats: 2, sign: 'painted', cooler: true, pad: '#1f3d6b' },
   },
   college: {
     blurb: 'A grass infield, covered grandstands, seats behind home, a proper scoreboard, a warning track and padded walls.',
@@ -225,6 +228,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       netOpacity: 0.45,
       backstopBase: '#7a3b2e',
       post: '#22262b',
+      pole: SCREEN_POLE,
     },
     shape: SANDLOT_SHAPE,
     spots: LOT_SPOTS,
@@ -261,6 +265,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: SANDLOT_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 3, sign: 'painted', cooler: true, pad: '#9e2a2b' },
   },
   minorLeagues: {
     blurb: 'The field grows into the centre field plots: 269 ft lines, 361 ft to centre, covered grandstands down both lines, outfield bleachers and a video board.',
@@ -276,6 +281,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       netOpacity: 0.5,
       backstopBase: '#6e3a2c',
       post: '#22262b',
+      pole: TALL_SCREEN_POLE,
     },
     shape: MINOR_SHAPE,
     spots: BOWL_SPOTS,
@@ -308,6 +314,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: MINOR_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 4, sign: 'painted', cooler: true, pad: '#1f5fa8' },
   },
   majorLeagues: {
     blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, and a giant video board.',
@@ -323,6 +330,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       netOpacity: 0.55,
       backstopBase: '#2a2d31',
       post: '#22262b',
+      pole: LIT_POLE,
     },
     shape: MAJOR_SHAPE,
     spots: MAJOR_SPOTS,
@@ -355,12 +363,14 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: MAJOR_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 6, sign: 'lit', cooler: true, pad: '#14365e' },
   },
   spaceLeagues: {
-    blurb: 'A futuristic stadium with glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
+    blurb: 'A futuristic stadium with a grass infield edged in light, glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
     field: {
       dirt: '#c0603a',
-      infield: 'dirt',
+      infield: 'grass',
+      edgeGlow: '#38f0ff',
       fence: '#1a1240',
       cap: '#7ff6ff',
       capGlow: '#38f0ff',
@@ -371,6 +381,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       netOpacity: 0.55,
       backstopBase: '#1a1240',
       post: '#c9d1de',
+      pole: GLOW_POLE,
     },
     shape: MAJOR_SHAPE,
     spots: MAJOR_SPOTS,
@@ -410,6 +421,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     },
     towers: MAJOR_TOWERS,
     dugout: DUGOUT,
+    dugoutStyle: { walls: 'block', roof: 'canopy', rail: 'glass', bench: 'pods', steps: true, cubbies: true, spareBats: 6, sign: 'hologram', cooler: false, pad: '#3b2a6e' },
   },
 };
 
