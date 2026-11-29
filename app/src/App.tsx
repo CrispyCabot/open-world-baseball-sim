@@ -596,7 +596,7 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} running={park?.running ?? false} />
+        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} headlights={status?.headlights === true} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} running={park?.running ?? false} />
       )}
       {playing && game && <SaleFeed listen={game.listenSales} />}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}

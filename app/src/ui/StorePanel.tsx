@@ -171,7 +171,9 @@ function HomeSection({ view, act }: { view: StoreView; act: (action: StoreAction
       <Stats rows={[['Look', home.tierName], ['Marked spots', `${home.spots}`], garage, ['In the garage', home.parked.length ? home.parked.join(', ') : 'Nothing yet']]} />
       {ladder}
       {home.upgradePrice !== null && <Button label={`Upgrade for ${formatMoney(home.upgradePrice)}`} disabled={money < home.upgradePrice} onPress={() => act({ kind: 'upgradeHome' })} />}
-      <p className="manage__hint">Drive in through the garage door; a car left in the garage stays there. The elevator at the back goes up to the living room.</p>
+      <Button label={`Sell the home for ${formatMoney(home.refund)}`} disabled={home.sellReason !== ''} onPress={() => act({ kind: 'sellHome' })} />
+      {home.sellReason && <p className="manage__reason">{home.sellReason}</p>}
+      <p className="manage__hint">Drive in through the garage door; a car left in the garage stays there. The elevator at the back goes up to the living room. Selling gives back what you paid for the home and its upgrades.</p>
     </section>
   );
 }
@@ -191,6 +193,7 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
           {view.subtitle}. You have {formatMoney(money)}.
         </p>
         {note && <p className="menu__notice">{note}</p>}
+        {view.plotNote && <p className="manage__reason">{view.plotNote}.</p>}
 
         {view.floors.length > 0 && (
           <section className="manage__section">

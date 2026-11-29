@@ -6,6 +6,7 @@ export type StoreAction =
   | { kind: 'buyStore' }
   | { kind: 'buyHome' }
   | { kind: 'upgradeHome' }
+  | { kind: 'sellHome' }
   | { kind: 'sellStore' }
   | { kind: 'upgrade' }
   | { kind: 'restock' }

@@ -3,6 +3,10 @@ import {
   CAR_STATS,
   OFFLINE_CAP_SECONDS,
   PIZZA_JOB,
+  PLOT_NAMES,
+  TIER_NAMES,
+  plotTier,
+  type Plot,
   SPECIAL_CARS,
   SPECIAL_CAR_PRICES,
   STORE_ECONOMY,
@@ -32,12 +36,14 @@ import {
   type LootItem,
 } from '@owbs/shared';
 import * as THREE from 'three';
-import { bake } from '../bake.js';
+import { bake, collapse } from '../bake.js';
+import type { BakedRange } from '../BakedRange.js';
+import type { BuildingRecord } from '../buildings/BuildingRecord.js';
 import type { BuildingPlan } from '../buildings/BuildingPlan.js';
 import { planCity } from '../buildings/cityPlan.js';
 import { INTERIOR_FLOOR } from '../buildings/planning.js';
 import { buildFloorStructure } from '../buildings/floorStructure.js';
-import { inside, toLocal, toWorld } from '../buildings/frame.js';
+import { inside, localBox, toLocal, toWorld } from '../buildings/frame.js';
 import { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { BuildingRegistry } from '../buildings/registry.js';
 import { buildShell } from '../buildings/shell.js';
@@ -84,6 +90,8 @@ const SLOT_REACH = 1.05;
 const CALL_REACH = 1.3;
 const BAY_REACH = 3.6;
 const DRIVE_IN_DOOR = 4;
+/** Out from a drive-in door across the pavement and the curb lane, kept free of parked cars. */
+const DRIVEWAY = 9;
 const ARRIVE_REACH = 12;
 const DELIVERY = 'delivery';
 const NO_SPOTS: readonly TrainingSpot[] = [];
@@ -151,6 +159,9 @@ export class Downtown {
   usePhone: () => void = () => {};
   private readonly graph = new RoadGraph();
   private readonly fronts = new Map<string, { store: StoreFrontPlan; plan: BuildingPlan }>();
+  /** Each store building's part of the baked shells and its colliders, so a building on a plot can be torn down. */
+  private readonly shellRanges = new Map<string, BakedRange[]>();
+  private readonly shellColliders = new Map<string, THREE.Box3[]>();
   private readonly exterior: SignAtlas;
   private readonly badges: SignAtlas;
   private readonly manager = new ManagerBot();
@@ -167,7 +178,7 @@ export class Downtown {
     private readonly announce: (text: string) => void,
     private readonly navigation: Navigation,
   ) {
-    this.registry = new BuildingRegistry(city.buildings);
+    this.registry = new BuildingRegistry(city.buildings, city.design);
     this.plans = planCity(this.registry);
     for (const plan of this.plans) {
       for (const store of [...plan.floors.flatMap((floor) => floor.stores), ...(plan.showroom ? [plan.showroom] : [])]) this.fronts.set(store.id, { store, plan });
@@ -178,7 +189,7 @@ export class Downtown {
       this.ledger.delivered(id);
       this.announce(`${this.fronts.get(id)?.store.name ?? 'Your store'} is restocked`);
     };
-    const customers = this.registry.all.filter((record) => record.usable && record.role === 'plain').map((record) => record.building);
+    const customers = this.registry.all.filter((record) => record.usable && record.plot === null && record.role === 'plain').map((record) => record.building);
     this.job = new PizzaJob(this.graph, customers);
     navigation.onArrive((destination) => {
       if (destination.source === DELIVERY && this.job.active) this.job.active.arrived = true;
@@ -213,10 +224,55 @@ export class Downtown {
         if (badge) shell.place(badge, plan.door.width / 2 + 1.3, base + 1.6, -0.03, Math.PI);
       }
       this.grid.add(shell.colliders);
+      this.shellColliders.set(plan.record.id, shell.colliders);
+      shell.group.traverse((child) => {
+        if (child instanceof THREE.Mesh) child.userData.tag = `shell:${plan.record.id}`;
+      });
       shells.add(shell.group);
     }
-    bake(shells);
+    for (const [tag, ranges] of bake(shells)) this.shellRanges.set(tag.slice('shell:'.length), ranges);
     this.group.add(shells);
+  }
+
+  /** What the player owns on a plot, by name, all of which has to be sold before the ballpark grows into it. */
+  ownedOn(plot: Plot): string[] {
+    const stores = [...this.fronts.values()].filter(({ store, plan }) => plan.record.plot === plot && this.ledger.owned.has(store.id)).map(({ store }) => store.name);
+    return [...stores, ...this.homes.ownedOn(plot)];
+  }
+
+  /**
+   * Tears down every store building and home on the given plots as the ballpark grows into them: shells, interiors,
+   * stock, sale lines and map pins. Anything still owned there is paid back in full.
+   */
+  clearPlots(plots: readonly Plot[]) {
+    const gone = this.plans.filter((plan) => plan.record.plot !== null && plots.includes(plan.record.plot));
+    const stores = gone.flatMap((plan) => [...plan.floors.flatMap((floor) => floor.stores), ...(plan.showroom ? [plan.showroom] : [])]);
+    for (const store of stores) this.fronts.delete(store.id);
+    const refund = this.ledger.remove(stores.map((store) => store.id)) + this.homes.clearPlots(plots);
+    for (const plan of gone) {
+      collapse(this.shellRanges.get(plan.record.id) ?? []);
+      this.grid.remove(this.shellColliders.get(plan.record.id) ?? []);
+      this.shellRanges.delete(plan.record.id);
+      this.shellColliders.delete(plan.record.id);
+      this.plans.splice(this.plans.indexOf(plan), 1);
+    }
+    this.dropGone();
+    if (refund > 0) this.announce(`The ballpark bought out what you still owned on its new ground for ${formatMoney(refund)}`);
+  }
+
+  /** Throws away the loaded floor and any open screen of a building that no longer stands. */
+  private dropGone() {
+    const standing = (plan: BuildingPlan) => this.plans.includes(plan) || this.homes.buildings.includes(plan);
+    if (this.loaded && !standing(this.loaded.plan)) this.unload();
+    const screen = this.screen;
+    if (screen && screen.kind !== 'elevator' && screen.kind !== 'home' && !this.fronts.has(screen.id)) this.screen = null;
+  }
+
+  private plotNote(record: BuildingRecord, owned: boolean): string {
+    const plot = record.plot;
+    if (!plot) return '';
+    const where = `This building stands on the ${PLOT_NAMES[plot].toLowerCase()}, which the ballpark grows into at ${TIER_NAMES[plotTier(plot)]}`;
+    return owned ? `${where}. Sell it before the park expands there, as the building is torn down then` : `${where}. The building is torn down then`;
   }
 
   /** Every store front for a map: kind, name, door and ownership. */
@@ -371,6 +427,19 @@ export class Downtown {
   private onDisplay(): SpecialCar | null {
     const car = SPECIAL_CARS[0];
     return car && (this.economy.rules.specialCarsUnlocked || !this.economy.hasCar(car)) ? car : null;
+  }
+
+  /**
+   * Moves the cars the city parked in front of the dealership's and the mechanic's doors off the street. Runs after a
+   * save's vehicle poses, so a car the player left there stays.
+   */
+  clearDriveways() {
+    for (const plan of this.plans) {
+      const { door, frame } = plan;
+      if (door.width < DRIVE_IN_DOOR) continue;
+      const box = localBox(frame, -door.width / 2 - 0.6, door.width / 2 + 0.6, 0, 1, -DRIVEWAY, -0.05);
+      this.fleet.clearArea({ x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z });
+    }
   }
 
   /** Standard keeps an unbought special car off the street; it is only sold at the dealership. Saves that own one keep it. */
@@ -736,7 +805,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, home: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null, crime: null };
+    const base: StoreView = { title: '', subtitle: '', plotNote: '', money: this.economy.money, store: null, home: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null, crime: null };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -753,8 +822,9 @@ export class Downtown {
     }
     if (screen.kind === 'home') {
       const home = this.homes.view(screen.id);
+      const record = this.registry.byId(screen.id);
       if (!home) return null;
-      return { ...base, title: home.address, subtitle: home.owned ? `Your home. ${home.tierName}` : 'Home for sale', home };
+      return { ...base, title: home.address, subtitle: home.owned ? `Your home. ${home.tierName}` : 'Home for sale', plotNote: record ? this.plotNote(record, home.owned) : '', home };
     }
     const front = this.fronts.get(screen.id);
     if (!front) return null;
@@ -832,6 +902,7 @@ export class Downtown {
       ...base,
       title: store.name,
       subtitle: `${STORE_KIND_NAMES[store.kind]}${owned ? `, yours. ${STORE_TIER_NAMES[store.kind][tier]}` : ''}`,
+      plotNote: this.plotNote(front.plan.record, !!owned),
       store: {
         name: store.name,
         kindName: STORE_KIND_NAMES[store.kind],
@@ -888,6 +959,11 @@ export class Downtown {
         return note(this.homes.buy(id));
       case 'upgradeHome':
         return note(this.homes.upgrade(id));
+      case 'sellHome': {
+        const sold = this.homes.sell(id);
+        this.dropGone();
+        return note(sold);
+      }
       case 'buyStore':
         return note(this.ledger.buyStore(id));
       case 'sellStore':

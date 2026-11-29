@@ -15,12 +15,12 @@ export function homesArticle({ controls, touch }: WikiContext): WikiArticle {
     title: 'Homes',
     group: 'City',
     summary: 'Buying a city building as a home, its garage and bed, and its upgrade tiers.',
-    keywords: ['home', 'house', 'apartment', 'property', 'garage', 'bed', 'sleep', 'keypad', 'starter', 'comfortable', 'luxury', 'real estate'],
+    keywords: ['home', 'house', 'apartment', 'property', 'garage', 'bed', 'sleep', 'keypad', 'starter', 'comfortable', 'luxury', 'real estate', 'sell home'],
     sections: [
       {
         title: 'Buying a home',
         blocks: [
-          text(`Almost every city building that is not a store, and not on one of the ballpark's plots, is for sale as a home. Walk up to its front door and the prompt shows the price: press ${use} to open its screen and buy it.`),
+          text(`Almost every city building that is not a store is for sale as a home. In the classic city that leaves out the ballpark's plots; in a random city homes stand on the plots too, until the park grows into them. Walk up to its front door and the prompt shows the price: press ${use} to open its screen and buy it.`),
           text(`A home costs ${formatMoney(HOME_PRICING.base)} plus ${formatMoney(HOME_PRICING.perSquareMetre)} for every square metre of its footprint, times ${location.nearPark} on the blocks round the park, ${location.core} elsewhere in the core and ${location.outer} in the outer rings, rounded to ${formatMoney(HOME_PRICING.step)}. A 300 square metre building in the outer rings is ${formatMoney(HOME_PRICING.base + example)}.`),
           text('Homes cannot be sold back. Your homes show as pins on the minimap and on the city map.'),
         ],
@@ -47,6 +47,12 @@ export function homesArticle({ controls, touch }: WikiContext): WikiArticle {
             }),
           ),
           text(`For a ${formatMoney(100_000)} home that is ${HOME_TIERS.slice(1).map((tier) => `${formatMoney(homeTierPrice(100_000, tier))} for ${HOME_TIER_SPECS[tier].name}`).join(' and ')}.`),
+        ],
+      },
+      {
+        title: 'Selling a home',
+        blocks: [
+          text(`Sell the home from its screen at the keypad. It pays back everything you spent on it, the price and every upgrade, and the building goes back to being one the city sells. Drive every car out of the garage first. A home on a ballpark plot has to be sold before the park can grow into that plot.`),
         ],
       },
     ],

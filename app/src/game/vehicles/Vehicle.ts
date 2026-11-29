@@ -129,6 +129,9 @@ export class Vehicle {
   private readonly wheels: THREE.Object3D[] = [];
   private readonly paintColors = new Map<THREE.BufferAttribute, Float32Array>();
   private glow: THREE.MeshBasicMaterial | null = null;
+  /** The lenses' own glow while the player drives it, or null to share every other vehicle's. */
+  private lampLevel: number | null = null;
+  private lamps: THREE.MeshStandardMaterial | null = null;
   private boostEmpty = false;
   private scorched = 0;
   private hop = 0;
@@ -243,6 +246,7 @@ export class Vehicle {
       this.glow ??= vehicleMaterials.glow.clone();
       child.material = this.glow;
     });
+    this.applyLamps();
     if (this.spec.trailer) {
       const trailer = new THREE.Group();
       trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint, DETAIL)));
@@ -273,6 +277,33 @@ export class Vehicle {
     this.paintColors.clear();
     this.glow?.dispose();
     this.glow = null;
+    this.lamps?.dispose();
+    this.lamps = null;
+  }
+
+  /** Gives the headlight lenses their own emissive level, or hands them back to the shared dusk-following one with null. */
+  setLamps(level: number | null) {
+    if (level === this.lampLevel) return;
+    this.lampLevel = level;
+    if (this.lamps && level !== null) this.lamps.emissiveIntensity = level;
+    else this.applyLamps();
+  }
+
+  private applyLamps() {
+    const level = this.lampLevel;
+    if (level !== null && !this.lamps) this.lamps = vehicleMaterials.headlight.clone();
+    const own = this.lamps;
+    if (!own) return;
+    const [from, to] = level === null ? [own, vehicleMaterials.headlight] : [vehicleMaterials.headlight, own];
+    this.cab?.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material === from) child.material = to;
+    });
+    if (level !== null) {
+      own.emissiveIntensity = level;
+      return;
+    }
+    own.dispose();
+    this.lamps = null;
   }
 
   /** The direction the body is actually travelling, between where it points and where it slides. */

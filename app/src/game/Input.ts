@@ -11,6 +11,7 @@ export class Input {
   private steal = false;
   private shot = false;
   private dive = false;
+  private headlights = false;
   private mouseSwing = false;
   private digit: number | null = null;
   private pick: { x: number; y: number } | null = null;
@@ -174,6 +175,16 @@ export class Input {
     return pressed;
   }
 
+  pressHeadlights() {
+    this.headlights = true;
+  }
+
+  takeHeadlights(): boolean {
+    const pressed = this.headlights;
+    this.headlights = false;
+    return pressed;
+  }
+
   pressDive() {
     if (this.leaps) this.dive = true;
   }
@@ -238,6 +249,7 @@ export class Input {
       if (this.bound('use', event.code)) this.pressInteract();
       if (this.bound('steal', event.code)) this.pressSteal();
       if (this.bound('dive', event.code)) this.pressDive();
+      if (this.bound('headlights', event.code)) this.pressHeadlights();
       const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
       if (digit !== undefined) this.digit = Number(digit);
     }
@@ -255,6 +267,7 @@ export class Input {
     this.steal = false;
     this.shot = false;
     this.dive = false;
+    this.headlights = false;
     this.pick = null;
     this.run = 0;
     this.jumpAt = -Infinity;

@@ -20,9 +20,9 @@ import { letteredSign, SignAtlas } from '../buildings/SignAtlas.js';
 import type { ColliderGrid } from '../ColliderGrid.js';
 import type { Pilot } from '../crash/Pilot.js';
 import type { Economy } from '../Economy.js';
-import { CURB_HEIGHT } from '../layout.js';
+import { CURB_HEIGHT, LANE_OFFSET } from '../layout.js';
 import type { GroundPoint } from '../navigation/GroundPoint.js';
-import { buildRoadGraph } from '../navigation/roads.js';
+import { buildRoadGraph, nearestOnRoad } from '../navigation/roads.js';
 import type { RoadGraph } from '../navigation/RoadGraph.js';
 import type { StoreView } from '../stores/StoreView.js';
 import { RoadGraph as StreetGraph } from '../streets/RoadGraph.js';
@@ -109,10 +109,10 @@ export class Crime {
   ) {
     this.station = registry.all.find((record) => record.role === 'police') ?? null;
     this.shop = registry.all.find((record) => record.role === 'sketchy') ?? null;
-    this.spot = this.station ? stationSpot(this.station) : null;
+    this.graph = buildRoadGraph();
+    this.spot = this.station ? stationSpot(this.station, this.graph) : null;
     this.shopDoor = this.shop ? toWorld(frameOf(this.shop.building), 0, -1.2) : null;
     this.police = this.spot ? new Police(this.spot) : null;
-    this.graph = buildRoadGraph();
     const self = this;
     this.world = {
       colliders,
@@ -400,7 +400,7 @@ export class Crime {
       jail: ['Police station', 'You are in a cell until bail is paid'],
     };
     const [title, subtitle] = titles[screen];
-    return { title, subtitle, money, store: null, home: null, items: [], floors: [], car: null, repair: null, rebuild: [], garage: null, job: null, barber: false, crime };
+    return { title, subtitle, plotNote: '', money, store: null, home: null, items: [], floors: [], car: null, repair: null, rebuild: [], garage: null, job: null, barber: false, crime };
   }
 
   /** Does what a crime screen asked; close is true when the screen should shut. */
@@ -505,13 +505,20 @@ export class Crime {
   }
 }
 
-function stationSpot(record: BuildingRecord): StationSpot {
+/** The curb lane in front of the door; a side door uses the right-hand lane of the nearest road. */
+function stationSpot(record: BuildingRecord, graph: RoadGraph): StationSpot {
   const frame = frameOf(record.building);
   const door = toWorld(frame, 0, -1.2);
+  const spot = { door: { x: door.x, z: door.z }, heading: frame.heading + Math.PI };
   const curb = new StreetGraph().curb(record.building);
-  return {
-    door: { x: door.x, z: door.z },
-    heading: frame.heading + Math.PI,
-    curb: curb ? { x: curb.x, z: curb.z, heading: curb.heading } : { x: door.x, z: door.z - 6, heading: 0 },
-  };
+  if (curb) return { ...spot, curb: { x: curb.x, z: curb.z, heading: curb.heading } };
+  const road = nearestOnRoad(graph, door.x, door.z);
+  const edge = road ? graph.edges[road.edge] : undefined;
+  const a = edge ? graph.nodes[edge.a] : undefined;
+  const b = edge ? graph.nodes[edge.b] : undefined;
+  if (!road || !a || !b) return { ...spot, curb: { x: door.x, z: door.z, heading: 0 } };
+  const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const dx = (b.x - a.x) / length;
+  const dz = (b.z - a.z) / length;
+  return { ...spot, curb: { x: road.x - dz * LANE_OFFSET, z: road.z + dx * LANE_OFFSET, heading: Math.atan2(dx, dz) } };
 }

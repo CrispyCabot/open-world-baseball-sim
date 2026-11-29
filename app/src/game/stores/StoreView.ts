@@ -6,6 +6,8 @@ import type { HomeView } from '../homes/HomeView.js';
 export interface StoreView {
   title: string;
   subtitle: string;
+  /** Set when the building stands on a ballpark plot: when it is torn down and that an owner must sell first. */
+  plotNote: string;
   money: number;
   store: {
     name: string;

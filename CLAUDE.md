@@ -69,7 +69,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,
   so steering, looking and pressing buttons all work at once. Every in-game
-  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Minimap, Night and Pause chips and
+  button (Run, Crouch, Use, Jump, Dive, Brake, Lights, Swing, Throw, the Map, Minimap, Night and Pause chips and
   the board options) acts on `pointerdown`, never `onClick`: mobile browsers
   drop the click of a tap made while another finger is down. Hold buttons
   (Swing, Throw, Brake, Boost) set their flag on down and clear it on up or cancel;
@@ -127,7 +127,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `frameBounds` aims the camera from `OVERVIEW_VIEW`'s yaw and pitch and solves
   exactly for the nearest position that keeps all eight corners in view with
   the margin (0.18, so wide phones that crop the image still show the city).
-  `baseCityScene` is the starting city: `City`, the `Ballpark` and the parked
+  `baseCityScene` is the classic city (`cityDesign(null)`): `City`, the `Ballpark` and the parked
   `Fleet`, no player, traffic or HUD. To picture another player's city, write
   a builder that restores their snapshot into the same pieces and pass it in.
   `runCapture` is the `?capture=overview` page (`main.tsx` skips the app):
@@ -206,6 +206,22 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   vehicle head and tail lights) and `crashes.setDarkness` (smoke shading) fade
   with `darkness` in 0.01 steps. `Daylight.night` (darkness at least 0.5) is
   `Game.night`, `GameStatus.night` and the toggle's label.
+- Indoors (`Daylight.shelter`, called every frame from `Game.lightUp` with
+  `Downtown.indoors` or `BallparkManagement.sheltered` at the player, or at the
+  driven vehicle so a garage counts): interior meshes receive no shadows, so by
+  day the sun reaches in and lights them, and at night only the moon (0.25) and
+  the dim night hemisphere (0.18) do. Inside, the hemisphere is raised until it
+  plus half the sun or moon's intensity reaches `INDOOR_LIGHT` (2) and tinted
+  warm white, eased in and out at 4 per second; by day the outdoor 1.1 already
+  covers it, so daytime rooms are unchanged. It adds no lights; the street seen
+  through the doorway gets the same fill while the player is inside.
+  `sheltered` adds the weight room and the executive offices' ground floor
+  (`rooms`, field space, under 4 m) to the hall of fame.
+- Scene lights, fixed so shaders never recompile: the hemisphere and the
+  shadow-casting sun or moon (`Daylight`), the ballpark's 4 spots and office
+  point light, the two fire lights in `crash/Effects.ts` and the driven
+  vehicle's headlight spot (`vehicles/Headlights.ts`): 10 in all. A new light
+  goes in once, at intensity 0 when off, never added or removed at run time.
 - The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
   `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
   was set and `START_TIME` otherwise); `automatic` is kept only for Sandbox. `night` is still written. The time
@@ -407,6 +423,22 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     37 meshes, about 990k vertices in all), so the camera and the sun's small
     shadow box cull the far patches; getting into one zeroes its vertex range
     and swaps in a live model with spinning, steering wheels, which stays live.
+  - `Headlights.ts` (`Game.headlights`): the player's car's lights. `attach` on
+    getting in (on if `Daylight.night`), `detach` on getting out. Until the
+    player presses the `headlights` key (H) or the touch Lights button
+    (`Input.pressHeadlights`, read once a frame in `Game.lightUp`) they follow
+    night and day; after a press they stay as set for that drive only (not
+    saved). One `SpotLight` with no shadow (12, range 40 m, cone 0.36 rad,
+    penumbra 0.7, decay 0.5, aimed at the road 14 m ahead) at 0.25 of full by
+    day, two additive vertex-faded beam cones (7 m, flattened, `fog: false`) and
+    two halo sprites that show only with `darkness`, all in one group placed on
+    the vehicle's pose each frame. Lamp spots come from the front `headlight`
+    parts of `styledParts` (a bus's sign excluded), refitted when `look`
+    changes. `Vehicle.setLamps(level)` gives the live model's lenses their own
+    clone of the headlight material (kept across `restyle` and `repair`); null
+    hands them back to the shared one, which every parked and traffic vehicle
+    uses and `setVehicleDarkness` fades on at dusk. `GameStatus.headlights` is
+    the state while driving, null on foot.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
   rectangular loops in both directions, driving on the right: the core's edge
   roads (0 and 5, detouring by road 7 past columns 4 and 5, since Minor
@@ -645,12 +677,12 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     keeping the full carry as its distance. A batted ball stays in view for
     5.5 s, or until 1.5 s after it lands if that is later.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
-  lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
-  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
+  lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), H headlights while driving, C crouch (hold), Q dive,
+  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive`, `map` and `headlights` have
   zod defaults so controls saved before them still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
-  Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake while
+  Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake and a Lights toggle while
   driving and, while batting, Swing (Pitch on the mound); dragging aims.
   While fielding, once the ball is in hand, Throw (held for power)
   in manual throwing; in automatic throwing there is no Throw button and a
@@ -1243,8 +1275,10 @@ Nothing of it is saved, and it pays nothing.
   leaving road 7 at the city's edge. A `TierExpansion` lists one or more
   areas. New plots go on the end of `PLOTS`. Walk up and press E to
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
-  parked vehicles and colliders, and the stadium grows into it. The roads
-  absorbed carry no traffic routes.
+  parked vehicles and colliders, and the stadium grows into it; `onGrow` then
+  tears down the stores and homes a seeded city put there. A plot, and the tier
+  that grows into it, cannot be bought while the player owns a store or home on
+  it (`occupants`; see Random city). The roads absorbed carry no traffic routes.
 - The weight room is walk-in (a door on its home plate side, walls, roof) and
   holds the bench press and treadmill; each cage lane has a door in its home
   end net and a batting station. `buildWeightRoom` and `buildBattingCages`
@@ -1385,18 +1419,85 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
 - The connector's `get_profile` returns `playerStats`.
 
+## Random city (`game/citySeed.ts`, `CityDesign.ts`, `CityHost.ts`)
+
+Every new game gets its own city from a 32-bit seed, saved as
+`Snapshot.citySeed` (shared `snapshot.ts`, nullable, defaulting to null). Null
+is the classic city: every save from before seeds parses to it and keeps every
+building, store id, home, tree, lamp and parked car exactly where it was.
+- `cityDesign(seed)` returns a `CityDesign`: City's three stream seeds (core
+  blocks, outer rings, big lots), the fleet seed, the `buildingSalt` behind
+  every `BuildingRecord.seed`, and the dealership and mechanic blocks with the
+  `bigLots` they are built as. `cityDesign(null)` is the classic constants
+  (`CLASSIC`); a seed draws them, picking the two blocks from `freeCoreBlocks()`
+  (core blocks that are not the park, plaza, ballpark or a plot).
+  `newCitySeed()` uses `crypto.getRandomValues`.
+- `Game extends CityHost`, whose constructor builds `this.city` from the
+  options' snapshot (`citySeed`, null if absent) or a new seed, so every field
+  initializer of `Game` can use `this.city`; `Fleet` takes
+  `city.design.fleetSeed`; `Game.snapshot` writes `city.design.seed`.
+  `City`, `BuildingRegistry` and `Fleet` all take the design (or its seed)
+  explicitly; the overview builders pass `cityDesign(null)`, so Home and the
+  capture show the classic city.
+- In `City`, a seeded city also draws, per block (not the park), whether the
+  edge lamps stand at the 8 m spots instead of the 0 and 16 m ones and how
+  likely each tree spot is filled. The classic path draws nothing extra.
+- Keeping the classic city exact: never add or reorder a draw on City's shared
+  `this.random` (or the registry's, planning's or the fleet's streams) on the
+  classic path. Randomness for looks, such as a building's style, comes from
+  its own stream, for example `createRandom(hashString(`${design.buildingSalt}:${building.id}:look`))`.
+- Rules in seeded cities: `BuildingRecord.usable` includes buildings on a
+  ballpark plot (`BuildingRecord.plot`); the ballpark lot and expansion ground
+  that is not a plot stay unusable. The dealership, Misters Pizza, the
+  mechanic and every `LANDMARKS` building are picked off the plots only
+  (seeded: at random from the `SPREAD` nearest that fit). Stores and homes may
+  stand on plots. `keepFreeFronts` tops up store floors off the plots to
+  `FREE_FRONTS`, and `planCity` gives every `SHOP_KINDS` kind a front off the
+  plots, taking only from a kind with one to spare and never a barbershop.
+- Placing a new kind of building with the seeded planner:
+  - A one-off building (a police station, say): add its role to
+    `BuildingRole`, a colour to `ROLE_PINS` in `Downtown.ts`, and a
+    `LandmarkSpec` (`role`, ground floor `width` and `depth`) to the end of
+    `LANDMARKS` in `buildings/landmarks.ts`. The registry gives it a free plain
+    building and 1 to `maxFloors` floors; `planFloor` makes its floors ordinary
+    shops unless it is given a hall like the gym's (`planHall`, `FloorPlan.hall`).
+    In a classic save the new landmark takes a building that was plain (and
+    possibly a home), which `Homes.restore` refunds.
+  - A new kind of shop: add it to shared `SHOP_KINDS` (and its `STORE_*`
+    tables); `planCity` then guarantees one front off the plots in every city.
+- Checking a rule: the city, registry, `planCity`, `Fleet`, `Downtown` and
+  `BallparkManagement` build in Node with tsx and a stub `document` (2D canvas
+  calls as no-ops), which is how to assert a rule over many seeds.
+- Plots: `BallparkManagement.occupants(plot)` (set by `Game` to
+  `Downtown.ownedOn`) names the stores and homes the player owns there; a plot
+  sign will not sell, the next tier's `reason` and each `PlotRow.sellFirst`
+  say what to sell, and `plotSale` (Sandbox Buy all plots) refuses while any
+  are owned. `BallparkManagement.onGrow(plots)` runs as each tier grows (also
+  on restore) and `Game` points it at `Downtown.clearPlots` plus a minimap pin
+  refresh: the plans on those plots leave `plans`, `fronts` and the ledger
+  (`StoreLedger.remove`, which refunds anything still owned and fires a
+  `StoreSale` with `removed`, which drops the store's sale feed lines), their
+  part of the baked shells collapses (`shellRanges`, tags `shell:<id>`) and
+  their shell colliders leave the grid; homes there leave `Homes.candidates`;
+  a loaded floor or open screen of a gone building is dropped (`dropGone`).
+  `StoreView.plotNote` tells a store or home on a plot when it goes.
+- `Downtown.clearDriveways` (after `placeSpecialCars`, so after saved poses)
+  takes the parked cars out of the 9 m in front of drive-in doors; the classic
+  city has none there.
+
 ## Downtown buildings and stores (`app/src/game/buildings/`, `streets/`, `stores/`)
 
 - `buildings/registry.ts` is the one building registry: a `BuildingRecord`
   per city building (stable `id` from `City`, the `CityBuilding` footprint and
-  height, `role`, `floors`, `usable`, `seed`). `usable` is false for any
+  height, `role`, `floors`, `usable`, `plot`, `seed`). `usable` is false for any
   building overlapping a buyable area, worked out at runtime from
   `PLOT_SPECS` and every `TIER_EXPANSIONS` area, so new plots are excluded
-  without edits. From the usable core blocks it picks the dealership (the
-  biggest building in `DEALERSHIP_BLOCK`, else the largest at least 14 m
+  without edits; a seeded city counts buildings on a plot as usable (see
+  Random city above). From the usable core blocks off the plots it picks the dealership (the
+  biggest building in the design's dealership block, else the largest at least 14 m
   square; `carStore`, one tall floor), Misters Pizza (nearest the park), the
-  mechanic (the biggest plain building in `MECHANIC_BLOCK`, else the nearest
-  11 by 13 m one), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
+  mechanic (the biggest plain building in the mechanic block, else the nearest
+  11 by 13 m one) and each of `LANDMARKS` (the gym, 9 by 14 m, and batting cages, 8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
   `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Every usable `plain`
   building is a home for sale (see Homes below); it keeps the `plain` role.
@@ -1412,8 +1513,8 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   (28 in the whole-block building) are planned here too.
   The mechanic's, gym's and cages' ground floors are one `hall` room
   (`planHall`). `cityPlan.ts` plans every enterable building and then makes sure each
-  `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
-  every kind is reachable outside the buyable plots.
+  `SHOP_KINDS` kind has a front off the plots, swapping one in if the seed
+  missed it, so every kind is reachable however far the park grows.
 - `City.openBuilding(id)` collapses the building's box and door (its bake tag
   ranges) and returns its collider; `Downtown` drops it from the grid (it stays
   in `city.colliders` for the minimap). `shell.ts` builds walls with a
@@ -1495,7 +1596,7 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   sales and flushes every 400 ms, merging a store's new sales into its line
   while that line is under 1.5 s old (an item name, `x3`, or `N items` when
   they differ), keeps at most four lines (three under 600 px wide) and drops
-  each after 4 s. A manager's restock (`StoreSale.restocked`) is its own line,
+  each after 4 s; a `removed` sale (a store torn down) drops that store's lines. A manager's restock (`StoreSale.restocked`) is its own line,
   `Manager restocked N items` and the cost, merging only with restocks. It
   sits bottom left (`.sale-feed`), raised to 160 px on
   coarse pointers to clear the touch stick, and draws under notices. The
@@ -1562,7 +1663,7 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob` and `appearance`.
+- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob` and `appearance`.
 
 ## Homes (`app/src/game/homes/`)
 
@@ -1606,6 +1707,12 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   `GameClock.automatic` is on (`Downtown.canSleep`, `Downtown.sleep`, which
   `Game` points at `setNight(false)`, a jump to `DAYBREAK`); with the clock
   stopped (Sandbox only) it says so instead.
+- Selling (`sellHome`, `Homes.sell`, a button on the home screen) refunds
+  `spent` in full, refuses while a vehicle is in the garage, removes the garage
+  door, shell and streaming and calls `City.closeBuilding`, which writes the
+  box's baked vertices back (saved by `openBuilding`) unless its block was
+  cleared; its collider goes back in the grid. Lamps and trees cleared from
+  the driveway stay gone. `Homes.ownedOn` and `clearPlots` serve the plot rules.
 - Saved as `Snapshot.homes` (`homesStateSchema`: owned `{ id, tier, spent }`,
   defaulting to none, so older saves load). `Game.restore` calls
   `Downtown.restoreHomes` after the vehicle poses, since `Fleet.clearArea` only
@@ -1722,7 +1829,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job and the player's look |
+| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

@@ -14,6 +14,8 @@ export interface GameStatus {
   delivery: { payout: number; secondsLeft: number } | null;
   /** True while on foot where jump and dive work, so touch shows Jump and Dive. */
   leaps: boolean;
+  /** Whether the driven vehicle's headlights are on, null on foot. */
+  headlights: boolean | null;
   /** True once it is dark enough for the night lights, so the toggle offers Day. */
   night: boolean;
   /** The destination being guided to and the metres left along its route, or null with none. */

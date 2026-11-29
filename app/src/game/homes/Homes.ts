@@ -1,4 +1,4 @@
-import { HOME_TIERS, HOME_TIER_SPECS, formatMoney, homeTierPrice, type HomeTier, type HomesState, type OwnedHome } from '@owbs/shared';
+import { HOME_TIERS, HOME_TIER_SPECS, formatMoney, homeTierPrice, type HomeTier, type HomesState, type OwnedHome, type Plot } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Area } from '../Area.js';
 import { bake } from '../bake.js';
@@ -50,7 +50,7 @@ export class Homes {
   readonly buildings: BuildingPlan[] = [];
   /** Bumps whenever a home is bought or upgraded, so maps and pins can redraw. */
   revision = 0;
-  private readonly candidates: BuildingRecord[];
+  private candidates: BuildingRecord[];
   private readonly planned = new Map<string, HomePlan>();
   private readonly byBuilding = new Map<BuildingPlan, HomePlan>();
   private readonly owned = new Map<string, OwnedHome>();
@@ -190,6 +190,45 @@ export class Homes {
     return '';
   }
 
+  /** Sells an owned home back for everything spent on it and puts the city's box back; its garage has to be empty. */
+  sell(id: string): string {
+    const owned = this.owned.get(id);
+    const home = this.byId(id);
+    if (!owned || !home) return 'You do not own this home';
+    const parked = this.parked(home);
+    if (parked.length) return `Drive the ${parked.join(', ')} out of the garage first`;
+    this.owned.delete(id);
+    this.close(home);
+    this.rebuildShells();
+    this.revision++;
+    this.economy.money += owned.spent;
+    this.announce(`Sold ${home.address} for ${formatMoney(owned.spent)}`);
+    return '';
+  }
+
+  /** The addresses of the homes the player owns on a plot. */
+  ownedOn(plot: Plot): string[] {
+    return this.candidates.filter((record) => record.plot === plot && this.owned.has(record.id)).map((record) => this.home(record).address);
+  }
+
+  /** Takes the homes on the given plots off the market as the ballpark grows into them; returns what any owned ones paid back. */
+  clearPlots(plots: readonly Plot[]): number {
+    const gone = this.candidates.filter((record) => record.plot !== null && plots.includes(record.plot));
+    let refund = 0;
+    for (const record of gone) {
+      const owned = this.owned.get(record.id);
+      if (!owned) continue;
+      refund += owned.spent;
+      this.owned.delete(record.id);
+      this.close(this.home(record));
+    }
+    this.candidates = this.candidates.filter((record) => !gone.includes(record));
+    if (refund > 0) this.rebuildShells();
+    if (gone.length) this.revision++;
+    this.economy.money += refund;
+    return refund;
+  }
+
   view(id: string): HomeView | null {
     const home = this.byId(id);
     if (!home) return null;
@@ -197,6 +236,7 @@ export class Homes {
     const tier = owned ? tierIndex(owned.tier) : 0;
     const next = HOME_TIERS[tier + 1];
     const { w, d } = home.plan.record.building;
+    const parked = owned ? this.parked(home) : [];
     return {
       address: home.address,
       owned: !!owned,
@@ -214,7 +254,9 @@ export class Homes {
       upgradePrice: owned && next ? homeTierPrice(home.price, next) : null,
       spots: this.spots(home),
       capacity: home.spots.length,
-      parked: owned ? this.parked(home) : [],
+      parked,
+      refund: owned?.spent ?? 0,
+      sellReason: parked.length ? 'Drive every car out of the garage before you sell' : '',
     };
   }
 
@@ -242,6 +284,17 @@ export class Homes {
     this.group.add(garageDoor.group);
     this.byBuilding.set(home.plan, home);
     this.buildings.push(home.plan);
+  }
+
+  /** Takes the shell, the garage door and the streaming away again and puts the city's box back. */
+  private close(home: HomePlan) {
+    if (!this.byBuilding.has(home.plan)) return;
+    this.doors.get(home.id)?.group.removeFromParent();
+    this.doors.delete(home.id);
+    this.byBuilding.delete(home.plan);
+    this.buildings.splice(this.buildings.indexOf(home.plan), 1);
+    const box = this.city.closeBuilding(home.id);
+    if (box) this.grid.add([box]);
   }
 
   /** All home shells bake together into a few draw calls, so they are rebuilt whenever another home opens. */
