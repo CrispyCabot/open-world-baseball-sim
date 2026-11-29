@@ -51,6 +51,8 @@ export const PLOT_PRICES: Record<Plot, number> = {
   cornerEast: 45_000,
   deepCentreWest: 50_000,
   deepCentreEast: 50_000,
+  deepCornerWest: 55_000,
+  deepCornerEast: 55_000,
 };
 
 export const FACILITY_PRICES: Record<Facility, number> = {
