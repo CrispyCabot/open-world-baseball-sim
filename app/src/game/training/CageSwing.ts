@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
+import { nextSwingId } from '../batting/swingId.js';
 import type { MiniGame } from './MiniGame.js';
 import type { MiniGameHud } from './MiniGameHud.js';
 
@@ -8,9 +10,13 @@ const FIRST_TRAVEL = 1.15;
 const LAST_TRAVEL = 0.8;
 const LATE = 0.25;
 const TIMING = 0.2;
+const PERFECT = 0.03;
 const BALL = 0.11;
 const AIM_RATE = 0.004;
 const SWING_TIME = 0.3;
+const FRAME = { left: -1, right: 1, bottom: -1, top: 1 };
+const ROUND_BAT = 24;
+const round = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * A pitching machine feeds a ball to a spot: move the bat over the spot and click as the closing ring meets the
@@ -28,6 +34,8 @@ export class CageSwing implements MiniGame {
   private resolved = false;
   /** How the last swing went, 0 to 1, so the ball can fly off the bat; null before it is decided. */
   quality: number | null = null;
+  /** The last swing, for the snapshot panel. */
+  swing: SwingSnapshot | null = null;
 
   constructor(private readonly batRadius: number) {
     this.newSpot();
@@ -69,6 +77,7 @@ export class CageSwing implements MiniGame {
     if (press && this.swungAt === null) {
       this.swungAt = this.clock;
       this.decide(Math.abs(t - this.travel));
+      this.snap(t - this.travel);
     }
     if (!this.resolved && t > this.travel + LATE) this.decide(Infinity);
     if (this.resolved && t > this.travel + LATE + 0.4) this.next();
@@ -86,6 +95,28 @@ export class CageSwing implements MiniGame {
     this.total += quality;
     this.feedback =
       this.swungAt === null ? 'Taken' : quality > 0.75 ? 'Barrelled!' : quality > 0.4 ? 'Solid contact' : quality > 0.1 ? 'Foul tip' : 'Swing and a miss';
+  }
+
+  private snap(timing: number) {
+    const { aim, batRadius } = this;
+    this.swing = {
+      id: nextSwingId(),
+      frame: FRAME,
+      zone: null,
+      ball: [round(this.spot.x), round(this.spot.y)],
+      ballRadius: BALL,
+      sweetSpot: [round(aim.x), round(aim.y)],
+      barrel: Array.from({ length: ROUND_BAT }, (_, n): [number, number] => {
+        const angle = (n / ROUND_BAT) * Math.PI * 2;
+        return [round(aim.x + batRadius * Math.cos(angle)), round(aim.y + batRadius * Math.sin(angle))];
+      }),
+      handle: [],
+      power: null,
+      timing: round(timing),
+      window: TIMING,
+      perfect: PERFECT,
+      contact: (this.quality ?? 0) > 0.1,
+    };
   }
 
   private next() {

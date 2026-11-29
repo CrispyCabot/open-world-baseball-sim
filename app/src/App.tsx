@@ -21,6 +21,7 @@ import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
+import { SwingSnapshotPanel } from './ui/SwingSnapshotPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
@@ -517,6 +518,7 @@ export function App() {
       : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump').replace('{pick}', 'top left')
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
+  const swing = park?.swing ?? training?.swing ?? null;
   const signedIn = account.status === 'signed-in';
 
   return (
@@ -564,7 +566,8 @@ export function App() {
           <span>Click to resume</span>
         </button>
       )}
-      {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
+      {playing && swing && <SwingSnapshotPanel snapshot={swing} underMap={mapOn} />}
+      {playing && mapOn && <canvas className={`game__map${swing ? ' game__map--beside-swing' : ''}`} ref={map} aria-label="Minimap" />}
       {mode !== 'home' && (
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}

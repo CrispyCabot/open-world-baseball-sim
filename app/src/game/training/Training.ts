@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { benchHands, type Avatar } from '../Avatar.js';
 import { createBat } from '../ballpark/bat.js';
 import type { BatPose } from '../ballpark/BatPose.js';
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { toWorld } from '../ballpark/field.js';
 import type { CameraView } from '../CameraView.js';
 import { batSizeFactor } from '../stats/effects.js';
@@ -56,6 +57,7 @@ export class Training {
   private spot: TrainingSpot | null = null;
   private game: MiniGame | null = null;
   private result = '';
+  private swing: SwingSnapshot | null = null;
   private held = true;
   private released = false;
   private seated = 0;
@@ -151,6 +153,7 @@ export class Training {
     const game = this.game;
     if (game) {
       game.update(dt, press, this.aimX, this.aimY);
+      if (game instanceof CageSwing && game.swing) this.swing = game.swing;
       if (game.done) this.finish(spot, game);
     } else if (press) {
       this.result = '';
@@ -243,6 +246,7 @@ export class Training {
   private leave(spot: TrainingSpot, avatar: Avatar, used: boolean): TrainingStep {
     this.spot = null;
     this.game = null;
+    this.swing = null;
     this.ball.visible = false;
     avatar.benching(null);
     avatar.batting(null);
@@ -261,6 +265,7 @@ export class Training {
       value: stat ? this.stats[stat] : 0,
       game: this.game?.hud() ?? null,
       result: this.result,
+      swing: this.swing,
       toast: this.toast,
       toastId: this.toastId,
     };
