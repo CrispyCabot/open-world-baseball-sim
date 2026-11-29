@@ -32,13 +32,13 @@ function wall(
   const geometry = mesh.geometry;
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
-  const across = inner === 'ps' || inner === 'ns';
   const base = builder.frame.base;
   for (let n = 0; n < position.count; n++) {
     const s = position.getX(n) + mesh.position.x;
     const y = position.getY(n) + mesh.position.y;
     const v = position.getZ(n) + mesh.position.z;
-    uv.setXY(n, (across ? v : s + builder.frame.width / 2) / SPAN, (y - base) / RISE);
+    const along = { ps: v, ns: builder.frame.depth - v, pv: builder.frame.width / 2 - s, nv: s + builder.frame.width / 2, py: 0, ny: 0 }[inner];
+    uv.setXY(n, along / SPAN, (y - base) / RISE);
   }
   uv.needsUpdate = true;
 }
