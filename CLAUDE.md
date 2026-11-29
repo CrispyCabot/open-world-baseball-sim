@@ -641,8 +641,10 @@ through the fielding controllers, so either can later be a bot or the player.
   mouse (or a drag on touch) steers the aim inside the zone area. Pressing
   left click (or holding the touch Pitch button, `Input.touchSwing`) starts
   the load and knocks the aim `offset` metres off at a random angle; power
-  rises over `charge` seconds, full power can be held `hold` seconds more,
-  and letting go (or running out of time) throws. The plan is the aim plus
+  rises over `charge` seconds (0.9 easiest to 0.28 hardest), then falls back
+  at the same rate and keeps rising and falling while held, so a late release
+  loses power. `hold` seconds after the first peak (0.6 to 0.12) the pitch
+  goes by itself at whatever the meter shows; letting go throws sooner. The plan is the aim plus
   `scatter`, the fastball speed from `ARM` (29 to 41 m/s by power, times
   `throwSpeedFactor`) and a spin share that grows with power. `offset`,
   `charge`, `hold` and `scatter` are [easiest, hardest] knobs in `tuning.ts`.
@@ -666,7 +668,8 @@ through the fielding controllers, so either can later be a bot or the player.
   (`CameraView.fov` narrows the lens; the live ball gets a high view from
   behind home), a crouched catcher and three bot batters taking turns in the
   box. `TargetView` draws the zone, the gold reticle, the intended spot, a
-  power meter and a time fuse on the contact plane, and marks the last pitch.
+  power meter (a peak line at full, red while falling) and a time fuse on
+  the contact plane, and marks the last pitch.
   It keeps the count, outs and innings, and calls balls, strikes, walks, hit
   batters, strikeouts and batted-ball results (`ruling` STRIKEOUT, OUT, WALK,
   HIT BY PITCH, HIT or HOME RUN). `PitchingHud` feeds `ui/PitchingBoard.tsx`,

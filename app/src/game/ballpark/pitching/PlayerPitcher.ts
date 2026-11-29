@@ -18,7 +18,7 @@ function gaussian(): number {
 
 /**
  * The player on the mound: the pitch picked, the aim on the plate, and the delivery. Pressing knocks the aim off the
- * spot it was on; power rises while held and the aim has to be steered back before letting go, or before full power runs out.
+ * spot it was on; power rises and falls while held, and the aim has to be steered back before letting go or time runs out.
  */
 export class PlayerPitcher implements PitcherController {
   difficulty = DEFAULT_DIFFICULTY;
@@ -32,9 +32,16 @@ export class PlayerPitcher implements PitcherController {
   private awaitingPress = false;
   private released: PitchPlan | null = null;
 
-  /** Power while loading, 0 to 1, or null. */
+  /** Power while loading, 0 to 1 and back down, over and over, or null. */
   get power(): number | null {
-    return this.intended ? Math.min(1, this.loading / tune(PITCHING_TUNING.charge, this.difficulty)) : null;
+    if (!this.intended) return null;
+    const cycle = (this.loading / tune(PITCHING_TUNING.charge, this.difficulty)) % 2;
+    return cycle <= 1 ? cycle : 2 - cycle;
+  }
+
+  /** True once the meter has peaked and is on its way back down. */
+  get powerFalling(): boolean {
+    return this.intended !== null && (this.loading / tune(PITCHING_TUNING.charge, this.difficulty)) % 2 > 1;
   }
 
   /** Share of the time allowed that is left while loading, 1 to 0, or null. */

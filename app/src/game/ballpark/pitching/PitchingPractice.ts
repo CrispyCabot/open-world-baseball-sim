@@ -295,7 +295,7 @@ export class PitchingPractice {
     this.target.setVisible(!live);
     const loading = this.player.loadingPitch;
     const showAim = this.phase === 'set' || this.phase === 'result';
-    this.target.show(showAim ? this.player.aim : null, this.player.intended, this.player.power, this.player.timeLeft);
+    this.target.show(showAim ? this.player.aim : null, this.player.intended, this.player.power, this.player.powerFalling, this.player.timeLeft);
 
     step.body = { position: toWorld(PITCHER), velocity: new THREE.Vector3(), heading: Math.PI };
     if (!this.turned) {
