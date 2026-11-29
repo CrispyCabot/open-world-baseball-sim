@@ -44,7 +44,7 @@ baseline or passing the runner ahead (running through first is allowed). Even
 on a home run you round all four bases while the fielders stand down. Fielders chase the ball down, throw it in through a cutoff man and
 make force, tag and double plays, with tag-ups and sacrifice flies.
 The park's scoreboards show the game live (runs by inning, R, H, count, outs
-and half inning), the catcher is hidden while you bat, and while your team
+and half inning) on screens that stay readable by day and night, the catcher is hidden while you bat, and while your team
 bats you wait in the home dugout. Press Use after each play, walk off to pause, and end it at the board any time
 to see the final score. One Purchase
 practice time option buys minutes for any practice and the practice game. The board's Difficulty

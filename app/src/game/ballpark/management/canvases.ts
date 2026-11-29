@@ -29,71 +29,94 @@ export function signTexture(text: string, background: string, ink: string, font:
   });
 }
 
-function lineScore(ctx: CanvasRenderingContext2D, top: number, ink: string, digits: string) {
-  ctx.font = 'bold 34px monospace';
+const HEAVY = '"Arial Black", "Arial Bold", Arial, Helvetica, sans-serif';
+const AMBER = '#ffd23f';
+const HOLOGRAM_INK = '#effeff';
+
+function heavy(size: number): string {
+  return `900 ${size}px ${HEAVY}`;
+}
+
+/** A made-up line score for a board between games: inning numbers when there is room, then GUEST and HOME rows `gap` apart below `top`. */
+function lineScore(ctx: CanvasRenderingContext2D, top: number, gap: number, size: number, header: boolean, ink: string, digits: string) {
+  ctx.font = heavy(size);
   ctx.fillStyle = ink;
   ctx.textAlign = 'center';
-  for (let inning = 1; inning <= 9; inning++) ctx.fillText(String(inning), 150 + inning * 34, top);
+  if (header) for (let inning = 1; inning <= 9; inning++) ctx.fillText(String(inning), 150 + inning * 34, top);
   ctx.textAlign = 'left';
-  ctx.fillText('GUEST', 24, top + 52);
-  ctx.fillText('HOME', 24, top + 100);
+  ctx.fillText('GUEST', 20, top + gap, 140);
+  ctx.fillText('HOME', 20, top + gap * 2, 140);
   ctx.fillStyle = digits;
   ctx.textAlign = 'center';
   for (let inning = 1; inning <= 9; inning++) {
-    ctx.fillText(inning < 6 ? String(inning % 3 === 0 ? 1 : 0) : '-', 150 + inning * 34, top + 52);
-    ctx.fillText(inning < 6 ? String(inning === 2 ? 2 : 0) : '-', 150 + inning * 34, top + 100);
+    ctx.fillText(inning < 6 ? String(inning % 3 === 0 ? 1 : 0) : '-', 150 + inning * 34, top + gap);
+    ctx.fillText(inning < 6 ? String(inning === 2 ? 2 : 0) : '-', 150 + inning * 34, top + gap * 2);
   }
+}
+
+/** The opaque base of a screen: the board colour, then the screen gradient, scan lines and a glowing rim for a hologram. */
+function screenBase(ctx: CanvasRenderingContext2D, hologram: boolean, background: string, accent: string, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = screenGradient(ctx, hologram);
+  ctx.fillRect(x, y, w, h);
+  if (!hologram) return;
+  ctx.fillStyle = 'rgba(120, 245, 255, 0.07)';
+  for (let line = y; line < y + h; line += 4) ctx.fillRect(x, line, w, 1);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 }
 
 /** The face of a scoreboard for its style when no game is on: a hand-painted board up to a holographic panel. */
 export function paintScoreboard(ctx: CanvasRenderingContext2D, style: ScoreboardStyle, background: string, accent: string) {
   const hologram = style === 'hologram';
   ctx.clearRect(0, 0, 512, 256);
-  ctx.fillStyle = hologram ? 'rgba(20, 60, 90, 0.35)' : background;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.textBaseline = 'alphabetic';
   if (style === 'simple' || style === 'proper') {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, 512, 256);
     ctx.fillStyle = '#f2efe6';
-    ctx.font = 'bold 40px sans-serif';
+    ctx.font = heavy(38);
     ctx.textAlign = 'center';
     ctx.fillText(style === 'simple' ? 'HOME   GUEST' : 'BALLPARK', 256, 52);
-    if (style === 'proper') lineScore(ctx, 112, '#f2efe6', '#f2c14e');
+    if (style === 'proper') lineScore(ctx, 112, 50, 30, true, '#f2efe6', '#f2c14e');
     else {
-      ctx.font = 'bold 96px monospace';
+      ctx.font = heavy(96);
       ctx.fillStyle = '#f2c14e';
       ctx.fillText('2     1', 256, 170);
-      ctx.font = '30px sans-serif';
+      ctx.font = heavy(28);
       ctx.fillStyle = '#f2efe6';
       ctx.fillText('INNING 6   OUTS 1', 256, 230);
     }
     return;
   }
-  ctx.fillStyle = screenGradient(ctx, hologram);
-  ctx.fillRect(12, 12, 488, 150);
-  ctx.fillStyle = hologram ? '#e8fdff' : '#ffffff';
-  ctx.font = style === 'video' ? 'bold 54px sans-serif' : 'bold 62px sans-serif';
+  screenBase(ctx, hologram, background, accent, 12, 12, 488, 150);
+  ctx.fillStyle = hologram ? HOLOGRAM_INK : '#ffffff';
+  ctx.font = heavy(style === 'video' ? 52 : 58);
   ctx.textAlign = 'center';
-  ctx.fillText(hologram ? 'SPACE LEAGUE' : 'HOME RUN!', 256, 108);
+  ctx.fillText(hologram ? 'SPACE LEAGUE' : 'HOME RUN!', 256, 108, 470);
   ctx.fillStyle = accent;
   ctx.fillRect(12, 172, 488, 6);
-  lineScore(ctx, 196, hologram ? '#bff9ff' : '#d8dde6', accent);
+  lineScore(ctx, 170, 38, 28, false, hologram ? HOLOGRAM_INK : '#ffffff', hologram ? accent : AMBER);
 }
 
 function screenGradient(ctx: CanvasRenderingContext2D, hologram: boolean): CanvasGradient {
   const gradient = ctx.createLinearGradient(0, 0, 512, 256);
-  gradient.addColorStop(0, hologram ? 'rgba(56, 240, 255, 0.5)' : '#123a6b');
-  gradient.addColorStop(1, hologram ? 'rgba(160, 90, 255, 0.45)' : '#0a1a33');
+  gradient.addColorStop(0, hologram ? '#0b3550' : '#123a6b');
+  gradient.addColorStop(1, hologram ? '#24104f' : '#0a1a33');
   return gradient;
 }
 
 function countLights(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, lit: number, of: number, ink: string, on: string) {
   ctx.fillStyle = ink;
-  ctx.font = 'bold 30px sans-serif';
+  ctx.font = heavy(30);
   ctx.textAlign = 'left';
   ctx.fillText(label, x, y + 11);
   for (let n = 0; n < of; n++) {
     ctx.beginPath();
-    ctx.arc(x + 38 + n * 26, y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = n < lit ? on : 'rgba(0, 0, 0, 0.35)';
+    ctx.arc(x + 42 + n * 28, y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = n < lit ? on : 'rgba(255, 255, 255, 0.14)';
     ctx.fill();
   }
 }
@@ -102,38 +125,38 @@ function countLights(ctx: CanvasRenderingContext2D, label: string, x: number, y:
 export function paintGameScoreboard(ctx: CanvasRenderingContext2D, style: ScoreboardStyle, background: string, accent: string, game: PracticeGameHud) {
   const hologram = style === 'hologram';
   const screen = style !== 'simple' && style !== 'proper';
-  const ink = hologram ? '#e8fdff' : screen ? '#ffffff' : '#f2efe6';
-  const digits = screen ? accent : '#f2c14e';
+  const ink = hologram ? HOLOGRAM_INK : screen ? '#ffffff' : '#f2efe6';
+  const digits = hologram ? accent : screen ? AMBER : '#f2c14e';
   ctx.clearRect(0, 0, 512, 256);
-  ctx.fillStyle = hologram ? 'rgba(20, 60, 90, 0.35)' : background;
-  ctx.fillRect(0, 0, 512, 256);
-  if (screen) {
-    ctx.fillStyle = screenGradient(ctx, hologram);
-    ctx.fillRect(8, 8, 496, 240);
+  ctx.textBaseline = 'alphabetic';
+  if (screen) screenBase(ctx, hologram, background, accent, 8, 8, 496, 240);
+  else {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, 512, 256);
   }
   const long = game.away.innings.length > 3;
-  const columns = game.away.innings.map((_, inning) => (long ? 146 + inning * 34 : 170 + inning * 56));
-  const runsX = long ? 412 : 370;
-  const hitsX = long ? 470 : 450;
-  const digitsFont = long ? 'bold 30px monospace' : 'bold 38px monospace';
+  const columns = game.away.innings.map((_, inning) => (long ? 150 + inning * 36 : 172 + inning * 60));
+  const runsX = long ? 418 : 380;
+  const hitsX = long ? 474 : 456;
+  const digitsFont = heavy(long ? 34 : 46);
   ctx.textAlign = 'center';
-  ctx.font = long ? 'bold 24px monospace' : 'bold 30px monospace';
+  ctx.font = heavy(long ? 22 : 28);
   ctx.fillStyle = ink;
   columns.forEach((x, inning) => ctx.fillText(String(game.firstInning + inning), x, 44));
   ctx.fillText('R', runsX, 44);
   ctx.fillText('H', hitsX, 44);
   [game.away, game.home].forEach((team, row) => {
-    const y = 96 + row * 50;
+    const y = 98 + row * 52;
     if (team.batting) {
       ctx.fillStyle = digits;
       ctx.beginPath();
-      ctx.arc(22, y - 12, 7, 0, Math.PI * 2);
+      ctx.arc(22, y - 14, 8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.textAlign = 'left';
-    ctx.font = 'bold 36px sans-serif';
+    ctx.font = heavy(34);
     ctx.fillStyle = ink;
-    ctx.fillText(team.name, 38, y);
+    ctx.fillText(team.name, 36, y, (columns[0] ?? 150) - 56);
     ctx.textAlign = 'center';
     ctx.font = digitsFont;
     ctx.fillStyle = digits;
@@ -142,21 +165,21 @@ export function paintGameScoreboard(ctx: CanvasRenderingContext2D, style: Scoreb
     ctx.fillText(String(team.hits), hitsX, y);
   });
   ctx.fillStyle = screen ? accent : ink;
-  ctx.fillRect(16, 168, 480, 4);
+  ctx.fillRect(16, 170, 480, 4);
   if (game.final) {
     ctx.textAlign = 'center';
-    ctx.font = 'bold 44px sans-serif';
+    ctx.font = heavy(44);
     ctx.fillStyle = ink;
-    ctx.fillText('FINAL', 256, 225);
+    ctx.fillText('FINAL', 256, 226);
     return;
   }
-  countLights(ctx, 'B', 24, 212, game.balls, 3, ink, '#4cd964');
-  countLights(ctx, 'S', 158, 212, game.strikes, 2, ink, '#f5c518');
-  countLights(ctx, 'O', 266, 212, game.outs, 2, ink, '#ff4d4d');
+  countLights(ctx, 'B', 22, 212, game.balls, 3, ink, '#4cd964');
+  countLights(ctx, 'S', 162, 212, game.strikes, 2, ink, '#ffd60a');
+  countLights(ctx, 'O', 272, 212, game.outs, 2, ink, '#ff453a');
   ctx.textAlign = 'right';
-  ctx.font = 'bold 34px sans-serif';
+  ctx.font = heavy(32);
   ctx.fillStyle = ink;
-  ctx.fillText(`${game.top ? 'TOP' : 'BOT'} ${game.inning}`, 492, 224);
+  ctx.fillText(`${game.top ? 'TOP' : 'BOT'} ${game.inning}`, 494, 224, 130);
 }
 
 /** A soft round glow for lamp halos, white in the middle and clear at the edge. */
