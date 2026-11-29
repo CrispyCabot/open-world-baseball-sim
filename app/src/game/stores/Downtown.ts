@@ -391,13 +391,14 @@ export class Downtown {
     this.ledger.tick(seconds, day);
   }
 
-  update(dt: number, position: THREE.Vector3, obstacles: readonly THREE.Vector2[]) {
+  /** traffic holds the points of the cars in traffic, which the restock trucks wait for as long as it takes. */
+  update(dt: number, position: THREE.Vector3, obstacles: readonly THREE.Vector2[], traffic: readonly THREE.Vector2[]) {
     for (const owned of this.ledger.owned.values()) {
       if (!owned.restocking || this.trucks.busy(owned.id)) continue;
       const front = this.fronts.get(owned.id);
       if (!front || !this.trucks.send(owned.id, front.plan.record.building)) this.ledger.delivered(owned.id);
     }
-    this.trucks.update(dt, obstacles);
+    this.trucks.update(dt, obstacles, traffic);
     this.trucks.sweep(position.x, position.z);
     this.homes.update(dt, position);
     if (this.job.active) this.job.active.elapsed += dt;

@@ -767,7 +767,7 @@ moving cars near you.
   pre-crash speed and a hop; an explosion knocks them off through
   `Game.blast`; a jump of more than 4 m in a frame drops the ride. It zeroes
   `jolt` on vehicles that are not cruising (only traffic reads it, and only
-  on cruising cars). A rider is not a traffic obstacle.
+  on cruising cars; traffic also reads `Vehicle.bumped`). A rider is not a traffic obstacle.
 - `game/Avatar.ts`: a rounded figure posed procedurally for walk, sprint,
   crouch and air, drawn as one `SkinnedMesh` (one draw call, about 2.4k
   triangles) over ten bones (`avatar/AvatarBone.ts`). `avatar/body.ts` builds
@@ -874,8 +874,8 @@ moving cars near you.
       the ballpark lot, outside every `clearArea` area (kept in `cleared`, so
       driveways and absorbed plots stay empty) and the showcase and kept-clear
       curbs, and its rect (car plus 0.3 m a side, 1.2 m each end) touching no
-      `present` vehicle and nothing `blockers()` returns (police and stolen
-      cars). `park` takes the stopped traffic car as an extra. Its model stays
+      `present` vehicle and nothing `blockers()` returns (police, stolen
+      cars and restock trucks). `park` takes the stopped traffic car as an extra. Its model stays
       the baked-wheel one (4 meshes) until `wake` calls
       `Vehicle.articulate()`, which rebuilds it with turning wheels and keeps
       its dents and scorch.
@@ -915,34 +915,82 @@ moving cars near you.
   body and glass casting shadows); the mix averages about 1,760 triangles, so
   32 cars are about 56k triangles and 128 meshes (20 were 35k and 80), plus
   up to 16 parked extras (about 22k, 64 meshes) and up to 6 tow trucks (2,580
-  triangles and 11 meshes each). The car-on-car check is n squared (about 1k
-  `ahead` tests a frame). Each stops for
-  the player, any live fleet vehicle in the lane, or a vehicle ahead in its
-  lane. A cruising car (`Vehicle.cruising`) is placed along its route; a jolt
-  over 0.5 m/s, fire or a wreck knocks it off, and the crash physics moves
-  it. Once it has been still for 2.5 s it pulls back into its lane (easing
-  the sideways offset away) if it is within 3.5 m of its route and facing
-  the same way and not on fire; otherwise it is stranded. A wreck older than
-  25 s or a car stranded for 40 s is removed once the player is 70 m away from
-  it. Smoking cars limp along at 6 m/s.
+  triangles and 11 meshes each). Every number that tunes traffic is
+  `TRAFFIC` (`traffic/tuning.ts`), which the city wiki article reads.
+  - Cars (`traffic/MovingCar.ts`): `s` is metres round the loop's `Lane`
+    (`traffic/Lane.ts`, the loop's polyline by arc length, `at`, `project`,
+    `toCorner`). The body is posed on a chord: two points `axleShare` (0.3) of
+    its length either side of the middle both sit on the lane and the heading
+    is the line between them, so a bus's nose and tail stay in its lane round
+    corners. `footprint(travel)` is where its body will be after driving
+    `travel` metres more, along the lane or into its curb spot.
+  - Planner, each frame in `update(dt, others, walker, driven, viewer)`, for
+    cars on their route. Traffic and `others` (live fleet vehicles, restock
+    and tow trucks, crime vehicles) go into a `VehicleGrid` (16 m cells) so
+    every check only looks at vehicles close by.
+    - `sweep`: the car's own footprint every 1 m (`lookStep`) along its path
+      for 22 m (`lookAhead`), 0.35 m wider a side (`sideMargin`), against the
+      other vehicles' rects and the player on foot (the `walker` point within
+      `walkerStop`, 6 m). The first hit is its `blocker`. The room left is
+      that distance minus 2.5 m (`stopGap`) plus 0.8 s of its speed
+      (`headway`), and its speed is capped at `sqrt(lead^2 + 2 * 4 * room)`
+      (`comfortBrake`, with `lead` the blocker's speed along its heading), so
+      it follows, slows and stops behind anything round corners too. A
+      vehicle already overlapping the body counts only when it is ahead of
+      the car's middle. `hard` (no room left) brakes at `emergencyBrake`;
+      `held` marks a car stopped by something standing in its path.
+    - `foresee`: its body every 0.25 s (`yieldStep`) for 3 s
+      (`yieldHorizon`) at its speed, at least 5 m/s (`probeSpeed`, 0 when
+      held), grown by 0.5 m (`yieldMargin`).
+    - `giveWay`: for every vehicle within 40 m (`yieldRange`) not in its own
+      lane ahead or behind (`following`), not driven by the player, not held
+      and not blocked by this car, whose future (a moving non-traffic vehicle
+      over 1 m/s is extrapolated from its velocity) meets its own, `yields`
+      picks exactly one of the two to give way: the one taking a junction
+      boldly goes, then the one already in the other's path, then the one
+      not `queued` (a car behind something standing in its path could not
+      clear the junction, so it waits outside it), then the earlier arrival
+      at the meeting point (over 0.25 s apart, `yieldTie`), then the older
+      car (lower `id`). The one that yields stops short of where their paths
+      first meet; its blocker's future path is kept clear the same way. A car
+      that has stood giving way for 4 s (`jamLimit`), not queued, takes the
+      junction for 2 s (`boldFor`).
+    - `untangle`: a ring of cars each blocked by the next (up to 6) that has
+      stood for 1 s (`tangledFor`) is broken by its newest car with 1.5 m
+      clear behind it (`reverseRoom`, not pulling over), which backs up at
+      1.5 m/s (`reverseSpeed`) while that room lasts and then holds still for
+      3 s (`deferFor`), counted as held so nothing waits on it.
+  - Knocks: any contact with another vehicle (`Vehicle.bumped`), a jolt over
+    0.5 m/s (`knockDv`), fire or a wreck knocks a car off its route, and the
+    crash physics moves it. Once it has been still for 2.5 s (`settle`) it
+    pulls back into its lane (easing the sideways offset away) if it is
+    within 3.5 m of its route, facing the same way, not on fire, and the lane
+    spot plus 10 m behind it (`rejoinBehind`) hold nothing moving over 1 m/s;
+    every second it cannot counts as stranded. A
+    wreck older than 25 s or a car stranded for 40 s is removed once the
+    player is 70 m away from it. Smoking cars limp along at 6 m/s.
   - Refill: once a second `fillGap` puts one missing car back on the first
     loop that is short, at a random point at least 70 m from the player, 16 m
-    from any traffic car and 8 m from any obstacle point (6 tries). Cars go
+    (`spawnClearance`) from any traffic car on any loop (loops share lanes:
+    road 7 carries the edge and outer loops, road 3 two loops) and 8 m from
+    any other vehicle's body (6 tries); at the start each car moves 4 m on,
+    up to 12 times, until it is 16 m from the others. Cars go
     missing when they park, are hijacked (`hijack` rebuilds the model with
     turning wheels and hands it over), are towed (`towable()` gives knocked
     cars that are wrecked or stranded for 2.5 s, with a `release` that
     removes them) or are cleared as above.
-  - Parking: each second a car in its lane, not blocked, has a 1 in 90 chance
-    (`PARK_CHANCE`) to look for a curb spot 16, 22 or 28 m ahead on its
-    current street, at least 8 m plus half its length before the corner, if
-    `Fleet.canPark` allows; buses and smoking cars never park. `PullOver`
-    moves it straight on while easing it 3.35 m sideways (`PARKING_OFFSET -
-    LANE_OFFSET`, smoothstep) with the heading turned along the curve, slowing
-    at 2.5 m/s squared to stop at the spot; then `Fleet.park` takes it. Cars
-    behind wait for it like any car ahead.
-  - Jams: a car blocked only by other traffic for 4 s (`JAM_LIMIT`) ignores
-    traffic for 1.5 s and drives through it (cruising cars never collide), so
-    crossing loops cannot lock a junction for good.
+  - Parking: each second a car in its lane, not held and not slowed under
+    1 m/s, has a 1 in 90 chance (`parkChance`) to look for a curb spot 16, 22
+    or 28 m ahead on its current street, at least 8 m plus half its length
+    before the corner, if `Fleet.canPark` allows, `Fleet.spotFree` finds the
+    spot clear and no other car is pulling into it; buses, smoking cars and
+    cars still easing back into their lane never park. `PullOver`
+    (`traffic/PullOver.ts`) moves it straight on while easing it 3.35 m
+    sideways (`PARKING_OFFSET - LANE_OFFSET`, smoothstep) with the heading
+    turned along the curve, slowing at 2.5 m/s squared to stop at the spot;
+    then `Fleet.park` takes it. Its footprint follows the curve, so cars
+    behind wait for it like any car ahead, and one held up 6 s
+    (`pullGiveUp`) pulls back into its lane instead.
 - `streets/TowTrucks.ts` (`Game.tows`, its own `RoadGraph`): tow trucks
   (`towTruck`, 7.8 m cab and flatbed, mass 6,500 kg, an amber beacon, colours
   yellow, white, red, blue) that are never parked. Every number that tunes
@@ -974,13 +1022,14 @@ moving cars near you.
     hooks early when its own wreck is in the lane ahead and in reach
     (`reached`). While its wreck is not a target (still rolling) it waits at
     the stop, rechecking every 0.5 s.
-  - Driving: cruising, so it passes through walls and other cruising cars.
+  - Driving: cruising, so it passes through walls; other vehicles, cruising
+    ones included, collide with it.
     `blocker` looks 7 m ahead in its lane through the obstacle points (its own
     wreck left out). The player, on foot or their car, is always waited for
     (so a truck can still be carjacked). Anything else is waited for 2 s
     (`pushAfter`), then shoved through at 4 m/s (`pushSpeed`): wrecks and
-    parked cars take the collision and are pushed, cruising traffic is driven
-    through. A truck is knocked out (stops for good, swept 150 m from the
+    parked cars take the collision and are pushed, and a traffic car it
+    touches is knocked off its route and pushed the same way. A truck is knocked out (stops for good, swept 150 m from the
     player, its claim dropped) only when wrecked or burning, by a jolt over
     0.5 m/s while the player's car is touching it, or by a jolt over 6 m/s
     (`BLAST_DV`, a blast). Damage from anything else is undone each frame
@@ -2504,7 +2553,10 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   right-hand `lane` paths. `RestockTrucks` drives a scripted semi (a
   kinematic `Vehicle` moved with `moveTo`) in from 45 m outside the map to the
   curb, unloads crates for 7 s, fills the store and drives off the map; a
-  knocked, wrecked or burning truck still counts as delivered.
+  knocked, wrecked or burning truck still counts as delivered. It stops for
+  any obstacle point within 7 m ahead in its lane, for 5 s (`WAIT_LIMIT`),
+  or 15 s when one of them is a traffic car (`TRAFFIC_WAIT_LIMIT`), then
+  drives on and shoves whatever is in the way.
 - `stores/PizzaJob.ts`: hire, quit, start and cancel; a run picks a customer
   160 to 700 m away by road and pays from `PIZZA_JOB` (priced on the streets
   graph's lane route), ticking down to 0. `Downtown` sets the customer's door
@@ -2670,15 +2722,18 @@ rest of the frame. `update()` then runs damage states and effects.
   edges lie flush).
 - `Collisions.ts`: mover against static boxes from the `ColliderGrid` (same
   height filter as before: taller than 0.35 m above the vehicle and not
-  overhead) and mover against every other vehicle within reach. Each contact
+  overhead) and mover against every other vehicle within reach, found through
+  the `VehicleGrid` (`vehicles/VehicleGrid.ts`, 16 m cells) that `Crashes`
+  refills each frame. Each contact
   is pushed apart by inverse mass, then gets a normal impulse with
   restitution (0.12 between vehicles, 0.1 off walls) and a friction impulse
   (0.45, 0.35) at the contact point, using each vehicle's mass and yaw
   inertia, so a heavy vehicle shoves a light one and off-center hits spin.
-  Two cruising traffic cars never collide with each other, and cruising cars
-  ignore walls. Every contact records an `Impact` per vehicle (the change in
-  speed it caused, the direction into the vehicle, how fast the surfaces slid)
-  into a fixed pool, and raises `Vehicle.jolt` for traffic to notice.
+  Cruising vehicles collide with each other like any others but ignore walls.
+  Every contact records an `Impact` per vehicle (the change in speed it
+  caused, the direction into the vehicle, how fast the surfaces slid) into a
+  fixed pool, raises `Vehicle.jolt` and sets `Vehicle.bumped` on both
+  vehicles, which knocks a traffic car off its route.
 - Damage (`vehicles/damage.ts`): 0 to 100. An impact over 2 m/s of change
   adds `0.2 * (dv - 2)^2` scaled down for heavier vehicles and divided by the
   spec's `toughness`, and over 1.8 m/s

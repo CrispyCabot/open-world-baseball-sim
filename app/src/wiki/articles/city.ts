@@ -1,8 +1,9 @@
 import { BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, CORE_BLOCKS, OUTER_RINGS, ROAD_WIDTH } from '../../game/layout.js';
 import { TOW_TUNING } from '../../game/streets/towTuning.js';
 import { TRAFFIC_CARS } from '../../game/Traffic.js';
+import { TRAFFIC } from '../../game/traffic/tuning.js';
 import { MAX_PARKED_TRAFFIC } from '../../game/vehicles/Fleet.js';
-import { duration } from '../format.js';
+import { duration, mph } from '../format.js';
 import { list, text } from '../blocks.js';
 import type { WikiArticle } from '../WikiArticle.js';
 
@@ -43,7 +44,7 @@ export function cityArticle(): WikiArticle {
         title: 'Vehicles and traffic',
         blocks: [
           text('About half the curbs have a parked vehicle: sedans, SUVs, pickups, box trucks, buses and semis, some with trailers. Any of them can be driven, but none of them is yours: driving one off is stealing it, like taking a car out of traffic (see Crime and the police). Your own car to start with is parked across the road from where you start, and any car you park in your own garage becomes yours (see Homes).'),
-          text(`${TRAFFIC_CARS} cars loop round the city on the right-hand side of the road and stop for you and for vehicles in their lane. A car knocked out of its lane pulls back in once it is still; wrecks and stranded cars are replaced later, out of sight. Now and then a car pulls into a free curb spot and parks, and from then on it is a parked car like any other, so the curbs fill up again as cars are taken or towed. Up to ${MAX_PARKED_TRAFFIC} cars parked this way stay at once; past that the oldest one far from you makes room.`),
+          text(`${TRAFFIC_CARS} cars loop round the city on the right-hand side of the road at up to ${mph(TRAFFIC.cruiseSpeed)}. Each looks along its own way ahead, round corners too, and keeps at least ${TRAFFIC.stopGap} m plus ${TRAFFIC.headway} s of travel behind whatever is in front, stopping for you on foot, for parked or crashed vehicles in its lane and for the car ahead. Where two cars' paths cross or merge, at a junction or a turn, the one that would get there later waits until the other is through, a car that could not get across because of a queue ahead waits short of the junction instead of blocking it, and a car never pulls back out or parks into a space that is taken. A car that touches another vehicle anyway crashes like any other: they push apart, dent, take damage and can catch fire and become wrecks. A car knocked out of its lane pulls back in once it is still and the lane is clear; wrecks and stranded cars are towed or replaced later, out of sight. Now and then a car pulls into a free curb spot and parks, and from then on it is a parked car like any other, so the curbs fill up again as cars are taken or towed. Up to ${MAX_PARKED_TRAFFIC} cars parked this way stay at once; past that the oldest one far from you makes room.`),
           list(
             `Tow trucks are never parked. Every ${duration(tow.passEvery[0])} to ${duration(tow.passEvery[1])} one drives in from the edge of the map, crosses the city and leaves by another edge, unless a wreck needs it on the way.`,
             `A wreck, or a badly damaged car that is not yours, is due a tow truck once it has stood for ${duration(tow.dispatchDelay)}, or ${duration(tow.pileUpDelay)} once ${tow.pileUp} or more are waiting. One truck works for every ${tow.wrecksPerTruck} wrecks due, up to ${tow.maxTowJobs} at once and ${tow.maxTrucks} tow trucks out in all, and a new one is sent every ${duration(tow.scanSeconds)} until there are enough.`,

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ColliderGrid } from '../ColliderGrid.js';
 import type { Rect } from '../vehicles/Rect.js';
 import type { Vehicle } from '../vehicles/Vehicle.js';
+import type { VehicleGrid } from '../vehicles/VehicleGrid.js';
 import type { Contact } from './Contact.js';
 import type { Impact } from './Impact.js';
 import { rectContact } from './rectContact.js';
@@ -24,6 +25,7 @@ export class Collisions {
   private readonly contact: Contact = { nx: 0, nz: 0, depth: 0, px: 0, pz: 0 };
   private readonly wall: Rect = { x: 0, z: 0, hx: 0, hz: 0, heading: 0 };
   private readonly boxes: THREE.Box3[] = [];
+  private readonly nearby: Vehicle[] = [];
   private readonly va = new THREE.Vector2();
   private readonly vb = new THREE.Vector2();
 
@@ -41,7 +43,8 @@ export class Collisions {
     this.count = 0;
   }
 
-  resolve(movers: readonly Vehicle[], everyone: readonly Vehicle[]) {
+  /** vehicles holds everyone, placed where they were at the start of the frame; pad covers how far any has moved since. */
+  resolve(movers: readonly Vehicle[], vehicles: VehicleGrid, pad: number) {
     this.stamp++;
     for (let index = 0; index < movers.length; index++) {
       const vehicle = movers[index];
@@ -53,8 +56,8 @@ export class Collisions {
       const a = movers[index];
       if (!a) continue;
       if (!a.cruising) this.walls(a);
-      for (const b of everyone) {
-        if (b === a || (b.stamp === this.stamp && b.order < index) || (a.cruising && b.cruising)) continue;
+      for (const b of vehicles.near(a.x, a.z, a.reach + pad, this.nearby)) {
+        if (b === a || (b.stamp === this.stamp && b.order < index)) continue;
         const reach = a.reach + b.reach;
         if (Math.abs(b.x - a.x) > reach || Math.abs(b.z - a.z) > reach) continue;
         for (const ra of a.rects) {
@@ -85,6 +88,10 @@ export class Collisions {
   private pair(a: Vehicle, b: Vehicle | null) {
     const { nx, nz, depth, px, pz } = this.contact;
     if (b?.baked) this.wake(b);
+    if (b) {
+      a.bumped = true;
+      b.bumped = true;
+    }
     const wa = 1 / a.mass;
     const wb = b ? 1 / b.mass : 0;
     const push = Math.max(0, depth - SLOP) / (wa + wb);

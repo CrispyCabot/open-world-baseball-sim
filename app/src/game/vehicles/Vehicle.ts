@@ -99,6 +99,8 @@ export class Vehicle {
   boosting = false;
   /** Eases towards 1 while boosting, for the glow and the camera. */
   boostGlow = 0;
+  /** Touched another vehicle since someone last looked. */
+  bumped = false;
   /** Moved along a traffic route rather than by physics. */
   cruising = false;
   /** Drawn as part of the merged parked mesh, so it has to be woken before it can move or crumple. */

@@ -195,6 +195,8 @@ export class Game extends CityHost {
   private readonly skids = new SkidMarks();
   private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
   private readonly everyone: Vehicle[] = [];
+  /** Every vehicle outside traffic that can be in the road this frame, for traffic to keep clear of. */
+  private readonly roadUsers: Vehicle[] = [];
   private readonly control: Drive = { throttle: 0, steer: 0, handbrake: false, boost: false };
   private ballparkHud = '';
   private driving: Vehicle | null = null;
@@ -246,7 +248,7 @@ export class Game extends CityHost {
     this.crime.onPins = () => this.refreshPins();
     this.downtown.onShoplift = (item) => this.crime.shoplift(item);
     this.downtown.onCarTheft = (vehicle, value) => this.crime.stealCar(vehicle, value);
-    this.fleet.blockers = () => [...this.crime.vehicles(), ...this.traffic.vehicles, ...this.tows.vehicles];
+    this.fleet.blockers = () => [...this.crime.vehicles(), ...this.traffic.vehicles, ...this.tows.vehicles, ...this.downtown.trucks.vehicles];
     this.fleet.onGone = (vehicle) => this.crime.forget(vehicle);
     this.crime.onSoldParked = (vehicle) => this.fleet.retire(vehicle);
     this.downtown.usePhone = () => this.crime.openPhone();
@@ -1249,20 +1251,23 @@ export class Game extends CityHost {
     const tows = this.tows.vehicles;
     for (const vehicle of tows) everyone.push(vehicle);
     const lawful = everyone.length;
-    for (const vehicle of this.crime.vehicles()) everyone.push(vehicle);
+    const others = this.roadUsers;
+    others.length = 0;
+    others.push(...fleet.live, ...trucks, ...tows);
+    for (const vehicle of this.crime.vehicles()) {
+      everyone.push(vehicle);
+      others.push(vehicle);
+    }
+    const walker = !driving && !this.ride.riding ? new THREE.Vector2(player.position.x, player.position.z) : null;
+    traffic.update(dt, others, walker, driving, player.position);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
     for (let n = lawful; n < everyone.length; n++) obstacles.push(...(everyone[n]?.points() ?? []));
-    if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
-    const parked = obstacles.length;
+    if (walker) obstacles.push(walker);
+    const cars = traffic.vehicles.flatMap((vehicle) => vehicle.points());
+    this.downtown.update(dt, player.position, obstacles, cars);
+    obstacles.push(...cars);
     for (const vehicle of trucks) obstacles.push(...vehicle.points());
-    for (const vehicle of tows) obstacles.push(...vehicle.points());
-    traffic.update(dt, obstacles, player.position);
-    obstacles.length = parked;
-    for (const vehicle of traffic.vehicles) obstacles.push(...vehicle.points());
-    this.downtown.update(dt, player.position, obstacles);
-    for (const vehicle of trucks) obstacles.push(...vehicle.points());
-    const onFoot = !driving && !this.ride.riding;
-    this.tows.update(dt, obstacles, () => this.towTargets(), { x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z, onFoot, driving, camera: this.camera });
+    this.tows.update(dt, obstacles, () => this.towTargets(), { x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z, onFoot: walker !== null, driving, camera: this.camera });
     this.tows.sweep(player.position.x, player.position.z);
     this.claimGarageCars(dt);
     fleet.cull(player.position.x, player.position.z);
