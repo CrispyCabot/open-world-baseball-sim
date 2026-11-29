@@ -5,6 +5,11 @@ comments (3 lines max), no emojis in files, one TypeScript interface per file,
 docs written as standalone documentation, and update this file and README.md
 at the end of a task. See README.md for setup and the one-time deploy steps.
 
+Whenever a mechanic changes (a price, a rule, a key, a place, a new store,
+facility or practice), update its article in `app/src/wiki/articles/` in the
+same change, reading numbers from the game's own constants rather than typing
+them in, so the pause menu's Wiki stays true. See Wiki below.
+
 The game started as the City Walk experiment in `CrispyCabot/ai-playground`
 and moved here to grow into its own app.
 
@@ -47,7 +52,8 @@ label with the text on the left and a `role="switch"` checkbox drawn as a pill
 on the right, through `Game.setAutomaticTime`), then the Time accelerator,
 `ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`; `SandboxPanel` holds
 the switch's state and passes it to the accelerator's hint). Add a
-Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
+Sandbox-only setting as another section there. The last tab is Wiki
+(`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, the game time chip (`ui/GameClockChip.tsx`, a 12-hour
@@ -133,6 +139,34 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - `game/sky.ts` (sky dome, the `DAY`, `TWILIGHT` and `NIGHT` moods, each a
   `SkyMood`, and `SUN_OFFSET`) and `game/dispose.ts` (`disposeTree`) are
   shared by `Game` and the capture, which uses `DAY` only.
+
+## Wiki (`app/src/wiki/`, `ui/WikiPanel.tsx`)
+
+The pause menu's Wiki tab explains every mechanic. Articles are data:
+`articles/*.ts` each export a function of `WikiContext` (the player's
+`controls`, the game `mode` and `touch`) returning a `WikiArticle` (`id`,
+`title`, a `group` from `WIKI_TOPIC_GROUPS`, `summary`, search `keywords`,
+`sections` of `WikiBlock`s and `related` ids), so key names come from the live
+bindings (`format.ts` `keysFor`/`keyFor`), touch devices name the on-screen
+buttons and Standard and Sandbox get their own rules. Numbers are read from
+the game's constants (prices, speeds, fees, tier shapes, difficulty curves);
+description maps typed `Record<Facility | StoreKind | ...>` make a new key a
+type error until it is described. Build blocks with `blocks.ts` (`text`,
+`list`, `table`) and add a new article to `ARTICLES` in `articles/index.ts`.
+- `search.ts`: every whitespace-separated term must appear in the title,
+  summary, keywords, section titles or block text; `snippet` gives the text
+  round the first hit for the topic list, and `WikiPanel` marks hits with
+  `<mark>`.
+- `WikiPanel`: the search box over a grouped topic list on the left and the
+  article on the right, which scrolls on its own. Under 640 px wide the list
+  gives way to a `<select>` picker above the article. The search is focused on
+  open (not on touch); ArrowUp and ArrowDown in it step through the shown
+  topics and Enter moves focus to the article; in the list the arrows, Home
+  and End move between topics. See also buttons open related articles. The
+  last topic read is kept for the session in a module variable.
+- `ui/fixedControls.ts` (`FIXED_CONTROLS`, the unbindable mouse, number and
+  Esc controls) is shared by the Controls tab and the wiki, and
+  `account/autosave.ts` holds `AUTOSAVE_MS`.
 
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 

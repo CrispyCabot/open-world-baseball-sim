@@ -127,6 +127,14 @@ its Difficulty screen, Ballpark Management, a store screen, the city map, sign-i
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
+The pause menu's Wiki tab explains every mechanic: controls (with your own key
+bindings), game modes, money, saving, the city and its map, driving and
+crashes, day and night, homes, stores and owning them, the dealership, the mechanic,
+pizza delivery, the barbershop, the ballpark and every practice, and stats and
+training. Search it, or pick a topic from the list (a picker on phones). Its
+articles live in `app/src/wiki/articles/` and read their numbers from the
+game's own constants.
+
 | Path              | What it is                                                            |
 | ----------------- | --------------------------------------------------------------------- |
 | `packages/shared` | zod schemas shared by the app and the API                             |

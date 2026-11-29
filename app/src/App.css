@@ -1863,3 +1863,230 @@ body {
   outline: 2px solid var(--cw-accent-hover);
   outline-offset: 2px;
 }
+
+.menu.menu--wiki {
+  max-width: none;
+  width: min(920px, calc(100vw - 32px));
+  height: min(720px, calc(100vh - 32px));
+  height: min(720px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+}
+
+.wiki {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(170px, 240px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px 18px;
+}
+
+.wiki__search {
+  grid-column: 1;
+  grid-row: 1;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.wiki__picker {
+  display: none;
+  color-scheme: dark;
+}
+
+.wiki__topics {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.wiki__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wiki__group-title {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  color: var(--cw-gold);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wiki__topic {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cw-text-soft);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wiki__topic:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: var(--cw-text);
+}
+
+.wiki__topic--on {
+  background: rgb(111 179 157 / 0.18);
+  color: var(--cw-text);
+}
+
+.wiki__topic:focus-visible,
+.wiki__article:focus-visible {
+  outline: 2px solid var(--cw-accent-hover);
+  outline-offset: -2px;
+}
+
+.wiki__snippet {
+  color: var(--cw-text-soft);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.wiki__article {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 12px 0;
+  border-radius: 8px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.wiki__title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.game__card .wiki__summary {
+  margin: 4px 0 0;
+  color: var(--cw-text-soft);
+}
+
+.wiki__section {
+  margin-top: 18px;
+}
+
+.wiki__section h3 {
+  margin: 0 0 8px;
+  color: var(--cw-gold);
+  font-size: 1rem;
+}
+
+.game__card .wiki__article p {
+  margin: 0 0 10px;
+  color: var(--cw-text);
+  font-size: 0.92rem;
+}
+
+.wiki__article ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  font-size: 0.92rem;
+}
+
+.wiki__article li + li {
+  margin-top: 4px;
+}
+
+.wiki__article mark {
+  border-radius: 3px;
+  background: rgb(242 193 78 / 0.35);
+  color: inherit;
+}
+
+.wiki__table {
+  margin: 0 0 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.wiki__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wiki__table th,
+.wiki__table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wiki__table thead th {
+  color: var(--cw-text-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wiki__table tbody th {
+  font-weight: 600;
+}
+
+.wiki__related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.wiki__related span {
+  color: var(--cw-text-soft);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .wiki {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .wiki__picker {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .wiki__topics {
+    display: none;
+  }
+
+  .wiki__article {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
+@media (max-height: 500px) {
+  .menu.menu--wiki {
+    width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+    height: calc(100dvh - 16px);
+    margin: 8px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+}

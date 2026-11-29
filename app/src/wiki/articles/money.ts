@@ -1,0 +1,88 @@
+import {
+  BALLPARK_PRICE,
+  FACILITY_PRICES,
+  GAME_MODES,
+  OFFLINE_CAP_SECONDS,
+  PIZZA_JOB,
+  PLOT_PRICES,
+  PRACTICE_MINUTES,
+  PRACTICE_PRICE,
+  SPECIAL_CAR_PRICES,
+  STORE_ECONOMY,
+  STORE_KIND_NAMES,
+  STORE_KINDS,
+  STANDARD_STARTING_MONEY,
+  TIER_PRICES,
+  formatMoney,
+  gameModeRules,
+  ownable,
+} from '@owbs/shared';
+import { list, table, text } from '../blocks.js';
+import { duration } from '../format.js';
+import type { WikiArticle } from '../WikiArticle.js';
+
+const sum = (prices: Record<string, number>) => Object.values(prices).reduce((total, price) => total + price, 0);
+
+export function moneyArticle(): WikiArticle {
+  const stores = STORE_KINDS.filter(ownable).sort((a, b) => STORE_ECONOMY[a].price - STORE_ECONOMY[b].price);
+  const affordable = stores.filter((kind) => STORE_ECONOMY[kind].price <= STANDARD_STARTING_MONEY);
+  const ballpark = sum(TIER_PRICES) + sum(PLOT_PRICES) + sum(FACILITY_PRICES);
+  return {
+    id: 'money',
+    title: 'Money and the economy',
+    group: 'Basics',
+    summary: 'Where money comes from and what it buys.',
+    keywords: ['cash', 'income', 'earn', 'prices', 'cost', 'buy', 'economy', 'rich'],
+    sections: [
+      {
+        title: 'Starting money',
+        blocks: [
+          table(
+            ['Mode', 'Starts with'],
+            GAME_MODES.map((mode) => [gameModeRules(mode).name, formatMoney(gameModeRules(mode).startingMoney)]),
+          ),
+          text('Your money shows at the top left of the screen. It is saved with your profile.'),
+        ],
+      },
+      {
+        title: 'Earning',
+        blocks: [
+          list(
+            `Owning stores: each one sells off its walls on its own, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}).`,
+            `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
+            'Selling a store back refunds everything you spent on it.',
+          ),
+          text('Practice, the practice game and training pay nothing.'),
+        ],
+      },
+      {
+        title: 'Spending',
+        blocks: [
+          table(
+            ['What', 'Cost'],
+            [
+              ['Practice time at the ballpark', `${formatMoney(PRACTICE_PRICE)} for ${PRACTICE_MINUTES} min`],
+              ['The ballpark', formatMoney(BALLPARK_PRICE)],
+              ['Every ballpark tier, plot and facility', formatMoney(ballpark)],
+              ['The super car', formatMoney(SPECIAL_CAR_PRICES.superCar)],
+              ...stores.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(STORE_ECONOMY[kind].price)]),
+            ],
+          ),
+          text('Other costs: homes and their upgrades, dealership cars, wall items, restocks, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
+        ],
+      },
+      {
+        title: 'Getting started in Standard',
+        blocks: [
+          text(
+            affordable.length > 0
+              ? `${formatMoney(STANDARD_STARTING_MONEY)} buys ${affordable.map((kind) => `the ${STORE_KIND_NAMES[kind].toLowerCase()} (${formatMoney(STORE_ECONOMY[kind].price)})`).join(' or ')}, with a little left over for restocking. Deliver pizzas while it sells, then buy the next store up.`
+              : `${formatMoney(STANDARD_STARTING_MONEY)} does not buy a store yet, so start with the pizza delivery job.`,
+          ),
+          text(`A delivery pays from ${formatMoney(PIZZA_JOB.base)} plus a share of the route's length and turns, and owning Misters Pizza adds ${formatMoney(PIZZA_JOB.ownerBonus)} to every one.`),
+        ],
+      },
+    ],
+    related: ['owning-stores', 'pizza', 'ballpark', 'game-modes'],
+  };
+}
