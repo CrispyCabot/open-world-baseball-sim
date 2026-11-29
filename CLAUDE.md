@@ -1633,6 +1633,18 @@ Nothing of it is saved, and it pays nothing.
   changes; with no game the faces go back to `paintScoreboard`, the tier's own
   decorative look. A rebuild paints new faces with the last game shown. The
   Sandlot has no scoreboard piece, so only the HUD shows the game there.
+- Scoreboard readability: the faces paint a 512x256 layout onto a canvas
+  `SHARPNESS` (2) times that size, in a heavy sans-serif (`heavy`, Arial Black
+  first), never monospace. Painted boards (`simple`, `proper`) are lit
+  (`ParkBuilder.face`); screens (`video`, `jumbo`, `hologram`) use
+  `ParkBuilder.screen`, unlit with `toneMapped: false` and `fog: false`, so
+  ACES and the day fog (which reaches about 40% at the Space board's 160 m)
+  never grey them out. Every screen is opaque: the Space Leagues hologram is a
+  dark navy-to-violet screen with scan lines and a cyan rim on a solid backing
+  box ringed by glow bars, not an additive see-through panel, which washed out
+  to white against the day sky. Screen digits are amber (`AMBER`) on the
+  Minor and Major boards, whose red trim stays as the stripe, and the cyan
+  glow on the hologram.
 - Bench: whenever the player's role changes to `watcher` (their team bats and
   they are neither up nor on base: at the side switch, and after their own
   at-bat or time on the bases ends), the next frame's `BallparkStep.teleport`
