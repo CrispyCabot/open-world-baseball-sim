@@ -22,8 +22,8 @@ and `noUncheckedIndexedAccess`, zod v4.
   `controls.ts` (`controlsSchema`, `DEFAULT_CONTROLS`), `snapshot.ts`
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
   request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
-  (wanted levels, police numbers, bail and fixer shares, Sketchy Shop prices,
-  `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
+  (wanted levels, police numbers, bail shares, `cooledHeat`, Sketchy Shop and
+  getaway prices, `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -338,6 +338,66 @@ distance and the buses do the rest; the limiter is a safety net, not a mixer.
   as "You need", "Not enough", "... first", "already"). Game code that refuses
   something without a note can call `audio.play('ui.denied')` itself.
 
+### Vehicle, crash and police sounds (`sounds/vehicles.ts`)
+
+`sounds/vehicles.ts` holds every sound with wheels (`vehicles.*`) and the
+police and crime cues (`police.*`). Most are driven by
+`vehicles/VehicleSounds.ts`, which `Game.step` updates once a frame (after the
+listener is set) with a `VehicleSoundFrame`: the driven vehicle and its
+`Drive`, the ears' position, `everyone`, and the chasing police (`Crime.pilots()`
+while `Crime.status()` is set and not jail). It only listens and never changes
+a vehicle, so driving and crashes behave exactly as without sound.
+
+- Getting in (a change of `Game.driving`): `vehicles.doorOpen`, then
+  `vehicles.doorClose` and `vehicles.start` after short delays, and the engine
+  loop 1.05 s later. A car the game loads into is already running and silent.
+  Getting out: `vehicles.stop` and the doors, skipped when the vehicle blew up.
+  Door and starter pitch drop for heavy vehicles (`sqrt(1500 / mass)`).
+- Engine: one loop per character, `vehicles.engine.<sedan|suv|pickup|boxTruck|bus|semi|superCar>`
+  (`engineLoop`: a main wave at the firing note, a triangle sub an octave down,
+  a throb at the sub rate on the amplitude, band-passed noise rasp for the
+  diesels and the super car). `ENGINES` maps every `VehicleKind` to its loop,
+  how far the pitch climbs over a gear (`revs`) and how many gears it pretends
+  to have: the vehicles have no gears, so `VehicleSounds.revs` makes them up
+  from speed over top speed (gear starts at `(n / gears) ** 1.3`, revs fall to
+  0.4 after an upshift, reverse revs to 0.75 at 8 m/s) and adds a little under
+  throttle. Pitch is `1 + rpm * revs`; volume follows throttle and rpm. Each
+  upshift under throttle plays `vehicles.shift`.
+- `vehicles.squeal` (loop, made on the first slide and then kept at 0 volume
+  when quiet, which frees its nodes): the most of sideways slip over 1.2 m/s,
+  hard braking over 9 m/s and handbrake looseness. `vehicles.boost` runs while
+  `Vehicle.boosting`. `vehicles.reverseBeep` every second while a box truck,
+  bus or semi reverses. `vehicles.lights` when the headlights key is pressed
+  while driving (`Game.lightUp`). There is no horn: every key is taken.
+- Traffic: one `vehicles.traffic` loop (ambience bus) for every moving vehicle
+  within 45 m but the driven one, weighted by closeness, speed and mass, placed
+  at their weighted middle and pitched by their pace. Parked cars are silent.
+- Fire: one `vehicles.fire` loop on the nearest burning vehicle or hulk still
+  in flames (`HULK_FIRE`, exported from `Crashes.ts`) within 60 m.
+- Sirens: `police.siren` (a sawtooth wail swinging 950 +/- 330 Hz at a random
+  0.19 to 0.25 Hz per car) on the two nearest chasing cars within 170 m; a car
+  that drops out of that set has its loop stopped.
+- Crashes (`crash/impactSounds.ts`, called at the end of `Crashes.react`): one
+  sound a frame for the hardest impact over 1.2 m/s, `vehicles.bump` up to 4,
+  `vehicles.crash` up to 9 and `vehicles.crashHeavy` (more glass and debris)
+  beyond, louder with dv and lower for heavier vehicles; with no such hit, the
+  fastest scrape over 4 m/s plays `vehicles.scrape`. `Crashes.explode` plays
+  `vehicles.explosion` (range 240 m) scaled by the blast size.
+- Police and crime call sites: `Gun.fire` plays `police.gunshot` at the muzzle
+  and `police.bulletHit` where a shot hits a police car. `Crime` plays
+  `police.taser` when an officer tases the player, `police.coolOff` when a star
+  cools off, `police.getaway` when the getaway spot opens, `police.clear` when
+  the heat is gone (the last star cooling off, the fixer, the getaway contact),
+  `police.cuffs` and `police.cellDoor` (0.9 s later) on arrest and
+  `police.cellOpen` when bail is paid.
+- `Downtown` plays `vehicles.showroomRev` when a showroom or special car is
+  bought and `vehicles.wrench` on a mechanic repair or rebuild.
+- The crime cues, the cell, the showroom rev and the wrench are on the ui bus:
+  they fire as a screen opens or while one is open, when the world buses are
+  silent. Everything else is effects, but the traffic bed, which is ambience.
+- Loop budget: at most the engine, squeal, boost, traffic, fire and two sirens,
+  so a chase at its worst holds 7 of the 10 loop slots; usually 2 or 3.
+
 ### City and on-foot sounds (`sounds/city.ts`)
 
 Every name starts `city.`. Nothing here changes game logic or timing: the
@@ -379,8 +439,11 @@ listeners only read state that already exists.
   preview changes cut, `city.barber.clippers` on buying it, `city.map.pin` and
   `city.map.unpin` on setting and clearing a waypoint, `city.map.arrive` on
   arriving.
-At most about five of these loops run at once; the vehicle and baseball areas
-share the engine's 10-loop cap.
+Outdoors by day only the traffic and wind beds hold nodes (a loop at volume 0
+or out of range holds none), and the fountain, stadium, oven and belt only
+close by, so with a chase's 7 vehicle loops the 10-loop cap still holds.
+`city.ambience.traffic` is the city's distant hum; `vehicles.traffic` is the
+moving cars near you.
 
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
@@ -2241,8 +2304,15 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   car's value (`STOLEN_VEHICLE_VALUES` for traffic, the sticker price for a
   showroom car) and `SHOT_HEAT` per hit on the police. `wantedLevel` maps it
   through `WANTED_THRESHOLDS` to 0 to 5 stars and `officersFor` to the force
-  size (`OFFICERS_BY_LEVEL`). Crimes stack; heat only clears at the phone or on
-  arrest. Every crime starts a witness tip (`POLICE.tipSeconds`).
+  size (`OFFICERS_BY_LEVEL`). Crimes stack. Every crime starts a witness tip
+  (`POLICE.tipSeconds`).
+- Cooling off: once lost (`Crime.lost`), `Crime.coolOff` counts `cooling` up to
+  `POLICE.coolOff[level - 1]` and then sets heat to `cooledHeat` (the start of
+  the level below, or 0); the last star clears heat and stands the police down.
+  Being seen, a tip or a new crime (`commit`) resets `cooling`, never the
+  stars already gone. `Police.call(count, x, z)` also sends the farthest
+  surplus officers home when the level drops. Cooling is not saved: a load
+  starts a tip, so the police have to lose the player again.
 - Theft: `Downtown.walk(..., steal)` adds `{steal}  Steal it` to wall item and
   showroom prompts in stores the player does not own; `StoreLedger.stealItem`
   refuses owned stores and marks car and jewelry slots taken. Showroom thefts
@@ -2257,8 +2327,13 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   every `POLICE.dispatchGap` and walks to a car parked back along the curb.
   Every 0.25 s each officer `sees` the player within `POLICE.sight` when
   `lineOfSight.clearLine` (2D slab test at eye height over the collider grid)
-  is clear. While `live` (seen or tip running) they go at the player; once
-  not, at the last known spot and then random points 20 to 90 m round it.
+  is clear (`PoliceWorld.sight`: `POLICE.sight`, or `POLICE.nightSight` while
+  `Crime.night`, which `Game` sets from `Daylight.night`). While `live` (seen
+  or tip running) they go at the player; once not, at the last known spot and
+  then random points in the `SearchArea` round it, whose radius grows from
+  `POLICE.searchStart` by `searchGrowth` a second to `searchMax` with
+  `Crime.sinceKnown`. `Crime.searchArea()` gives it to `Minimap.search`,
+  drawn as a dashed red circle under the pins.
   `standDown` sends them off (far ones vanish), `clear` removes all.
 - `Officer.ts`: a `Player` body (speed stat 38) and an `Avatar` in navy, its
   own `POLICE_CAR` (`policeCar.ts`: 40 m/s, toughness 2.6, mass 1900, a
@@ -2275,11 +2350,27 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   what rams. Stuck for 1.1 s it reverses for 1 s. Its `Drive` goes into
   `Crashes.simulate` through `pilots` (`crash/Pilot.ts`), so police cars move
   and collide like the player's.
-- Undetected: `Crime.update` tracks `sinceSeen`, the tip and `watched` (a home
-  entered while seen or within `POLICE.seenGoingIn`, kept until the player is
-  outside it and lost). The phone (`Homes.atPhone`, on the living room coffee
-  table) only connects when lost (no tip, `POLICE.loseAfter` unseen) and not
-  watched; `phoneReason` says why not. `fixerFee` is the shared rule.
+- Undetected: `Crime.update` tracks `sinceSeen`, `sinceKnown` (reset while seen
+  or a tip runs), the tip and `watched` (a home entered while seen or within
+  `POLICE.seenGoingIn`, kept until the player is outside it and lost). Lost is
+  no tip and `POLICE.loseAfter` of `sinceKnown`. The phone (`Homes.atPhone`, on
+  the living room coffee table) only connects when lost and not watched;
+  `phoneReason` says why not. The call is free.
+- Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
+  pavement spots beside plain, usable, off-plot buildings, at least 25 m from
+  every `blockedAreas()` area, by farthest-point sampling from the station door
+  (candidates at least 120 m from it, sorted by id), so it uses no random
+  stream and every city, classic or seeded, gets the same spots on every load
+  (in practice the city's outer corners). While lost, wanted and
+  `ownsHome()` (`Homes.ownsAny`) is false, `showGetaway` opens the spot nearest
+  the player at that moment, shows the contact (an `Avatar`), announces it and
+  calls `onPins` (`Game.refreshPins`); `getaway` is a `PointOfInterest` kind.
+  It closes when seen, on a new crime, when heat clears or once a home is
+  owned. `Crime.offer` serves it before the Sketchy Shop: on foot within 2.2 m,
+  or driving within 9 m under `SELL_SPEED`. Interacting clears heat
+  (`vanish`); in a stolen car the offer returns `sold` and `sellCar` pays
+  `GETAWAY_CAR_SHARE` instead of the shop's share when the car is at the
+  getaway. Nothing about it is saved.
 - Arrest: a tase freezes the player `POLICE.taseFreeze`, then `arrest()` sets
   `jail` (`bailFor` at the level), clears heat and loot and every officer and
   puts the player at the station door; `Game.stepHeld` keeps them there and
@@ -2294,12 +2385,14 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Screens: `Crime.view()` is a `StoreView` with `crime` set (`CrimeView`,
   screens `sketchy`, `phone`, `jail`), drawn by `ui/CrimeSection.tsx` in the
   store panel; `Game.storeAct` routes `CRIME_ACTIONS` to `Crime.act`.
-- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching, Watched, Lost,
-  Tased or In jail), police cars flashing and officers as dots on the minimap
+- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching or Watched with the
+  `lieLow` countdown, cooling with the `coolIn` countdown, dimmed stars and the
+  top one fading, Tased or In jail), police cars flashing and officers as dots on the minimap
   (`Minimap.officers`), and `policeStation` and `sketchyShop` pins
   (`poiKinds.ts`) on the minimap and city map. Touch has Steal and Shoot.
 - Save: `snapshot.crime` (`crimeStateSchema`: heat, loot, gun, jail) with a
-  zod prefault, so older saves start clean. Officers are not saved; a saved
+  zod prefault, so older saves start clean. Cooled stars are saved as the lower
+  heat; cooling progress, the search area and the getaway are not. Officers are not saved; a saved
   wanted level calls them out again on load, and a jailed save loads in the
   cell.
 - Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the wiki's

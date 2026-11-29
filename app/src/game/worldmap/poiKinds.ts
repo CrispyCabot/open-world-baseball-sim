@@ -26,6 +26,7 @@ export const POI_KINDS = {
   home: { name: 'Your home', colour: '#3a9ad9', icon: 'M12 3L2 11.5h3V21h5.5v-6h3v6H19v-9.5h3Z', iconScale: 0.8, labelScale: 2.5 },
   policeStation: { name: 'Police station', colour: '#3b6fe0', icon: 'M12 2l8 3v6c0 5-3.5 9-8 11c-4.5-2-8-6-8-11V5Z M12 7l1.4 2.9l3.1.4l-2.3 2.1l.6 3.1l-2.8-1.5l-2.8 1.5l.6-3.1l-2.3-2.1l3.1-.4Z', iconScale: 0.8, labelScale: 2.5 },
   sketchyShop: { name: 'Sketchy Shop', colour: '#8e5bc8', icon: 'M4 9l2-5h12l2 5Z M5 10h14v10H5Z M9.5 13a2.5 2.5 0 1 1 5 0c0 1.6-2.5 1.8-2.5 3.5 M11 18h2v1.5h-2Z', iconScale: 0.8, labelScale: 2.5 },
+  getaway: { name: 'Getaway spot', colour: '#5fb83f', icon: 'M3 10L12 4l9 6v11H3Z M6 12h12v1.8H6Z M6 15h12v1.8H6Z M6 18h12v1.8H6Z', iconScale: 0, labelScale: 1.4 },
   mistersPizza: { name: 'Misters Pizza', colour: '#c8302a', icon: 'M12 21L3 5a14 14 0 0 1 18 0Z M8 8h2v2H8Z M13 10h2v2h-2Z M11 14h2v2h-2Z', iconScale: 0.8, labelScale: 2.5 },
 } as const satisfies Record<string, PoiStyle>;
 

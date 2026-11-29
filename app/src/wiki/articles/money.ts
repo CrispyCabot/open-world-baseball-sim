@@ -76,7 +76,7 @@ export function moneyArticle(): WikiArticle {
               ...stores.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(STORE_ECONOMY[kind].price)]),
             ],
           ),
-          text('Other costs: homes and their upgrades, concession stand menu kit, dealership cars, wall items, restocks, store managers, marketing, repairs, car customization, barbershop changes, city gym and batting cage sessions, and the bail and fixer fee of crime, each a share of the money in hand that never counts store cash. Each has its own article.'),
+          text('Other costs: homes and their upgrades, concession stand menu kit, dealership cars, wall items, restocks, store managers, marketing, repairs, car customization, barbershop changes, city gym and batting cage sessions, and bail after an arrest, a share of the money in hand that never counts store cash. Each has its own article.'),
         ],
       },
       {

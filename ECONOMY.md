@@ -365,17 +365,22 @@ you step off. The ballpark's own weight room and batting cages are free.
 
 Stealing pays through the Sketchy Shop and costs through the police
 (`packages/shared/src/crime.ts`). Heat is the total value stolen plus $4,000
-for every shot that hits an officer or a police car; it never fades.
+for every shot that hits an officer or a police car. Once the police lose
+you it cools off a star at a time, each star taking the time below lying low
+(`POLICE.coolOff` in `app/src/game/crime/tuning.ts`).
 
-| Stars | Heat from | Officers | Bail (share of money in hand) | Fixer fee (share of money in hand) |
+| Stars | Heat from | Officers | Bail (share of money in hand) | Cools off in |
 | --- | --- | --- | --- | --- |
-| 1 | $1 | 1 | 20% | 10%, at least $500 |
-| 2 | $2,500 | 2 | 30% | 25%, at least $1,000 |
-| 3 | $15,000 | 3 | 40% | 45%, at least $1,500 |
-| 4 | $50,000 | 4 | 50% | 70%, at least $2,000 |
-| 5 | $150,000 | 6 | 60% | 100% |
+| 1 | $1 | 1 | 20% | 45 s |
+| 2 | $2,500 | 2 | 30% | 45 s |
+| 3 | $15,000 | 3 | 40% | 50 s |
+| 4 | $50,000 | 4 | 50% | 55 s |
+| 5 | $150,000 | 6 | 60% | 60 s |
 
-Neither fee is ever more than the money in hand, and store cash never counts.
+Bail is never more than the money in hand, and store cash never counts.
+Clearing the stars early is free: the fixer on an owned home's phone, or the
+contact at a getaway spot for players with no home, once the police have lost
+you.
 
 | Stolen item | Value (heat) | Sketchy Shop pays |
 | --- | --- | --- |
@@ -389,6 +394,10 @@ Neither fee is ever more than the money in hand, and store cash never counts.
 | Semi with trailer | $30,000 | 30% |
 | Super car | $400,000 | 30% |
 | Showroom car | Its sticker price | 30% |
+
+The contact at a getaway spot takes a stolen car handed over there for 15% of
+its value (`GETAWAY_CAR_SHARE`, half the Sketchy Shop's share) and clears the
+stars with it.
 
 The Sketchy Shop's gun costs $7,500 and is kept for good. Shoplifting from a
 store you own is not possible.

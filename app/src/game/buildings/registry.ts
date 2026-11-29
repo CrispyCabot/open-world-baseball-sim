@@ -37,7 +37,7 @@ function overlaps(building: CityBuilding, area: Area): boolean {
 }
 
 /** Plot blocks, the ballpark lot and everything the stadium can grow over, read from the plots module when built. */
-function blockedAreas(): Area[] {
+export function blockedAreas(): Area[] {
   return [BALLPARK_LOT, ...Object.values(PLOT_SPECS).map((plot) => plot.area), ...Object.values(TIER_EXPANSIONS).flatMap((grown) => grown.areas)];
 }
 

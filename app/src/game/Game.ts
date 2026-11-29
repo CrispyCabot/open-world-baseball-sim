@@ -79,6 +79,7 @@ import type { StoreAction } from './stores/StoreAction.js';
 import type { StoreView } from './stores/StoreView.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
+import { VehicleSounds } from './vehicles/VehicleSounds.js';
 import type { PointOfInterest } from './worldmap/PointOfInterest.js';
 import type { WorldMapState } from './worldmap/WorldMapState.js';
 import { BOARD, HOME } from './ballpark/field.js';
@@ -159,6 +160,7 @@ export class Game extends CityHost {
     (x, z, reach) => this.nearbyColliders(x, z, reach),
     () => this.everyone,
     this.city,
+    () => this.downtown.homes.ownsAny,
   );
   private readonly guide = new RouteGuide();
   /** True while the prompt offers something to steal, for the touch Steal button. */
@@ -183,6 +185,7 @@ export class Game extends CityHost {
   private readonly ride = new Ride();
   private readonly daylight = new Daylight(this.city, this.crashes);
   private readonly headlights = new Headlights();
+  private readonly vehicleSounds = new VehicleSounds();
   private readonly shelterAt = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
   private readonly frameClock = new THREE.Clock();
@@ -216,6 +219,7 @@ export class Game extends CityHost {
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
     this.crime.onOpen = () => this.onStore();
+    this.crime.onPins = () => this.refreshPins();
     this.downtown.onShoplift = (item) => this.crime.shoplift(item);
     this.downtown.onCarTheft = (vehicle, value) => this.crime.stealCar(vehicle, value);
     this.downtown.usePhone = () => this.crime.openPhone();
@@ -451,7 +455,10 @@ export class Game extends CityHost {
   private lightUp(dt: number) {
     const toggle = this.input.takeHeadlights();
     const { daylight, driving } = this;
-    if (toggle) this.headlights.toggle();
+    if (toggle) {
+      this.headlights.toggle();
+      if (driving) audio.play('vehicles.lights');
+    }
     this.headlights.update(dt, daylight.night, daylight.darkness);
     const at = driving ? this.shelterAt.set(driving.x, driving.y + 1, driving.z) : this.player.position;
     daylight.shelter(this.downtown.indoors(at) || this.stadium.sheltered(at), dt);
@@ -822,6 +829,8 @@ export class Game extends CityHost {
     const traveller = this.driving ?? position;
     this.camera.getWorldDirection(this.facing);
     audio.setListener(traveller.x, traveller.z, this.facing.x, this.facing.z);
+    const wanted = this.crime.status();
+    this.vehicleSounds.update(dt, { driving: this.driving, control: this.control, x: traveller.x, z: traveller.z, everyone: this.everyone, sirens: wanted && wanted.state !== 'jail' ? this.crime.pilots() : [] });
     this.syncRoads();
     this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
     this.guide.update(this.navigation);
@@ -829,6 +838,7 @@ export class Game extends CityHost {
     this.applyTime();
     this.renderer.render(this.scene, this.camera);
     const driving = this.driving;
+    this.minimap.search = this.crime.searchArea();
     this.minimap.draw(
       driving ? driving.x : position.x,
       driving ? driving.z : position.z,
@@ -911,7 +921,7 @@ export class Game extends CityHost {
       steal: this.canSteal,
     };
     const { wanted } = status;
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${status.gunReady}:${status.steal}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${status.gunReady}:${status.steal}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -1187,6 +1197,7 @@ export class Game extends CityHost {
   private stepCrime(dt: number) {
     const driving = this.driving;
     const { position, velocity } = this.player;
+    this.crime.night = this.daylight.night;
     const arrested = this.crime.update(dt, {
       x: driving ? driving.x : position.x,
       z: driving ? driving.z : position.z,

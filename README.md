@@ -136,9 +136,10 @@ you don't own, and stopping a car in traffic and pressing E steals it. The stole
 value is heat, crimes stack, and up to five stars send more officers out of the
 city's one police station in tough police cars that drive fast and ram. On foot,
 an officer's touch tases you and you post bail (a share of your money) at the
-station. To get away, get home unseen and call the fixer from the living room
-phone, for a fee that grows to all your cash (store cash not counted) at five
-stars. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
+station. Lose them and the stars cool off one at a time, with the search area a
+red circle on the minimap; to clear them at once for free, call the fixer from
+your living room phone or, with no home, meet the contact at the getaway spot
+that appears on the map. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
 that knocks officers down and shoots out police cars, for more heat. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
@@ -199,10 +200,11 @@ puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
 Sound is synthesised in the browser with the Web Audio API (no audio files):
-menus, buttons and money have soft sounds; on foot your steps change with the
-ground, doors, shop bells, tills and the training stations sound, and the city
-has a day bed of traffic, wind and birds that crossfades to crickets at night,
-muffled indoors. The pause menu's Sound tab has a
+menus, buttons and money have soft sounds, vehicles, crashes and the police
+have theirs (`sounds/vehicles.ts`), on foot your steps change with the ground,
+doors, shop bells, tills and the training stations sound, and the city has a day
+bed of traffic, wind and birds that crossfades to crickets at night, muffled
+indoors. The pause menu's Sound tab has a
 mute switch and Master, Effects, Ambience and Menus sliders, kept per device in
 local storage rather than in the save. To add sounds, see Sound in CLAUDE.md;
 the engine lives in `app/src/game/audio/`.

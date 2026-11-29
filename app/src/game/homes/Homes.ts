@@ -206,6 +206,10 @@ export class Homes {
     return '';
   }
 
+  get ownsAny(): boolean {
+    return this.owned.size > 0;
+  }
+
   /** The addresses of the homes the player owns on a plot. */
   ownedOn(plot: Plot): string[] {
     return this.candidates.filter((record) => record.plot === plot && this.owned.has(record.id)).map((record) => this.home(record).address);

@@ -33,8 +33,8 @@ export function CrimeSection({ view, act }: { view: StoreView; act: (action: Sto
     return (
       <section className="manage__section">
         <h3>Call the fixer</h3>
-        <p className="manage__hint">For a fee the fixer makes the police forget about you. The more stars, the more of your money it costs, up to all of it at five. Store cash is never counted.</p>
-        <Button label={crime.level > 0 ? `Pay ${formatMoney(crime.fee)} to clear ${crime.level} star${crime.level === 1 ? '' : 's'}` : 'Call the fixer'} disabled={!!crime.reason || money < crime.fee} onPress={() => act({ kind: 'callFixer' })} />
+        <p className="manage__hint">Once the police have lost you, the fixer makes them forget about you. It costs nothing.</p>
+        <Button label={crime.level > 0 ? `Clear ${crime.level} star${crime.level === 1 ? '' : 's'}` : 'Call the fixer'} disabled={!!crime.reason} onPress={() => act({ kind: 'callFixer' })} />
         {crime.reason && <p className="manage__reason">{crime.reason}</p>}
       </section>
     );
