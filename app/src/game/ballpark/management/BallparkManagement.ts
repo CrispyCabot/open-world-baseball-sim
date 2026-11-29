@@ -263,8 +263,8 @@ export class BallparkManagement {
     for (const tier of STADIUM_TIERS.slice(0, tierIndex(this.tier) + 1)) {
       const grown = TIER_EXPANSIONS[tier];
       if (!grown || this.grown.has(tier)) continue;
-      this.grid.remove(this.city.clearArea(grown.area, grown.blocks));
-      this.fleet.clearArea(grown.area);
+      grown.areas.forEach((area, n) => this.grid.remove(this.city.clearArea(area, n === 0 ? grown.blocks : [])));
+      for (const area of grown.areas) this.fleet.clearArea(area);
       this.grown.add(tier);
     }
 
@@ -289,7 +289,7 @@ export class BallparkManagement {
     this.refreshMarkers();
     const lots: Area[] = [...this.grown].flatMap((tier) => {
       const grown = TIER_EXPANSIONS[tier];
-      return grown ? [grown.area] : [];
+      return grown ? grown.areas : [];
     });
     this.minimap.redraw([...this.city.colliders, ...this.parkColliders], lots);
   }

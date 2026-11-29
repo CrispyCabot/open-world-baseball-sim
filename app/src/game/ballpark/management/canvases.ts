@@ -145,3 +145,22 @@ export function chainLinkTexture(): THREE.CanvasTexture {
   texture.wrapT = THREE.RepeatWrapping;
   return texture;
 }
+
+/** Signs stacked in one texture, a 512 by 128 row each from the top, so many signs share one material. */
+export function signAtlas(texts: string[], background: string, ink: string, font: string): THREE.CanvasTexture {
+  return canvasTexture(512, 128 * Math.max(1, texts.length), (ctx) => {
+    texts.forEach((text, row) => {
+      const top = row * 128;
+      ctx.fillStyle = background;
+      ctx.fillRect(0, top, 512, 128);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, top + 8, 496, 112);
+      ctx.fillStyle = ink;
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, top + 68, 470);
+    });
+  });
+}

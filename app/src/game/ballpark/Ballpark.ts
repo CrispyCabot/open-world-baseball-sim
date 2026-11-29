@@ -267,7 +267,7 @@ export class Ballpark {
 
   /** Extra walls this frame: the entrance closes while the bat is carried. */
   blockers(): THREE.Box3[] {
-    return this.holdingBat ? [this.field.gate] : [];
+    return this.holdingBat ? this.field.gates : [];
   }
 
   hud(): BallparkHud {
