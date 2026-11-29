@@ -1,13 +1,16 @@
+import { DEFAULT_STAT } from '@owbs/shared';
 import * as THREE from 'three';
+import type { LeapState } from './onFoot/LeapState.js';
+import { DIVE_LIFT, GRAVITY, JUMP_LIFT, JUMP_WINDOW, clearLeaps, diveAmount, diveVelocity, diving, gettingUp, landJump, leaping, newLeaps, settleLeaps, startDive, startJump } from './onFoot/leaps.js';
+import { runSpeedFactor } from './stats/effects.js';
 
 const HALF_WIDTH = 0.3;
 const STAND_HEIGHT = 1.85;
 const CROUCH_HEIGHT = 1.15;
 const STEP_HEIGHT = 0.45;
-const GRAVITY = 26;
-const JUMP_SPEED = 9;
 const COYOTE_TIME = 0.1;
-const JUMP_BUFFER = 0.15;
+/** Longest horizontal move resolved at once, under the box's half width, so nothing fast passes through a thin wall. */
+const MAX_STEP = 0.25;
 const SKIN = 1e-4;
 
 export const WALK_SPEED = 4.5;
@@ -24,10 +27,14 @@ export class Player {
   heading = Math.PI;
   onGround = false;
   crouching = false;
-  /** Multiplies every walking, sprinting and crouching speed; set from the Speed stat. */
-  speedScale = 1;
+  /** The Speed stat: scales walking, sprinting and crouching, and how far a dive carries. */
+  speed = DEFAULT_STAT;
+  /** The shared on-foot jump and dive, timed on `clock`. */
+  readonly leaps: LeapState = newLeaps();
+  private clock = 0;
   private sinceGround = 0;
   private readonly box = new THREE.Box3();
+  private readonly lunge = new THREE.Vector3();
 
   constructor(spawn: THREE.Vector3) {
     this.position = spawn.clone();
@@ -37,6 +44,16 @@ export class Player {
     return this.crouching ? CROUCH_HEIGHT : STAND_HEIGHT;
   }
 
+  /** How far into a dive the figure should look, 0 to 1. */
+  get diveAmount(): number {
+    return diveAmount(this.leaps, this.clock);
+  }
+
+  /** Ends any jump or dive, as when something else takes over the body. */
+  stopLeaps() {
+    clearLeaps(this.leaps);
+  }
+
   placeAt(spot: THREE.Vector3, heading = this.heading) {
     this.position.copy(spot);
     this.velocity.set(0, 0, 0);
@@ -44,6 +61,7 @@ export class Player {
     this.ground = null;
     this.heading = heading;
     this.crouching = false;
+    clearLeaps(this.leaps);
   }
 
   fits(spot: THREE.Vector3, colliders: readonly THREE.Box3[]): boolean {
@@ -61,35 +79,64 @@ export class Player {
     sprint: boolean,
     crouch: boolean,
     takeJump: (window: number) => boolean,
+    takeDive: () => boolean,
     colliders: readonly THREE.Box3[],
   ) {
+    this.clock += dt;
+    const now = this.clock;
+    const { leaps, velocity } = this;
+    settleLeaps(leaps, now);
     this.crouching = crouch || (this.crouching && this.blocked(colliders, STAND_HEIGHT));
-    if (this.onGround) {
-      this.velocity.add(this.drift);
+    if (this.onGround && !diving(leaps, now)) {
+      velocity.add(this.drift);
       this.drift.set(0, 0, 0);
     }
-    const speed = (this.crouching ? CROUCH_SPEED : sprint ? SPRINT_SPEED : WALK_SPEED) * this.speedScale;
-    const accel = this.onGround ? 14 : 4;
-    const blend = Math.min(1, accel * dt);
-    this.velocity.x += (wish.x * speed - this.velocity.x) * blend;
-    this.velocity.z += (wish.y * speed - this.velocity.z) * blend;
+    if (takeDive() && this.onGround && !leaping(leaps, now)) {
+      this.heading = startDive(leaps, now, wish, this.heading, velocity, this.speed);
+      this.takeOff(DIVE_LIFT);
+    }
+    if (diveVelocity(leaps, now, this.lunge)) {
+      velocity.x = this.lunge.x;
+      velocity.z = this.lunge.z;
+    } else if (gettingUp(leaps, now)) {
+      if (this.onGround) velocity.set(0, velocity.y, 0);
+    } else this.walk(dt, wish, sprint);
+
+    this.sinceGround = this.onGround ? 0 : this.sinceGround + dt;
+    if (!leaping(leaps, now) && this.sinceGround < COYOTE_TIME && takeJump(JUMP_WINDOW)) {
+      startJump(leaps, now);
+      this.takeOff(JUMP_LIFT);
+    }
+
+    const horizontal = Math.max(Math.abs(velocity.x + this.drift.x), Math.abs(velocity.z + this.drift.z)) * dt;
+    const steps = Math.max(1, Math.ceil(horizontal / MAX_STEP));
+    for (let n = 0; n < steps; n++) {
+      this.moveAxis('x', ((velocity.x + this.drift.x) * dt) / steps, colliders);
+      this.moveAxis('z', ((velocity.z + this.drift.z) * dt) / steps, colliders);
+    }
+    const rise = (velocity.y - 0.5 * GRAVITY * dt) * dt;
+    velocity.y -= GRAVITY * dt;
+    this.moveVertical(rise, colliders);
+    if (this.onGround) landJump(leaps, now);
+  }
+
+  private walk(dt: number, wish: THREE.Vector2, sprint: boolean) {
+    const { velocity } = this;
+    const speed = (this.crouching ? CROUCH_SPEED : sprint ? SPRINT_SPEED : WALK_SPEED) * runSpeedFactor(this.speed);
+    const blend = Math.min(1, (this.onGround ? 14 : 4) * dt);
+    velocity.x += (wish.x * speed - velocity.x) * blend;
+    velocity.z += (wish.y * speed - velocity.z) * blend;
     if (wish.lengthSq() > 0.01) {
       const target = Math.atan2(wish.x, wish.y);
       const delta = Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading));
       this.heading += delta * Math.min(1, dt * 12);
     }
+  }
 
-    this.sinceGround = this.onGround ? 0 : this.sinceGround + dt;
-    if (this.sinceGround < COYOTE_TIME && takeJump(JUMP_BUFFER)) {
-      this.velocity.y = this.crouching ? JUMP_SPEED * 0.75 : JUMP_SPEED;
-      this.onGround = false;
-      this.sinceGround = COYOTE_TIME;
-    }
-    this.velocity.y -= GRAVITY * dt;
-
-    this.moveAxis('x', (this.velocity.x + this.drift.x) * dt, colliders);
-    this.moveAxis('z', (this.velocity.z + this.drift.z) * dt, colliders);
-    this.moveVertical(this.velocity.y * dt, colliders);
+  private takeOff(lift: number) {
+    this.velocity.y = lift;
+    this.onGround = false;
+    this.sinceGround = COYOTE_TIME;
   }
 
   /** Moves with whatever is underfoot, still colliding with the world; `turn` also swings the heading and own velocity. */

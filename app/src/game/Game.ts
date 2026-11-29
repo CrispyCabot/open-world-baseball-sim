@@ -17,10 +17,10 @@ import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
 import { Minimap } from './Minimap.js';
+import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
 import { DAY, NIGHT, SUN_OFFSET, skyDome } from './sky.js';
-import { runSpeedFactor } from './stats/effects.js';
 import { Traffic } from './Traffic.js';
 import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
@@ -39,6 +39,7 @@ const EXIT_SPEED = 4;
 const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
 const THROWN_SPEED = 11;
+const THROWN_LIFT = 5.5;
 const FOV = 62;
 const BOOST_FOV = 11;
 
@@ -86,6 +87,7 @@ export class Game {
   private ballparkHud = '';
   private driving: Vehicle | null = null;
   private prompt = '';
+  private context: ControlContext = 'menu';
   private readonly world: VehicleWorld = {
     ground: (x, z, y) => this.groundAt(x, z, y),
   };
@@ -317,7 +319,7 @@ export class Game {
   /** Sets one stat, clamped to its scale, and refits whatever reads it. */
   setStat(stat: Stat, value: number) {
     this.playerStats[stat] = THREE.MathUtils.clamp(Math.round(value * 10) / 10, MIN_STAT, MAX_STAT);
-    this.player.speedScale = runSpeedFactor(this.playerStats.speed);
+    this.player.speed = this.playerStats.speed;
     this.ballpark.setPlayerStats(this.playerStats);
   }
 
@@ -344,7 +346,19 @@ export class Game {
     this.ballpark.closeBoard();
   }
 
+  /** The one place that decides what the controls mean this frame; jump and dive follow from it. */
+  private controlContext(): ControlContext {
+    if (this.downtown.shopping) return 'shop';
+    if (this.paused) return 'menu';
+    if (this.driving) return 'driving';
+    if (this.autoWalk) return 'delivering';
+    if (this.training.active) return 'training';
+    return this.ballpark.context ?? (this.downtown.indoors(this.player.position) ? 'indoors' : 'onFoot');
+  }
+
   private step(dt: number) {
+    this.context = this.controlContext();
+    this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
       this.renderer.render(this.scene, this.camera);
       this.emitStatus();
@@ -424,8 +438,9 @@ export class Game {
       boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
       boosting: !!driving?.boosting,
       delivery: this.downtown.delivery,
+      leaps: leapsIn(this.context),
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -436,7 +451,7 @@ export class Game {
     const forward = this.rig.forward();
     this.wish.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
     const { position } = this.player;
-    const walkTo = this.autoWalk;
+    const walkTo = this.context === 'delivering' ? this.autoWalk : null;
     if (walkTo) {
       this.wish.set(walkTo.x - position.x, walkTo.z - position.z);
       if (this.wish.lengthSq() > 1) this.wish.normalize();
@@ -450,18 +465,16 @@ export class Game {
       return;
     }
     const now = performance.now() / 1000;
-    const fielding = this.ballpark.drivesBody;
-    if (!fielding) this.input.takeDive();
-    if (fielding || (this.ballpark.inStance && (!moving || this.ballpark.walkLocked))) this.input.takeJump(now, 0);
-    else {
+    if (!this.ballpark.drivesBody && !(this.ballpark.inStance && (!moving || this.ballpark.walkLocked))) {
       const colliders = [...this.nearbyColliders(position.x, position.z, 6), ...this.ballpark.blockers()];
       this.ride.carry(dt, this.player, colliders);
       this.player.update(
         dt,
         this.wish,
-        this.input.sprinting() && !walkTo,
-        this.input.crouching() && !walkTo,
+        this.input.sprinting() && this.context !== 'delivering',
+        this.input.crouching() && this.context !== 'delivering',
         (window) => this.input.takeJump(now, window),
+        () => this.input.takeDive(),
         colliders,
       );
       this.ride.land(this.player, this.everyone);
@@ -476,13 +489,17 @@ export class Game {
       this.player.onGround = true;
       this.player.crouching = false;
     }
-    if (park.stance || park.body) this.ride.clear();
+    if (park.stance || park.body) {
+      this.ride.clear();
+      this.player.stopLeaps();
+    }
     if (park.cameraYaw !== null) this.rig.yaw = park.cameraYaw;
 
     const { velocity } = this.player;
     this.avatar.root.position.copy(position);
     this.avatar.root.rotation.y = this.player.heading;
-    this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround);
+    if (!park.body) this.avatar.diving(this.player.diveAmount);
+    this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround && this.player.diveAmount === 0);
 
     const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
     const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
@@ -518,8 +535,7 @@ export class Game {
 
   /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */
   private stepTraining(dt: number, interact: boolean, moving: boolean) {
-    this.input.takeDive();
-    this.input.takeJump(performance.now() / 1000, 0);
+    this.avatar.diving(0);
     const step = this.training.update(dt, this.avatar, interact, moving, this.input.swinging());
     const { position } = this.player;
     if (step.body) {
@@ -633,7 +649,7 @@ export class Game {
     const away = distance > 0.01 ? 1 / distance : 0;
     velocity.x += (away ? dx * away : 1) * THROWN_SPEED * force;
     velocity.z += (away ? dz * away : 0) * THROWN_SPEED * force;
-    velocity.y = Math.max(velocity.y, 9 * force);
+    velocity.y = Math.max(velocity.y, THROWN_LIFT * force);
     this.player.onGround = false;
   }
 

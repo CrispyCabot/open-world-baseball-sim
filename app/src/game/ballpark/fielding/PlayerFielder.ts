@@ -2,6 +2,7 @@ import type { ThrowMode } from '@owbs/shared';
 import * as THREE from 'three';
 import type { CameraRig } from '../../CameraRig.js';
 import type { Input } from '../../Input.js';
+import { JUMP_WINDOW } from '../../onFoot/leaps.js';
 import { toWorld } from '../field.js';
 import { throwTo } from './botThrows.js';
 import type { FielderController } from './FielderController.js';
@@ -19,8 +20,6 @@ const START_ELEVATION = 0.1;
 const PICK_SLACK = 1.5;
 const PICK_SPREAD = 0.07;
 const CHEST = 1.1;
-/** Seconds a jump press stays readable, longer than a frame. */
-const JUMP_WINDOW = 0.15;
 
 /**
  * The player as a fielder: the move keys or stick relative to the camera, sprint, dive and jump, and once the ball is

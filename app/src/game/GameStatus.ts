@@ -10,4 +10,6 @@ export interface GameStatus {
   boosting: boolean;
   /** The pizza being delivered: what it pays now and the seconds before that reaches nothing. */
   delivery: { payout: number; secondsLeft: number } | null;
+  /** True while on foot where jump and dive work, so touch shows Jump and Dive. */
+  leaps: boolean;
 }

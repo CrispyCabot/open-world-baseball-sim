@@ -195,6 +195,15 @@ export class Downtown {
     return THREE.MathUtils.clamp(Math.round((y - plan.frame.base) / INTERIOR_FLOOR), 0, Math.max(0, plan.floors.length - 1));
   }
 
+  /** True while a store's screen is open. */
+  get shopping(): boolean {
+    return this.screen !== null;
+  }
+
+  indoors(position: THREE.Vector3): boolean {
+    return this.locate(position) !== null;
+  }
+
   private locate(position: THREE.Vector3): BuildingPlan | null {
     return this.plans.find((plan) => inside(plan.frame, position.x, position.z)) ?? null;
   }
