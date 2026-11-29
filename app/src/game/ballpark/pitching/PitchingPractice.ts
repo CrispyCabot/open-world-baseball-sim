@@ -58,7 +58,7 @@ const COUNT_WORDS = ['', 'one', 'two', 'three'];
 
 const lerp = THREE.MathUtils.lerp;
 
-function swingPose(p: number): BatPose {
+export function swingPose(p: number): BatPose {
   if (p <= 0) return { angle: STANCE_ANGLE, lift: 1 };
   if (p < CONTACT_AT) return { angle: lerp(STANCE_ANGLE, 0, p / CONTACT_AT), lift: lerp(1.15, 0.1, p / CONTACT_AT) };
   const after = Math.min(1, (p - CONTACT_AT) / (1 - CONTACT_AT));
@@ -70,7 +70,7 @@ function viewFrom(mound: number): THREE.Vector3 {
 }
 
 /** From behind the mound in use, the field of view narrowed or widened so the plate looks the same size on every infield. */
-function pitcherView(): CameraView {
+export function pitcherView(): CameraView {
   const from = viewFrom(MOUND);
   const regulation = viewFrom(MOUND / INFIELD_SCALE).distanceTo(ZONE_AIM);
   const half = Math.atan((Math.tan(THREE.MathUtils.degToRad(PITCHER_VIEW_FOV / 2)) * regulation) / from.distanceTo(ZONE_AIM));

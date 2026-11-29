@@ -9,6 +9,7 @@ import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { PitchingBoard } from './ui/PitchingBoard.js';
+import { GameScoreboard } from './ui/GameScoreboard.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
@@ -531,7 +532,9 @@ export function App() {
       {playing && arrived && !notice && <div className="game__notice">{arrived}</div>}
       {playing && training?.station && <TrainingPanel hud={training} touch={touchDevice} useKey={useKey} />}
       {playing && statToast && <div className="game__stat-toast">{statToast}</div>}
-      {playing && park?.pitching && game && <PitchingBoard hud={park.pitching} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />}
+      {playing && (park?.pitching || park?.game) && game && (
+        <PitchingBoard hud={park.pitching} board={park.game ? <GameScoreboard hud={park.game} /> : undefined} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />
+      )}
       {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' || ruling === 'STRIKEOUT' ? 'out' : 'safe'}`}>{ruling}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">

@@ -1,4 +1,5 @@
 import type { BoardOption } from './BoardOption.js';
+import type { PracticeGameHud } from '../practiceGame/PracticeGameHud.js';
 import type { PitchingHud } from './pitching/PitchingHud.js';
 
 /** What the page overlay shows for the ballpark. */
@@ -28,6 +29,8 @@ export interface BallparkHud {
   rulingId: number;
   /** The scoreboard and pitch picker while pitching practice runs, else null. */
   pitching: PitchingHud | null;
+  /** The practice game's scoreboard while one is on or showing its final score, else null. */
+  game: PracticeGameHud | null;
   /** Goes up each time the board's Ballpark management option is picked, which opens the management screen. */
   manageId: number;
 }

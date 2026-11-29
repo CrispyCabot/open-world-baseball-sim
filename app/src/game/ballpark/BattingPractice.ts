@@ -12,28 +12,18 @@ import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
 import type { Pitch } from './Pitch.js';
 import { PITCHES, PITCH_STEP, pathAt, pitchFromMound } from './pitching.js';
+import { PlayerSwing, swingAtPitch } from './PlayerSwing.js';
 import { StrikeZoneView } from './StrikeZoneView.js';
-import { TIMING_WINDOW, batContact } from './swing.js';
-import { ZONE } from './zone.js';
 
-const SWING_TIME = 0.3;
-const CONTACT_AT = 0.4;
-const RECOVER_TIME = 0.6;
 const WINDUP_TIME = 1.1;
 const RELEASE_AT = 0.72;
 const BETWEEN_PITCHES = 1.2;
 const AFTER_HIT = 0.9;
 const MARKER_LEAD = 0.08;
 const MAX_PLAY = 5.5;
-const STANCE_ANGLE = -1.9;
-const AIM_RATE = 0.0015;
-const AIM_X = 0.6;
-const AIM_Y: [number, number] = [0.2, 1.45];
 const MPH = 2.23694;
 
 type Phase = 'idle' | 'windup' | 'pitch';
-
-const lerp = THREE.MathUtils.lerp;
 
 function describe(result: HitResult): string {
   const distance = `${feet(result.distance)} ft, ${Math.round(result.exitSpeed * MPH)} mph`;
@@ -73,8 +63,7 @@ export class BattingPractice {
   );
   private readonly fireworks = new Fireworks();
   private readonly zone = new StrikeZoneView();
-  private readonly aimPoint = new THREE.Vector2(0, (ZONE.bottom + ZONE.top) / 2);
-  private readonly swingAim = new THREE.Vector2();
+  private readonly swing = new PlayerSwing(() => chargeTime(this.level));
   private phase: Phase = 'idle';
   private clock = 0;
   private phaseAt = 0;
@@ -85,12 +74,6 @@ export class BattingPractice {
   private called = false;
   private hit: HitResult | null = null;
   private hitAt = 0;
-  private chargeAt: number | null = null;
-  private held = false;
-  private awaitingPress = false;
-  private swingAt: number | null = null;
-  private power = 0;
-  private contactChecked = false;
   private pending: [THREE.Vector3, BattedBall] | null = null;
 
   constructor() {
@@ -139,26 +122,16 @@ export class BattingPractice {
 
   /** Power while the swing is held: up to full over the load time, back down to nothing, and round again until let go. */
   get charge(): number | null {
-    if (this.chargeAt === null) return null;
-    const cycle = ((this.clock - this.chargeAt) / chargeTime(this.level)) % 2;
-    return cycle <= 1 ? cycle : 2 - cycle;
+    return this.swing.charge;
   }
 
   /** Moves the bat's sweet spot over the plate; dx and dy are screen movement (right and down). */
   aim(dx: number, dy: number) {
-    this.aimPoint.x = THREE.MathUtils.clamp(this.aimPoint.x - dx * AIM_RATE, -AIM_X, AIM_X);
-    this.aimPoint.y = THREE.MathUtils.clamp(this.aimPoint.y - dy * AIM_RATE, AIM_Y[0], AIM_Y[1]);
+    this.swing.aim(dx, dy);
   }
 
   centreAim() {
-    this.aimPoint.set(0, (ZONE.bottom + ZONE.top) / 2);
-  }
-
-  /** Back to the start once a pitch is done: the bat over the middle and no power, which takes a fresh press to load. */
-  private resetSwing() {
-    this.centreAim();
-    this.awaitingPress = this.held;
-    this.chargeAt = null;
+    this.swing.centreAim();
   }
 
   setActive(active: boolean) {
@@ -179,8 +152,8 @@ export class BattingPractice {
     this.clock += dt;
     this.fireworks.update(dt);
     this.zone.setVisible(batting);
-    this.zone.setAim(this.aimPoint);
-    const pose = this.updateSwing(batting, swinging);
+    this.zone.setAim(this.swing.aimPoint);
+    const pose = this.swing.update(this.clock, batting, swinging, (at, aim, power) => this.tryContact(at, aim, power));
     this.zone.setPower(this.charge);
     this.updatePlay(batting);
     this.updateBatted();
@@ -198,54 +171,16 @@ export class BattingPractice {
     this.callId++;
   }
 
-  private updateSwing(batting: boolean, swinging: boolean): BatPose {
-    this.held = swinging;
-    if (!batting) {
-      this.chargeAt = null;
-      this.swingAt = null;
-      return { angle: STANCE_ANGLE, lift: 1 };
-    }
-    if (!swinging) this.awaitingPress = false;
-    if (swinging && !this.awaitingPress && this.chargeAt === null && this.swingAt === null) this.chargeAt = this.clock;
-    if (!swinging && this.chargeAt !== null) {
-      this.power = Math.max(0.15, this.charge ?? 0);
-      this.chargeAt = null;
-      this.swingAt = this.clock;
-      this.swingAim.copy(this.aimPoint);
-      this.contactChecked = false;
-    }
-    const load = STANCE_ANGLE - 0.35 * (this.charge ?? 0);
-    if (this.swingAt === null) return { angle: load, lift: 1 + 0.15 * (this.charge ?? 0) };
-
-    const p = (this.clock - this.swingAt) / SWING_TIME;
-    if (!this.contactChecked && p >= CONTACT_AT) {
-      this.contactChecked = true;
-      this.tryContact(this.swingAt + SWING_TIME * CONTACT_AT);
-    }
-    if (p > 1 + RECOVER_TIME / SWING_TIME) {
-      this.swingAt = null;
-      return { angle: STANCE_ANGLE, lift: 1 };
-    }
-    const start = STANCE_ANGLE - 0.35 * this.power;
-    if (p < CONTACT_AT) return { angle: lerp(start, 0, p / CONTACT_AT), lift: lerp(1.15, 0.1, p / CONTACT_AT) };
-    if (p < 1) return { angle: lerp(0, 2.3, (p - CONTACT_AT) / (1 - CONTACT_AT)), lift: lerp(0.1, 0.9, (p - CONTACT_AT) / (1 - CONTACT_AT)) };
-    const back = (p - 1) / (RECOVER_TIME / SWING_TIME);
-    return { angle: lerp(2.3, STANCE_ANGLE, back), lift: lerp(0.9, 1, back) };
-  }
-
   /** squareAt is when the bat came through square; the ball's state at the contact plane decides the rest. */
-  private tryContact(squareAt: number) {
+  private tryContact(squareAt: number, aim: THREE.Vector2, power: number) {
     const { pitch } = this;
-    if (this.phase !== 'pitch' || !pitch || this.hitPitch || !Number.isFinite(pitch.crossAt)) return;
-    const timing = squareAt - (this.phaseAt + pitch.crossAt);
-    if (timing > TIMING_WINDOW) return;
+    if (this.phase !== 'pitch' || !pitch || this.hitPitch) return;
+    const met = swingAtPitch(pitch, squareAt - (this.phaseAt + pitch.crossAt), aim, power, this.stats.strength, this.shape);
+    if (!met) return;
     this.swung = true;
-    const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
-    const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);
-    const contact = batContact({ ball, velocity, aim: this.swingAim, timing, power: this.power, strength: this.stats.strength, bat: this.shape });
-    if (!contact) return;
+    if (!met.contact) return;
     this.hitPitch = true;
-    this.pending = [ball, contact];
+    this.pending = [met.ball, met.contact];
   }
 
   /** Plays out a decided contact once the pitch has actually reached the bat. */
@@ -338,7 +273,7 @@ export class BattingPractice {
           this.ball.visible = false;
           this.phase = 'idle';
           this.nextAt = this.clock + (played ? AFTER_HIT : BETWEEN_PITCHES);
-          this.resetSwing();
+          this.swing.reset();
         }
         break;
       }
