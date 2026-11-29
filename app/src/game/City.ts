@@ -47,6 +47,10 @@ function buildingTag(id: string): string {
   return `building:${id}`;
 }
 
+function entranceTag(id: string): string {
+  return `entrance:${id}`;
+}
+
 function inside(area: Area, x: number, z: number): boolean {
   return x > area.x0 && x < area.x1 && z > area.z0 && z < area.z1;
 }
@@ -172,7 +176,7 @@ export class City {
       mesh.instanceMatrix.needsUpdate = true;
     }
     for (const building of this.buildings) {
-      if (gone.has(blockTag(building.block.i, building.block.j))) collapse(this.baked.get(buildingTag(building.id)) ?? []);
+      if (gone.has(blockTag(building.block.i, building.block.j))) collapse(this.ownRanges(building.id));
     }
     const removed = blocks.flatMap((tag) => this.taggedColliders.get(tag) ?? []);
     for (const tag of blocks) this.taggedColliders.delete(tag);
@@ -209,10 +213,20 @@ export class City {
   openBuilding(id: string): THREE.Box3 | null {
     const building = this.buildings.find((candidate) => candidate.id === id);
     if (!building) return null;
-    const ranges = this.baked.get(buildingTag(id)) ?? [];
+    const ranges = this.ownRanges(id);
     if (!this.opened.has(id)) this.opened.set(id, ranges.map(({ mesh, start, count }) => (mesh.geometry.getAttribute('position').array as Float32Array).slice(start * 3, (start + count) * 3)));
     collapse(ranges);
     return building.collider;
+  }
+
+  /** The baked parts that go when a building opens: its box, its door and the dressing around its entrance. */
+  private ownRanges(id: string): BakedRange[] {
+    return [...(this.baked.get(buildingTag(id)) ?? []), ...(this.baked.get(entranceTag(id)) ?? [])];
+  }
+
+  /** Takes away the dressing around a solid building's door, for a landmark that puts its own front there. */
+  clearEntrance(id: string) {
+    collapse(this.baked.get(entranceTag(id)) ?? []);
   }
 
   /** Puts an opened building's own box and door back, unless its block has gone; returns its solid collider. */
@@ -220,7 +234,7 @@ export class City {
     const building = this.buildings.find((candidate) => candidate.id === id);
     const saved = this.opened.get(id);
     if (!building || !saved || this.cleared.has(blockTag(building.block.i, building.block.j))) return null;
-    (this.baked.get(buildingTag(id)) ?? []).forEach(({ mesh, start }, index) => {
+    this.ownRanges(id).forEach(({ mesh, start }, index) => {
       const position = mesh.geometry.getAttribute('position');
       const original = saved[index];
       if (!(position instanceof THREE.BufferAttribute) || !original) return;
@@ -561,7 +575,7 @@ export class City {
     );
     const decor = this.decorMaterial;
     for (const mesh of dressed.standing.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow);
-    for (const mesh of dressed.entrance.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow).userData.tag = buildingTag(id);
+    for (const mesh of dressed.entrance.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow).userData.tag = entranceTag(id);
     if (streets[0]?.awning) this.awned.add(id);
   }
 

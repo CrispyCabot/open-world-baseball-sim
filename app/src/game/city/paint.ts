@@ -54,10 +54,12 @@ export class ColorLayer {
   rect(x0: number, y0: number, x1: number, y1: number, bottom: Rgb, top: Rgb = bottom, alpha = 1) {
     const [a, b, c, d] = this.bounds(x0, y0, x1, y1);
     for (let y = b; y < d; y++) {
-      const color = mix(bottom, top, d - b > 1 ? (y - b) / (d - b - 1) : 0);
-      for (let x = a; x < c; x++) {
-        const i = (y * this.size + x) * 4;
-        for (let k = 0; k < 3; k++) this.data[i + k] = this.data[i + k]! + ((color[k] ?? 0) - this.data[i + k]!) * alpha;
+      const [r, g, bl] = mix(bottom, top, d - b > 1 ? (y - b) / (d - b - 1) : 0);
+      const data = this.data;
+      for (let i = (y * this.size + a) * 4, end = (y * this.size + c) * 4; i < end; i += 4) {
+        data[i] = data[i]! + (r - data[i]!) * alpha;
+        data[i + 1] = data[i + 1]! + (g - data[i + 1]!) * alpha;
+        data[i + 2] = data[i + 2]! + (bl - data[i + 2]!) * alpha;
       }
     }
   }
@@ -78,9 +80,12 @@ export class ColorLayer {
   /** Brightens and darkens single pixels a little, for the grain of a wall. */
   grain(seed: number, amount: number) {
     const random = createRandom(seed);
-    for (let i = 0; i < this.data.length; i += 4) {
+    const data = this.data;
+    for (let i = 0; i < data.length; i += 4) {
       const by = 1 + (random() - 0.5) * amount;
-      for (let k = 0; k < 3; k++) this.data[i + k] = Math.min(255, this.data[i + k]! * by);
+      data[i] = Math.min(255, data[i]! * by);
+      data[i + 1] = Math.min(255, data[i + 1]! * by);
+      data[i + 2] = Math.min(255, data[i + 2]! * by);
     }
   }
 
@@ -123,7 +128,11 @@ export class HeightLayer {
         const dx = ((at(x + 1, y) - at(x - 1, y)) * scaleX) / 2;
         const dy = ((at(x, y + 1) - at(x, y - 1)) * scaleY) / 2;
         const length = Math.hypot(dx, dy, 1);
-        data.set([((-dx / length) * 0.5 + 0.5) * 255, ((-dy / length) * 0.5 + 0.5) * 255, (0.5 / length + 0.5) * 255, 255], (y * size + x) * 4);
+        const i = (y * size + x) * 4;
+        data[i] = ((-dx / length) * 0.5 + 0.5) * 255;
+        data[i + 1] = ((-dy / length) * 0.5 + 0.5) * 255;
+        data[i + 2] = (0.5 / length + 0.5) * 255;
+        data[i + 3] = 255;
       }
     }
     return dataTexture(data, size, false);

@@ -175,7 +175,7 @@ function face(decor: Decor, plan: DressPlan, side: Side, entrance: Decor | null,
   }
   const balconies = kind === 'render' && floors >= 3 && look() < 0.35;
   const parity = Math.floor(look() * 2);
-  for (let n = 1; n < Math.min(floors, balconies ? 5 : 7); n++) {
+  for (let n = entrance ? 2 : 1; n < Math.min(floors, balconies ? 5 : 7); n++) {
     const pane = frameOf(n);
     if (!pane) continue;
     const [x0, x1, sill] = pane;
@@ -219,6 +219,30 @@ function entranceOf(decor: Decor, plan: DressPlan, width: number, look: Random, 
   }
   for (const at of [-1.3, 1.3]) sconce(decor, at, base + 1.9);
   if (width / 2 > 3.4 && look() < 0.5) for (const at of [-2.2, 2.2]) planter(decor, look, at, base);
+}
+
+/**
+ * The street front of a store or landmark around its real doorway: a striped awning under the sign when the door is a
+ * person's, lamps either side, a frame for a plain door, and planters where there is room clear of a drive-in door.
+ */
+export function storefront(
+  decor: Decor,
+  look: Random,
+  front: { width: number; base: number; door: { width: number; height: number }; color: string; sign: number; awning: boolean; frame: boolean; planters?: number | undefined },
+) {
+  const { width, base, door, color } = front;
+  const half = door.width / 2;
+  const driveIn = door.width >= 4;
+  if (front.frame) {
+    decor.box('detail', IRON, -half - 0.16, -half, base, base + door.height, -0.1, 0, 'wbt');
+    decor.box('detail', IRON, half, half + 0.16, base, base + door.height, -0.1, 0, 'wbt');
+    decor.box('detail', IRON, -half - 0.16, half + 0.16, base + door.height, base + door.height + 0.16, -0.1, 0, 'w');
+  }
+  const top = Math.min(front.sign - 0.05, base + door.height + 0.45);
+  if (front.awning && !driveIn && top - 0.45 > base + door.height - 0.1) awning(decor, color, -half - 0.9, half + 0.9, top, 1.2, 0.24, 0.2);
+  for (const side of [-1, 1]) sconce(decor, side * (half + 0.45), base + Math.min(door.height - 0.55, 2.1));
+  const at = half + (front.planters ?? (driveIn ? 1.7 : 1.3));
+  if (at + 0.6 < width / 2) for (const side of [-1, 1]) planter(decor, look, side * at, base);
 }
 
 /**

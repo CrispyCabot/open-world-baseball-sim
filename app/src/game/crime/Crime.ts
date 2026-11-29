@@ -13,7 +13,13 @@ import {
   type StreetVehicle,
 } from '@owbs/shared';
 import * as THREE from 'three';
+import { bake } from '../bake.js';
 import type { BuildingRecord } from '../buildings/BuildingRecord.js';
+import { hashString } from '../buildings/hash.js';
+import { Decor } from '../city/Decor.js';
+import { storefront } from '../city/exterior.js';
+import type { City } from '../City.js';
+import { createRandom } from '../random.js';
 import { frameGroup, frameOf, toWorld } from '../buildings/frame.js';
 import type { BuildingRegistry } from '../buildings/registry.js';
 import { letteredSign, SignAtlas } from '../buildings/SignAtlas.js';
@@ -100,6 +106,7 @@ export class Crime {
     private readonly announce: (text: string) => void,
     colliders: (x: number, z: number, reach: number) => THREE.Box3[],
     traffic: () => readonly Vehicle[],
+    private readonly city: City,
   ) {
     this.station = registry.all.find((record) => record.role === 'police') ?? null;
     this.shop = registry.all.find((record) => record.role === 'sketchy') ?? null;
@@ -477,6 +484,7 @@ export class Crime {
   /** Signs and a door on the two plain buildings, which stay the city's solid boxes. */
   private dress() {
     const atlas = new SignAtlas(2);
+    const dressing = new THREE.Group();
     for (const [record, text, plate] of [
       [this.station, 'Police', '#1d3f8f'],
       [this.shop, 'Sketchy Shop', '#4b2a6b'],
@@ -494,8 +502,15 @@ export class Crime {
       door.position.set(0, frame.base + 1.3, -0.03);
       door.rotation.y = Math.PI;
       front.add(door);
+      this.city.clearEntrance(record.id);
+      const decor = new Decor();
+      const look = createRandom(hashString(`${this.city.design.buildingSalt}:${record.id}:front`));
+      storefront(decor, look, { width: frame.width, base: frame.base, door: { width: 2.2, height: 2.6 }, color: plate, sign: frame.base + 3.05, awning: !this.city.hasAwning(record.id), frame: true });
+      dressing.add(frameGroup(frame).add(...decor.meshes(this.city.decorMaterial, this.city.lampMaterial)));
       this.group.add(front);
     }
+    bake(dressing);
+    this.group.add(dressing);
   }
 }
 
