@@ -669,7 +669,7 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     `grip` and returns the stance step (spot, heading, focus, the view from
     behind the catcher). `STANCE_PROMPT` is the shared prompt. Its `group` is in
     field space, so the owner's group must sit at `HOME`.
-  - `BattingPractice.ts`: the pitcher, the swing and play. Mouse movement
+  - `BattingPractice.ts`: the swing and the live play. Mouse movement
     (or touch drags) in the stance moves the aim (right and up on screen move
     the bat right and up). Holding the click (or Swing) loads power, which
     rises to full, falls back to nothing and keeps cycling until let go; the
@@ -679,9 +679,20 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     pitch is called with its speed and kind. Once a pitch is done (played as a
     hit, or at the backstop) the swing resets: the aim goes back to the zone's
     centre, any load is dropped and a held button has to be let go and pressed
-    again to load. The next pitch comes 0.9 s after
-    a hit (the batted ball keeps flying on its own clock) or 1.2 s after a
-    pitch reaches the backstop. `StrikeZoneView.ts` draws the zone outline,
+    again to load. The next pitch comes 1.2 s after a pitch reaches the
+    backstop or after the player steps back into the box from a play. Every ball in play is played out by a
+    `BattingDefence` (`ballpark/BattingDefence.ts`): a fresh `GameScore`
+    play from `setUpPlay` with the player as the batter and a free runner,
+    all nine bot fielders drawn by a `GameView` (the catcher hidden while
+    batting, the spare bot bat by the plate off), its pitcher's pose used
+    for the windup. It steps until `playOver`, says the call once
+    (`readOutcome`) and holds the last frame. `takeContact`, `takeEnded`,
+    `endPlay` and `stepIn` let `Ballpark` drop the bat at the plate on
+    contact (`batAtPlate`, which counts as holding it for stepping back in),
+    turn the camera toward first (`towardFirst`), and on Use anywhere on the
+    field (behind the backstop excluded, away from the racks) end the play
+    and put the player back in the stance; walking into the box once the
+    play is over does the same. `StrikeZoneView.ts` draws the zone outline,
     the bat icon (drawn from the `BatShape` via `setBat`, so touching it means contact,
     see-through so the pitch shows behind it), the pitch marker 0.08 s before
     the crossing, and the vertical power meter beside the zone on the -X side
@@ -762,10 +773,10 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   (paused or any other screen), `driving`, `delivering` (the pizza walk to the
   door), `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
   with the ball in hand, `fielding` while an attempt drives the body,
-  `batting` in the stance, `baserunning` while a practice game carries the
-  player round the bases, `board` while the board is open), else `indoors`
+  `batting` in the stance, `baserunning` while the player runs out a ball
+  in play in a game or batting practice, `board` while the board is open), else `indoors`
   (inside an enterable building downtown or the ballpark's hall of fame) or `onFoot`.
-  `leapsIn` is true only for `onFoot`, `indoors` and `fielding`; `Game` passes it to
+  `leapsIn` is true only for `onFoot`, `indoors`, `fielding` and `baserunning` (a dive is a slide); `Game` passes it to
   `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
   everywhere else, so those contexts keep the keys for their own meaning,
   such as Space as the handbrake) and to `GameStatus.leaps`, which shows the
@@ -902,6 +913,33 @@ itself is plain data.
   0.15 s, leads of 1.5 m) and umpires. `FielderState.stats` scales each
   fielder's run speed (Speed) and throw speed (Strength); `RunnerState.speed`
   is each runner's own pace.
+  - Runners. Bot runners run the track (`along`, metres round the bases) and
+    `position` follows it. A `free` runner (the player) is wherever the
+    player's feet are: `PlayerRunner` passes them as `RunnerIntent.at`,
+    `follow` moves `position` there and projects `along`, and the goal is
+    read from the movement (still under 0.6 m/s, heading within acos 0.3 of
+    a bag, jumps over 30 m/s ignored). `umpireFree` credits a bag when the
+    path since the last frame passes within `TOUCH_REACH` (half a bag plus
+    0.35 m, 0.7 m) of `touchPoint` (the drawn bag), only in order; after a
+    caught fly (`mustReturn`) `touched` steps back one bag per retouch to the
+    start bag. Outs: a holder within `TAG_REACH` (1 m) while off the bag; a
+    force when the holder is within `BAG_REACH` of the next bag before it is
+    touched (an out lifts the force on every runner ahead); doubled off when
+    the holder reaches the start bag first; out of the baseline when, once a
+    holder comes within `TAG_ATTEMPT` (3 m, released past 5 m), the runner
+    strays `LANE_WIDTH` (0.91 m) from the line from where they were to their
+    bag; passing the runner ahead by `PASS` (0.5 m). After touching first the
+    batter is `overrun`-protected (and counts as on the bag) until 1.5 m into
+    fair ground (`OVERRUN_LANE`). `onBag` is the runner standing on their
+    last bag and owning it (a shared bag is the lead runner's). `toBag`
+    (`diamond.ts`) is the distance to a bag for either kind, which
+    `botThrows` and the bots use.
+  - Home run trot: with a free runner in the play, `clearWall` (also when the
+    path ends beyond the wall) sets `homeRun` without scoring anyone; outs
+    stop, `GameFielderBot` stands down facing home, bot runners trot round
+    `TROT_GAP` (3 m) behind the runner ahead, everyone scores as they touch
+    home, and `settled` waits until every runner has scored. Without a free
+    runner a home run scores everyone at once as before.
   - Jump and dive are the shared on-foot moves from `onFoot/leaps.ts`
     (`FielderState` extends `LeapState`, timed on the play clock;
     `leapHeight` gives the analytic height), the same the player has walking
@@ -1096,8 +1134,9 @@ Nothing of it is saved, and it pays nothing.
 - `simulate.ts` sets a play up from the score on `FieldingPlay` (the nine of
   the fielding team as `GameFielderBot`s, or the player's own fielder at
   their position, and `GameRunnerBot`s for the batter and runners, the
-  player's runner at their Speed, driven by `running`, the `PlayerRunner`,
-  when given), says when a play is over (a home run, a dead foul, the third
+  player's runner free at their sprint speed when `running`, the
+  `PlayerRunner`, is given), says when a play is over (a home run once
+  `settled`, a dead foul, the third
   out, nobody left on the bases, or the ball held inside the infield edge,
   `bases.ts` `outfield`, 1.6 base paths, with nobody mid-throw and every
   runner still or on a bag, never `offBag`; 30 s at most) and
@@ -1128,21 +1167,16 @@ Nothing of it is saved, and it pays nothing.
   after a catch they retouch and go only if they beat the throw, a decision
   kept open while they stand on the bag (so they also advance on a throw
   elsewhere). They never pass the runner ahead.
-- `PlayerRunner` (one per game, `Ballpark.setPlayerRunner`, reset each
-  play) is the player on the bases: the batter heads for first, a forced
-  runner goes once the ball is on the ground, a runner still at their lead
-  steps back after a catch; forward (a key or the stick crossing halfway,
-  or the touch Advance button, `Input.pressRun`) takes the next base or one
-  more while running, back stops at the next base or returns to the last
-  one touched (the base itself when `mustReturn`). `FieldingPlay` no longer
-  lets a runner who must retouch touch a new base, so leaving early on a
-  caught fly never scores.
+- `PlayerRunner` is the player on the bases: it only carries the player's
+  feet in field space (`at`) into the play; every rule is in `FieldingPlay`.
+  `runningPrompt.ts` words the prompt from the runner (next bag, safe, must
+  retouch, overrun, the trot). There are no Advance or Back controls.
 - `PracticeGame` runs it pitch by pitch. The player always takes their own
   at-bats (the stance and swing of batting practice against a bot pitcher at
-  the batting difficulty; after contact they run with `PlayerRunner`, the
-  `baserunning` context and a high view, the prompt naming the forward and
-  back keys through `{advance}` and `{back}`, and touch showing Advance and
-  Back while `running`), every pitch while they are on base and, at
+  the batting difficulty; after contact `drivesBody` turns off, so `Game`
+  runs the ordinary on-foot movement and camera and `update` gets the
+  player's feet, which feed `PlayerRunner`; Use does nothing until the play
+  is over), every pitch while they are on base and, at
   pitcher, every pitch (pitching practice's controls at the pitching
   difficulty; after contact `MoundFielder` hands over to the player's fielder). Bot batters bat at the
   pitching difficulty against the player and at 75 against bot pitchers.
