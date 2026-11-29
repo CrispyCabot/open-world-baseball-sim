@@ -7,4 +7,6 @@ export interface PlotRow {
   price: number;
   owned: boolean;
   where: string;
+  /** What the player owns on the plot, by name, which has to be sold before the park grows into it. */
+  sellFirst: string[];
 }
