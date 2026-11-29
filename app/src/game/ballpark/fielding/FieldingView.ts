@@ -71,7 +71,6 @@ export class FieldingView {
     this.group.position.copy(HOME);
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
     this.ball.castShadow = true;
-    this.pitcher.root.position.copy(PITCHER);
     this.pitcher.root.rotation.y = Math.PI;
     this.runners[0]?.grip.add(this.bat);
 
@@ -110,6 +109,7 @@ export class FieldingView {
 
   /** Back to an empty field between attempts: the bat in the batter's hands and nothing in the air. */
   clear() {
+    this.pitcher.root.position.copy(PITCHER);
     this.runners[0]?.grip.add(this.bat);
     this.bat.position.set(0, 0, 0);
     this.bat.rotation.set(0, 0, 0);

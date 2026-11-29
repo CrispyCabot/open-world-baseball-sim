@@ -17,6 +17,7 @@ import {
   FIELD_SHAPE,
   FOUL_ANGLE,
   HOME,
+  INFIELD_SCALE,
   MOUND,
   fenceLine,
   foulPole,
@@ -49,6 +50,12 @@ export const SANDLOT_FIELD: FieldLook = {
 };
 
 const TRACK_WIDTH = 4.5;
+/** The infield's dirt on a regulation infield, in metres; each scales with the infield in use. */
+const INFIELD_ARC = 29;
+const DIRT_MOUND = 7.5;
+const MOUND_TOP = 3.4;
+const MOUND_FOOT = 3.9;
+const MOUND_BLOCK = 2.6;
 const BASE_PATH_WIDTH = 1.8;
 const BASE_CUTOUT = 2.7;
 const HOME_CIRCLE = 4;
@@ -173,7 +180,7 @@ export class BallparkField {
 
   private buildGround() {
     const mound = new THREE.Vector2(0, MOUND);
-    const reach = 29;
+    const reach = INFIELD_ARC * INFIELD_SCALE;
     const along = (side: number) => {
       const b = 2 * mound.y * Math.cos(FOUL_ANGLE);
       const t = (b + Math.sqrt(b * b + 4 * (reach * reach - mound.y * mound.y))) / 2;
@@ -193,13 +200,14 @@ export class BallparkField {
     if (this.look.infield === 'grass') this.buildCutouts();
     else {
       this.patch(infield, this.dirt);
-      this.patch(this.circle(0, MOUND, 7.5), this.dirt);
+      this.patch(this.circle(0, MOUND, DIRT_MOUND * INFIELD_SCALE), this.dirt);
     }
     const path = (ENTRANCE[0] + ENTRANCE[1]) / 2;
     this.strip(new THREE.Vector2(path, BACKSTOP_Z + 1.5), new THREE.Vector2(path, BACKSTOP_Z - 3), 3, this.dirt, GROUND_Y);
 
-    this.mesh(new THREE.CylinderGeometry(3.4, 3.9, 0.25, 40), this.dirt, 0, 0.125, MOUND, false);
-    this.solid(-2.6, MOUND - 2.6, 2.6, MOUND + 2.6, 0.25);
+    const block = MOUND_BLOCK * INFIELD_SCALE;
+    this.mesh(new THREE.CylinderGeometry(MOUND_TOP * INFIELD_SCALE, MOUND_FOOT * INFIELD_SCALE, 0.25, 40), this.dirt, 0, 0.125, MOUND, false);
+    this.solid(-block, MOUND - block, block, MOUND + block, 0.25);
     this.mesh(new THREE.BoxGeometry(0.9, 0.04, 0.22), this.chalk, 0, 0.26, MOUND, false);
 
     const plate = new THREE.Shape([
@@ -241,13 +249,13 @@ export class BallparkField {
   private buildCutouts() {
     const corner = BASE_PATH * Math.SQRT1_2;
     const bases = [new THREE.Vector2(0, 0), new THREE.Vector2(-corner, corner), new THREE.Vector2(0, corner * 2), new THREE.Vector2(corner, corner)];
-    const radius = (n: number) => (n === 0 ? HOME_CIRCLE : BASE_CUTOUT);
+    const radius = (n: number) => (n === 0 ? HOME_CIRCLE : BASE_CUTOUT) * INFIELD_SCALE;
     bases.forEach((base, n) => {
       const next = bases[(n + 1) % bases.length] ?? base;
-      this.strip(base, next, BASE_PATH_WIDTH, this.dirt, GROUND_Y);
+      this.strip(base, next, BASE_PATH_WIDTH * INFIELD_SCALE, this.dirt, GROUND_Y);
       this.patch(this.circle(base.x, base.y, radius(n)), this.dirt);
     });
-    this.patch(this.circle(0, MOUND, GRASS_MOUND), this.dirt);
+    this.patch(this.circle(0, MOUND, GRASS_MOUND * INFIELD_SCALE), this.dirt);
     if (this.look.edgeGlow) this.buildEdgeGlow(this.look.edgeGlow, bases, radius);
   }
 
@@ -258,11 +266,11 @@ export class BallparkField {
     const ring = (x: number, z: number, r: number) =>
       this.mesh(new THREE.RingGeometry(r, r + width, 48).rotateX(-Math.PI / 2), glow, x, GROUND_Y + 0.006, z, false);
     bases.forEach((base, n) => ring(base.x, base.y, radius(n)));
-    ring(0, MOUND, GRASS_MOUND);
+    ring(0, MOUND, GRASS_MOUND * INFIELD_SCALE);
     bases.forEach((base, n) => {
       const next = bases[(n + 1) % bases.length] ?? base;
       const along = next.clone().sub(base).normalize();
-      const across = new THREE.Vector2(-along.y, along.x).multiplyScalar(BASE_PATH_WIDTH / 2 + width / 2);
+      const across = new THREE.Vector2(-along.y, along.x).multiplyScalar((BASE_PATH_WIDTH * INFIELD_SCALE) / 2 + width / 2);
       for (const sign of [-1, 1]) {
         const from = base.clone().addScaledVector(along, radius(n) + width).addScaledVector(across, sign);
         const to = next.clone().addScaledVector(along, -radius((n + 1) % bases.length) - width).addScaledVector(across, sign);

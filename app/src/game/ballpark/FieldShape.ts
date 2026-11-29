@@ -1,4 +1,4 @@
-/** The walls round the field of play, in metres from home plate. Infinity leaves a wall out. */
+/** The walls round the field of play and the size of the infield, in metres from home plate. Infinity leaves a wall out. */
 export interface FieldShape {
   /** To the outfield fence in straight-away centre field. */
   centre: number;
@@ -8,4 +8,6 @@ export interface FieldShape {
   sideWall: number;
   /** Side walls running alongside each foul line, this far off it. */
   foulWidth: number;
+  /** The base path; the mound, the infield's dirt and the fielders' spots scale with it from a regulation 90 ft. */
+  bases: number;
 }

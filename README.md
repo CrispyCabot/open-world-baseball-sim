@@ -38,7 +38,10 @@ School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
 blocks either side for a 400 ft centre field; every level paints its true
-fence distances on the outfield wall), and adds lights (with a switch
+fence distances on the outfield wall; the infield grows too, from 60 ft bases
+at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
+110 ft in the Space Leagues, with the mound, the fielders and every practice
+moving with it), and adds lights (with a switch
 by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at

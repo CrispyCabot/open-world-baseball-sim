@@ -8,7 +8,7 @@ import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BallKind } from './BallState.js';
 import type { CatchZone } from './CatchZone.js';
-import { BAG_REACH, BASES_ROUND, alongBases, bagPoint } from './diamond.js';
+import { BAG_REACH, alongBases, bagPoint, basesRound } from './diamond.js';
 import type { FielderController } from './FielderController.js';
 import type { FielderIntent } from './FielderIntent.js';
 import type { FielderState } from './FielderState.js';
@@ -358,8 +358,8 @@ export class FieldingPlay {
       if (runner.out || runner.scored) continue;
       runner.scored = true;
       runner.touched = 4;
-      runner.along = BASES_ROUND;
-      runner.goal = BASES_ROUND;
+      runner.along = basesRound();
+      runner.goal = basesRound();
       state.runs++;
       this.record({ kind: 'score', runner: runner.base, base: 4 });
     }
@@ -444,7 +444,7 @@ export class FieldingPlay {
         runner.forced = false;
         if (next >= 4) {
           runner.scored = true;
-          runner.along = BASES_ROUND;
+          runner.along = basesRound();
           state.runs++;
           this.record({ kind: 'score', runner: runner.base, base: 4 });
         } else this.record({ kind: 'safe', runner: runner.base, base: next });

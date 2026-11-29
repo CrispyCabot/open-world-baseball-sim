@@ -1,17 +1,17 @@
-import { BASE_PATH } from '../field.js';
+import { BASE_PATH, INFIELD_SCALE } from '../field.js';
 import type { PlayState } from './PlayState.js';
 import type { RunnerController } from './RunnerController.js';
 import type { RunnerIntent } from './RunnerIntent.js';
 import type { RunnerState } from './RunnerState.js';
 
-/** The ball is in the outfield past this many metres from home, which is when runners take an extra base. */
+/** The ball is in the outfield past this many metres from home on a regulation infield, scaled with the one in use; runners then take an extra base. */
 const DEEP = 40;
 const EXTRA_BASES = 1;
 /** Metres off the bag a runner strays while a fly is up, close enough to get back on a catch. */
 const OFF_ON_FLY = 4;
 
 function deep(play: PlayState): boolean {
-  return Math.hypot(play.ball.position.x, play.ball.position.z) > DEEP;
+  return Math.hypot(play.ball.position.x, play.ball.position.z) > DEEP * INFIELD_SCALE;
 }
 
 /**
