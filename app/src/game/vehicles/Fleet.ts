@@ -82,9 +82,10 @@ export class Fleet {
   /** Every vehicle in the order the seeded layout made it, so its index is a stable id across loads. */
   private readonly ordered: Vehicle[] = [];
   private readonly mesh: FleetMesh;
-  private readonly random = createRandom(9031);
+  private readonly random: Random;
 
-  constructor() {
+  constructor(seed: number) {
+    this.random = createRandom(seed);
     for (const [curb, kinds] of SHOWCASE) this.fillCurb(curb, kinds);
     const curbs = everyCurb();
     for (const curb of curbs.filter(inCore)) this.fillCurb(curb, null);

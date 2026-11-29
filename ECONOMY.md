@@ -166,8 +166,14 @@ door (`homePrice` and `HOME_TIER_SPECS` in `packages/shared/src/homes.ts`).
 | Comfortable | 40% | 2 | Wood floors, a bigger bed and TV, a dining table, warmer lights and a workbench |
 | Luxury | 100% | 4 | Dark wood and stone, a kitchen island, a king bed, a cinema screen, cove lighting and a showroom garage |
 
-Spots are capped by what the garage holds (2 to 6). Homes earn nothing and are
-not sold back.
+Spots are capped by what the garage holds (2 to 6). Homes earn nothing.
+Selling a home from its keypad screen refunds everything spent on it (the
+price plus every upgrade), the same rule as stores; its garage must be empty.
+
+In a random city, stores and homes can stand on ballpark plots. A plot cannot
+be bought, and the tier that grows into it cannot be built, while the player
+owns a store or home there, so selling them (at the full refund above) comes
+first. Growing the park tears down every store and home on the plot.
 
 ## Services
 

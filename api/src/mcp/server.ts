@@ -67,6 +67,8 @@ function describeProfile(p: Profile) {
   return {
     ...describeSummary(p),
     createdAt: p.createdAt,
+    citySeed: snapshot.citySeed ?? null,
+    city: (snapshot.citySeed ?? null) === null ? 'The classic city, from before random maps' : 'A random city, fixed for this profile by its seed',
     owned: snapshot.owned,
     specialCarsBought: snapshot.specialCars ?? [],
     notOwned: PROPERTIES.filter((property) => !snapshot.owned.includes(property)),
@@ -131,7 +133,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: its game mode (Sandbox or Standard), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },

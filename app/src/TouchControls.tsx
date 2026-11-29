@@ -7,7 +7,7 @@ const STICK_RADIUS = 46;
 const TAP_MOVE = 10;
 const TAP_TIME = 350;
 
-export function TouchControls({ input, batting, boost, leaps, driving, throwing, picking, pitching, running }: TouchControlsProps) {
+export function TouchControls({ input, batting, boost, leaps, driving, headlights, throwing, picking, pitching, running }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -210,6 +210,11 @@ export function TouchControls({ input, batting, boost, leaps, driving, throwing,
             onPointerCancel={() => (input.touchBrake = false)}
           >
             Brake
+          </button>
+        )}
+        {driving && (
+          <button type="button" className={`touch-button${headlights ? ' touch-button--active' : ''}`} {...pressHandlers(() => input.pressHeadlights())}>
+            Lights
           </button>
         )}
       </div>

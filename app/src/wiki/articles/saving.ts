@@ -43,6 +43,7 @@ export function savingArticle(): WikiArticle {
         blocks: [
           list(
             'Your money, game mode, stats, look and controls, and your career home runs and longest home run.',
+            'The seed of your city, so the profile always loads the same random city.',
             'Everything you own: the ballpark with its tier, plots and facilities, stores with their stock and upgrades, the cars you bought and how they look, the super car, your homes with their tiers, and the pizza job.',
             'Your practice time, each practice\'s difficulty and the throwing mode.',
             'Where you are, the vehicle you are in, and the vehicles you have driven or hit, damage included.',
