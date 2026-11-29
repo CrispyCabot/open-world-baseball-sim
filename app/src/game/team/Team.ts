@@ -3,7 +3,6 @@ import {
   MAX_LEVEL,
   MOMENTUM,
   ROSTER_POSITIONS,
-  SCHEDULE,
   SEASON_INNINGS,
   SEASON_LAST_INNING,
   SEASON_WIN_PRIZES,
@@ -149,13 +148,14 @@ export class Team {
     this.runner.work(budgetMs);
   }
 
-  /** Drops booked games of an old season or already played, and books your next game in the next free slot. */
+  /** Drops booked games of an old season or already played, and books your next game on a later day than the last. */
   private book() {
     const { season, seasons } = this;
     this.schedule.removeWhere((game) => game.kind === 'season' && (game.season !== seasons || !season || !!this.gameOf(game.key)?.result));
     const key = this.nextKey;
-    if (key === null || this.simulated || this.running.has(key) || this.schedule.seasonSlot(seasons, key)) return;
-    this.schedule.book({ kind: 'season', start: this.schedule.slotFrom(SCHEDULE.seasonLead), key, season: seasons });
+    if (!season || key === null || this.simulated || this.running.has(key) || this.schedule.seasonSlot(seasons, key)) return;
+    const first = key !== 'playoff' && season.games.every((game) => !mine(game) || !game.result);
+    this.schedule.book({ kind: 'season', start: this.schedule.seasonStart(seasons, key, first), key, season: seasons });
   }
 
   /** Your next game's booking, or null while none is booked. */
@@ -172,7 +172,9 @@ export class Team {
 
   /** A booked game left unplayed past its window is simulated, so the season's rules, prizes and momentum still hold. */
   missed(slot: SeasonSlot) {
-    if (slot.season !== this.seasons || slot.key !== this.nextKey || this.busy) return;
+    if (slot.season !== this.seasons || slot.key !== this.nextKey) return;
+    this.schedule.seasonPlayed(slot);
+    if (this.busy) return;
     this.queuedAt = null;
     const next = this.nextGame();
     if (next) this.announce(`You missed ${next.title.toLowerCase()} against the ${next.opponent}: it is simulated`);
@@ -317,6 +319,8 @@ export class Team {
     const game = this.gameOf(key);
     if (!season || !roster || !game || game.result) return;
     if (mine(game)) {
+      const booked = this.schedule.seasonSlot(this.seasons, key);
+      if (booked) this.schedule.seasonPlayed(booked);
       this.schedule.removeWhere((booked) => booked.kind === 'season' && booked.key === key);
       this.schedule.settle();
     }

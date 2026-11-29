@@ -6,12 +6,19 @@ const finite = z.number().finite();
 /** Hours of the day a game can be booked at; the night ones only when the ballpark has its lights. */
 export const GAME_SLOTS = { day: [10, 13, 16], night: [19, 21] } as const;
 
+/** The hour a season game is booked at by preference: one a day, at night once the ballpark has its lights. */
+export const SEASON_HOURS = { day: 16, night: 19, dayGame: 13 } as const;
+
 /** Booking and missing games, in game hours; a game hour is a real minute at 1x. */
 export const SCHEDULE = {
   /** From a scout's offer to the soonest start. */
   scoutLead: 2,
   /** From booking a season game to the soonest start. */
   seasonLead: 1,
+  /** Share of the gaps between your season games that skip a day, a rest day with no season game. */
+  restChance: 0.3,
+  /** Share of season games under the lights played in the day instead, at the day game hour. */
+  dayGameChance: 0.25,
   /** Booked games keep this far apart, about as long as a seven inning game runs at 1x. */
   gap: 6,
   /** After the start, or after the game before it ended, a game not started is missed. */
@@ -54,5 +61,7 @@ export const scheduleStateSchema = z.object({
   nextId: z.number().int().min(0).default(0),
   /** Game seconds since the first day's midnight before another scout can come. */
   nextScoutAt: finite.min(0).default(0),
+  /** The game day of the last season game played, so the next is on a later day; null before any, as in older saves. */
+  lastSeasonDay: z.number().int().min(0).nullable().default(null),
 });
 export type ScheduleState = z.infer<typeof scheduleStateSchema>;

@@ -75,8 +75,9 @@ Management's Team tab (or at the executive offices' desk) you recruit new
 players at higher levels, pay to train the ones you have, and start a season:
 your team and three bot teams, each meeting the others twice (six games each),
 then one playoff between the two best records (run differential, then a coin,
-breaks ties). Season games are seven innings with extra innings, each booked
-on your schedule for a time of day; once it comes up, walk onto the field to
+breaks ties). Season games are seven innings with extra innings, booked
+on your schedule at most one a game day (4 PM, or 7 PM under lights), with
+an occasional rest day between; once one comes up, walk onto the field to
 play it at the position of your choice, with the same Play entire game switch
 as the practice game, or simulate it, and a game left unplayed too long is
 simulated for you. Wins and championships pay prizes ($40,000 a win at the
