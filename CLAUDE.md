@@ -343,10 +343,27 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   an 8 ft outfield fence, side fences, a 6 m backstop, the board, the bat
   rack) in field space (`field.ts`: origin at
   home, +Z to centre field, +X to third base) and new pieces such as stands
-  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius)
+  or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius at regulation)
   are drawn larger than regulation so they read from the game camera; first
   and third sit wholly in fair territory with an edge on the foul line and
-  their outer corner at the 90 ft mark.
+  their outer corner at the base path's mark.
+  - The infield's size is the live shape's `bases` (the base path): Sandlot
+    60 ft, High School 70, College 80, Minor and Major Leagues 90, Space
+    Leagues 110. `setFieldShape` sets the live `BASE_PATH`, `INFIELD_SCALE`
+    (against regulation's 90 ft, `REGULATION_BASES`), `MOUND` (60.5 ft at
+    regulation, about 74 ft at 110) and moves `PITCHER` and `SHORTSTOP` in
+    place; it returns true when the size changed, and Ballpark Management then
+    stops every practice (`Ballpark.stopPractices`). `BallparkField` scales the
+    infield arc (95 ft from the rubber at regulation), the mound, the base
+    paths and cut-outs and the home circle by `INFIELD_SCALE`, and so does the
+    minimap. The plate, the batter's boxes and the stance stay regulation,
+    since the batter, the bat's reach and the strike zone do not change.
+    `pitchRelease` is the release point off the mound in use, and
+    `pitchFromMound` (`pitching.ts`) throws every mound pitch (batting,
+    fielding and pitching practice) from it at the planned speed times
+    `INFIELD_SCALE`, so a pitch takes as long to reach the plate on any field
+    and each difficulty plays the same (the bot batter's first expected speed
+    scales too).
   - The fence follows the live `FIELD_SHAPE` (`FieldShape`: centre and line
     depths, a side wall's half width and how far the walls along the foul
     lines stand off them; `Infinity` leaves a wall out), set by
@@ -531,11 +548,11 @@ itself is plain data.
   `throws.ts`'s `aimThrow` (the low arc arriving at 1.3 m over a target, with
   drag) and `throwToward` exist only for bots and automatic throws.
 - Bots: `CoverBot` plays any infielder or the catcher. It sets up at its
-  `SPOTS` spot (`positions.ts`; the catcher crouched behind the plate) and,
+  `spotFor` spot (`positions.ts`, read live from the infield in use; the catcher crouched behind the plate) and,
   at contact, covers the base `coverFor` gives: first, third and home always;
   the second baseman takes second on balls to the left side (+X, toward
   third), the shortstop on balls to the right, read where the ball first
-  passes 15 m out. A fielder with nothing to cover holds the spot and takes
+  passes 15 m out (on a regulation infield, scaled with the one in use). A fielder with nothing to cover holds the spot and takes
   no part. Covering fielders let the batted ball go by (`fieldBatted` false;
   practice keeps every batted ball for the player) and catch throws; they
   shift up to 1.2 m along the bag to meet one. With the ball, `chooseThrow`
@@ -644,9 +661,13 @@ itself is plain data.
   the exit speed for the height crossing the live wall; the ball to rob gets
   2 degrees more launch at a time (up to 55) until it takes as long to reach
   the wall as the fielder needs to sprint there plus 1 s, so deeper walls
-  still leave time. It has no circle. `diamond.ts` holds base points, `alongBases` and
-  the first bag and first baseman's spot; `positions.ts` the set-up spots,
-  `coverSpot` and `coverFor`.
+  still leave time. It has no circle. `diamond.ts` holds base points, `alongBases`,
+  `basesRound` and the first bag and first baseman's spot (`firstBag`,
+  `firstBaseman`), all read from the live `BASE_PATH`; `positions.ts` the
+  set-up spots (`spotFor`: the infielders scale from their regulation spots),
+  `coverSpot` and `coverFor`. The grounders' spread scales with the infield
+  and their speeds do not, nor do runner speeds, so a bigger infield gives
+  the fielder, the throw and the runner more time, as on a real one.
 - `FieldingPractice` runs attempts: set up (the player on the spot facing
   home, the drill's bots on theirs), wind up, pitch, contact (a zoned fly's
   circle shows after its delay until the ball is caught or lands), live
@@ -704,10 +725,12 @@ through the fielding controllers, so either can later be a bot or the player.
   field shape) against an imagined nine-man defence: caught in the air (a
   foul only on a pop-up), thrown out at first against a 4.1 s runner, an
   infield single, or a single, double or triple by where and when an
-  outfielder gets to it; over the fence is a home run.
+  outfielder gets to it; over the fence is a home run. The infielders stand at
+  the live `spotFor` spots and the runner's times scale with `INFIELD_SCALE`.
 - `PitchingPractice` runs it: the player stands on the mound (`BallparkStep.
   body`) with the camera behind them looking in at the zone
-  (`CameraView.fov` narrows the lens; the live ball gets a high view from
+  (`CameraView.fov` narrows the lens, more on a longer mound so the plate
+  looks the same size on every infield; the live ball gets a high view from
   behind home), a crouched catcher and three bot batters taking turns in the
   box. `TargetView` draws the zone, the gold reticle, the intended spot, a
   power meter and a time fuse on the contact plane, and marks the last pitch.
@@ -732,7 +755,8 @@ through the fielding controllers, so either can later be a bot or the player.
   (`ManagementAction`), which returns the note to show. Close or Esc returns to play.
 - `BallparkManagement.ts` owns the state and rebuilds the park on every
   change: it calls `setFieldShape` with the tier's `shape` (an exported
-  `let` in `field.ts`, so `flight.ts` and fielding read the new fence),
+  `let` in `field.ts`, so `flight.ts` and fielding read the new fence and
+  infield),
   restyles `BallparkField` with the tier's
   `FieldLook` (swapping its colliders in the grid), clears the city blocks of
   every tier built so far (`TIER_EXPANSIONS`), builds the stadium and the owned

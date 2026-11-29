@@ -229,7 +229,7 @@ export class BallparkManagement {
   private rebuild() {
     const look = TIER_LOOKS[this.tier];
     const has = (facility: Facility) => this.facilities.has(facility) && facilityAllowed(facility, this.tier);
-    setFieldShape(look.shape);
+    if (setFieldShape(look.shape)) this.ballpark.stopPractices();
     const field = this.ballpark.restyleField(look.field, !has('dugouts'));
     this.grid.remove(field.removed);
     this.grid.add(field.added);

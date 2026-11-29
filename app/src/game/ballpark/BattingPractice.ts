@@ -6,12 +6,12 @@ import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
 import { BatShape } from './BatShape.js';
 import { batScale, chargeTime, planPitch } from './difficulty.js';
-import { HOME, MOUND, PITCHER, feet, fenceReach } from './field.js';
+import { HOME, PITCHER, feet, fenceReach } from './field.js';
 import { Fireworks } from './Fireworks.js';
 import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
 import type { Pitch } from './Pitch.js';
-import { PITCHES, PITCH_STEP, pathAt, throwPitch } from './pitching.js';
+import { PITCHES, PITCH_STEP, pathAt, pitchFromMound } from './pitching.js';
 import { StrikeZoneView } from './StrikeZoneView.js';
 import { TIMING_WINDOW, batContact } from './swing.js';
 import { ZONE } from './zone.js';
@@ -75,7 +75,6 @@ export class BattingPractice {
   private readonly zone = new StrikeZoneView();
   private readonly aimPoint = new THREE.Vector2(0, (ZONE.bottom + ZONE.top) / 2);
   private readonly swingAim = new THREE.Vector2();
-  private readonly release = new THREE.Vector3(0.35, PITCHER.y + 1.75, MOUND - 0.9);
   private phase: Phase = 'idle';
   private clock = 0;
   private phaseAt = 0;
@@ -165,6 +164,7 @@ export class BattingPractice {
   setActive(active: boolean) {
     this.active = active;
     this.pitcher.root.visible = active;
+    this.pitcher.root.position.copy(PITCHER);
     this.phase = 'idle';
     this.nextAt = this.clock + BETWEEN_PITCHES;
     this.ball.visible = false;
@@ -285,7 +285,7 @@ export class BattingPractice {
 
   private throwNext() {
     const plan = planPitch(this.level);
-    this.pitch = throwPitch(plan.kind, plan.fastball, this.release, plan.target);
+    this.pitch = pitchFromMound(plan.kind, plan.fastball, plan.target);
     this.swung = false;
     this.hitPitch = false;
     this.pending = null;
