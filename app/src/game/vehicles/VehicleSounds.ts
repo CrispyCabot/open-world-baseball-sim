@@ -18,9 +18,11 @@ const ENGINES: Readonly<Record<VehicleKind, readonly [loop: string, revs: number
   bus: ['vehicles.engine.bus', 1.5, 4],
   semi: ['vehicles.engine.semi', 1.3, 8],
   semiTrailer: ['vehicles.engine.semi', 1.3, 8],
+  towTruck: ['vehicles.engine.boxTruck', 1.7, 6],
+  starter: ['vehicles.engine.sedan', 2.6, 4],
   superCar: ['vehicles.engine.superCar', 2.8, 7],
 };
-const BEEPERS: ReadonlySet<VehicleKind> = new Set(['boxTruck', 'bus', 'semi']);
+const BEEPERS: ReadonlySet<VehicleKind> = new Set(['boxTruck', 'bus', 'semi', 'towTruck']);
 const START_AFTER = 0.5;
 const ENGINE_AFTER = 1.05;
 const REVERSE_TOP = 8;

@@ -5,7 +5,8 @@ A third-person open-world city game in the browser, served at
 moving vehicles), drive any parked vehicle
 (or the super car, sold at the car dealership's main display, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
-smoke, catch fire and explode), and take batting practice at the ballpark south
+smoke, catch fire and explode; tow trucks come for the wrecks, and traffic
+pulls over to park and refill the curbs), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
@@ -127,7 +128,8 @@ walls run low, even while you are away.
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
 a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,
-tows in and rebuilds a wrecked super car and customizes the cars you own (paint
+rebuilds your wrecked cars or buys back ones a tow truck took (for half what
+the car is worth) and customizes the cars you own (paint
 colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
 wheels and rim colour, ride height, window tint and underglow, shown live on the
 car and paid per change); Misters Pizza (look for the black and white dog with a slice) hires
@@ -139,13 +141,15 @@ for a fee per session before you own the ballpark's free ones. Every store
 shows on the city map. Every other city building is for sale as a home: E at
 its front door shows the price (bigger and nearer the park costs more). A home
 opens with a roll-up garage door you drive through onto marked parking spots,
-and a car left there stays there; the elevator goes up to a living room with a
+and a car left there stays there and becomes yours; the elevator goes up to a living room with a
 kitchen, bed, sofa and TV, and the bed sleeps you through to morning while
 day and night is automatic. The keypad by the garage door upgrades it from
 Starter to Comfortable to Luxury, with nicer finishes, lights and furniture and
 more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map. Crime pays,
 for a while: T shoplifts a wall item or drives off a showroom car in any store
-you don't own, and stopping a car in traffic and pressing E steals it. The stolen
+you don't own, stopping a car in traffic and pressing E steals it, and so does
+driving off any parked car that is not yours (you start with your own beat-up
+Rustbucket across the road). The stolen
 value is heat, crimes stack, and up to five stars send more officers out of the
 city's one police station in tough police cars that drive fast and ram. On foot,
 an officer's touch tases you and you post bail (a share of your money) at the

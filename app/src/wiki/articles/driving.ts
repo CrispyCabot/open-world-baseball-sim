@@ -1,4 +1,4 @@
-import { SPECIAL_CAR_PRICES, formatMoney, gameModeRules } from '@owbs/shared';
+import { SPECIAL_CAR_PRICES, STARTER_CAR, formatMoney, gameModeRules } from '@owbs/shared';
 import { vehicleSpec } from '../../game/vehicles/kinds.js';
 import { list, table, text } from '../blocks.js';
 import { duration, keyFor, mph } from '../format.js';
@@ -16,12 +16,13 @@ export function drivingArticle({ controls, touch, mode }: WikiContext): WikiArti
     title: 'Driving',
     group: 'City',
     summary: 'Getting in, driving, drifting, boosting and the super car.',
-    keywords: ['car', 'vehicle', 'drive', 'drift', 'handbrake', 'boost', 'nitro', 'super car', 'truck', 'bus', 'semi', 'headlights', 'lights', 'night driving'],
+    keywords: ['car', 'vehicle', 'drive', 'starter', 'own car', STARTER_CAR.name.toLowerCase(), 'drift', 'handbrake', 'boost', 'nitro', 'super car', 'truck', 'bus', 'semi', 'headlights', 'lights', 'night driving'],
     sections: [
       {
         title: 'Getting in and out',
         blocks: [
-          text(`Walk up to a vehicle's cab and press ${touch ? 'Use' : key('use')} to drive it. Press it again to get out: on the driver's side when you are nearly stopped, or wherever there is room (the other side, behind, in front or on the roof). While a vehicle is on fire you can bail out at any speed and leave it rolling.`),
+          text(`Walk up to a vehicle's cab and press ${touch ? 'Use' : key('use')} to drive it. Press it again to get out: on the driver's side when you are nearly stopped, or wherever there is room (the other side, behind, in front or on the roof). While a vehicle is on fire you can bail out at any speed and leave it rolling. The prompt says whether the vehicle is yours or whether taking it is a theft.`),
+          text(`Every game starts with a car of your own, the ${STARTER_CAR.name}: a faded, rusty hatchback with a primer-grey bonnet and a roof rack, parked across the road from where you start. It is slow but it is yours, so driving it is never a crime. Any other car you park in your own garage becomes yours too.`),
         ],
       },
       {

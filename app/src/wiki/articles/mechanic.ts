@@ -1,4 +1,4 @@
-import { CAR_LOOK_FEES, CAR_LOOK_NAMES, CAR_LOOK_OWNER_SHARE, REPAIR, STORE_ECONOMY, formatMoney, rebuildPrice, type CarLook } from '@owbs/shared';
+import { CAR_LOOK_FEES, CAR_LOOK_NAMES, CAR_LOOK_OWNER_SHARE, REBUY, REPAIR, STARTER_CAR, STORE_ECONOMY, formatMoney, rebuildPrice, rebuyPrice, type CarLook } from '@owbs/shared';
 import { list, table, text } from '../blocks.js';
 import { keyFor, percent } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
@@ -32,20 +32,31 @@ export function mechanicArticle({ controls, touch }: WikiContext): WikiArticle {
     id: 'mechanic',
     title: 'The mechanic and car customization',
     group: 'Stores',
-    summary: 'Repairing vehicles, rebuilding a wrecked super car and doing up the cars you own.',
-    keywords: ['mechanic', 'garage', 'repair', 'fix', 'tow', 'rebuild', 'customize', 'paint', 'spoiler', 'wheels', 'tint', 'underglow', 'ride height', 'body kit'],
+    summary: 'Repairing vehicles, rebuilding or buying back your wrecked and towed cars, and doing up the cars you own.',
+    keywords: ['mechanic', 'garage', 'repair', 'fix', 'tow', 'rebuild', 'buy back', 'towed', 'customize', 'paint', 'spoiler', 'wheels', 'tint', 'underglow', 'ride height', 'body kit'],
     sections: [
       {
         title: 'Repairs',
         blocks: [
           text(`The mechanic is in a wide building next to the dealership, with a garage bay inside. Drive any damaged vehicle into the bay, stop, and press ${use} to fix it: ${formatMoney(REPAIR.perPoint)} for every point of health missing (${percent(REPAIR.ownerDiscount)} off for the mechanic's owner). It comes back to full health.`),
-          text(`A wreck is written off, except a special car you own: from the counter screen the mechanic tows it in from wherever it is and rebuilds it, for ${formatMoney(rebuildPrice(false))} (${formatMoney(rebuildPrice(true))} for the owner).`),
+          text(`A wreck is written off unless it is yours. A repair on one of your own cars never costs more than buying the same car back.`),
+        ],
+      },
+      {
+        title: 'Rebuilding and buying back your cars',
+        blocks: [
+          text(`When one of your cars is wrecked anywhere in the city, or a tow truck has taken it off the map, the mechanic's counter screen lists it. Pay and the same car, in its colour and with its look, waits in the bay as good as new.`),
+          list(
+            `The super car: towed in and rebuilt for ${formatMoney(rebuildPrice(false))} (${formatMoney(rebuildPrice(true))} for the owner).`,
+            `Every other car of yours: ${percent(REBUY.share)} of what it is worth, its sticker price for a dealership car or its street value for one you claimed in your garage (${percent(REPAIR.ownerDiscount)} off for the mechanic's owner).`,
+            `The ${STARTER_CAR.name}, your starter car, is worth ${formatMoney(STARTER_CAR.value)}, so it comes back for ${formatMoney(rebuyPrice('starter', false))}.`,
+          ),
         ],
       },
       {
         title: 'Customizing a car',
         blocks: [
-          text(`Bring a car you own (bought at the dealership, or the super car) into the bay with nothing to fix and press ${use} to customize it. The camera circles the car and every pick shows on it straight away. You pay once for every field that differs from the car's saved look; closing without paying puts the old look back.`),
+          text(`Bring a car you own (the starter car, one bought at the dealership or claimed in your garage, or the super car) into the bay with nothing to fix and press ${use} to customize it. The camera circles the car and every pick shows on it straight away. You pay once for every field that differs from the car's saved look; closing without paying puts the old look back.`),
           table(
             ['Change', 'Fee', 'Choices'],
             (Object.keys(CAR_LOOK_FEES) as (keyof CarLook)[]).map((field) => [LOOK_FIELDS[field], formatMoney(CAR_LOOK_FEES[field]), options(field)]),

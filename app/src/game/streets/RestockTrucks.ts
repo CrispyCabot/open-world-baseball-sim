@@ -53,42 +53,12 @@ export class RestockTrucks {
   /** Sends a truck to a building's curb; false when no street reaches it, and the store is filled at once instead. */
   send(storeId: string, building: CityBuilding): boolean {
     const curb = this.graph.curb(building);
-    if (!curb) return false;
-    const edges = this.graph.edges();
-    const near = (x: number, z: number, skip: unknown = null) =>
-      edges.filter((node) => node !== skip).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
-    const ban: [typeof curb.from, typeof curb.to] = [curb.from, curb.to];
-    let into = null;
-    let entry = null;
-    for (const node of near(curb.x, curb.z)) {
-      into = this.graph.route(node, curb.from, ban);
-      if (into) {
-        entry = node;
-        break;
-      }
-    }
-    let out = null;
-    let exit = null;
-    for (const node of near(curb.x, curb.z, entry)) {
-      out = this.graph.route(curb.to, node, ban);
-      if (out) {
-        exit = node;
-        break;
-      }
-    }
-    if (!into || !out || !entry || !exit) return false;
-    const first = this.graph.lane([...into, curb.to]);
-    first.pop();
-    const second = this.graph.lane([curb.from, ...out]);
-    second.shift();
-    const stop = new THREE.Vector2(curb.x, curb.z);
-    const start = this.graph.outward(entry, OFF_MAP);
-    const end = this.graph.outward(exit, OFF_MAP);
-    const lead = first[0];
-    if (lead) start.add(lead).sub(new THREE.Vector2(entry.x, entry.z));
-    const tail = second[second.length - 1];
-    if (tail) end.add(tail).sub(new THREE.Vector2(exit.x, exit.z));
-    const path = [start, ...first, stop, ...second, end];
+    const tour = curb && this.graph.tour(curb, OFF_MAP);
+    if (!tour) return false;
+    const { path } = tour;
+    const start = path[0];
+    const stop = path[tour.stop];
+    if (!start || !stop) return false;
     const spec = vehicleSpec('semiTrailer');
     const vehicle = new Vehicle(spec, '#e9e6df');
     const toward = path[1] ?? stop;
@@ -102,7 +72,7 @@ export class RestockTrucks {
       this.group.add(mesh);
       return mesh;
     });
-    this.runs.push({ vehicle, storeId, door: new THREE.Vector2(building.door.x, building.door.z), path, stop: first.length + 1, target: 1, speed: 0, waited: 0, unloading: -1, done: false, crates });
+    this.runs.push({ vehicle, storeId, door: new THREE.Vector2(building.door.x, building.door.z), path, stop: tour.stop, target: 1, speed: 0, waited: 0, unloading: -1, done: false, crates });
     return true;
   }
 

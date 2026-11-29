@@ -1,4 +1,4 @@
-import type { CarLook, SpecialCar } from '@owbs/shared';
+import type { CarLook } from '@owbs/shared';
 import type { CrimeView } from '../crime/CrimeView.js';
 import type { HomeView } from '../homes/HomeView.js';
 
@@ -39,8 +39,8 @@ export interface StoreView {
   floors: { floor: number; label: string; current: boolean }[];
   car: { name: string; blurb: string; price: number; topSpeed: number; acceleration: number; steering: number; mass: number; toughness: number; boost: boolean; paint: string; special: boolean } | null;
   repair: { name: string; health: number; price: number; reason: string } | null;
-  /** Owned special cars wrecked somewhere, which the mechanic on this screen can tow in and rebuild. */
-  rebuild: { car: SpecialCar; name: string; price: number }[];
+  /** The player's cars that are wrecked somewhere or were towed away, which the mechanic on this screen can bring back. */
+  rebuild: { id: string; name: string; price: number; towed: boolean }[];
   /** The car in the mechanic's bay and its saved look; editing is true while the customization editor is open. */
   garage: { name: string; saved: CarLook; owner: boolean; editing: boolean; reason: string; sport: boolean } | null;
   job: { hired: boolean; deliveries: number; active: boolean; payout: number; ownerBonus: number; owned: boolean } | null;
