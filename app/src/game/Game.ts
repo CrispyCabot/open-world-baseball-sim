@@ -298,6 +298,7 @@ export class Game {
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
+    if (!this.rules.canStopClock) this.clock.automatic = true;
   }
 
   get night(): boolean {
@@ -453,6 +454,13 @@ export class Game {
   editStat(stat: Stat, value: number): boolean {
     if (!this.rules.canEditStats) return false;
     this.setStat(stat, value);
+    return true;
+  }
+
+  /** Starts or stops the automatic day and night cycle, which only a mode that can stop the clock permits. */
+  setAutomaticTime(on: boolean): boolean {
+    if (!this.rules.canStopClock) return false;
+    this.clock.automatic = on;
     return true;
   }
 
