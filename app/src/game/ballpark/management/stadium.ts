@@ -155,20 +155,19 @@ function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: Stadium
   const { texture } = face;
   if (hologram) {
     const emitter = b.glow(accent);
+    const middle = raise + 0.2 + height / 2;
     b.box(b.paint(palette.board, 0.4), 0, raise - 0.4, -0.3, width + 0.6, 0.8, 1.2, 0, frame);
+    b.box(b.paint(palette.board, 0.6), 0, middle, -0.6, width + 0.4, height + 0.3, 0.5, 0, frame);
     b.box(emitter, 0, raise + 0.02, -0.3, width, 0.06, 0.4, 0, frame, false);
-    b.box(emitter, 0, raise + height + 0.2, -0.3, width, 0.06, 0.2, 0, frame, false);
-    const panel = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, height),
-      new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    panel.position.set(0, raise + 0.2 + height / 2, -0.3);
-    b.add(panel, frame, false);
+    b.box(emitter, 0, raise + height + 0.38, -0.3, width, 0.06, 0.2, 0, frame, false);
+    for (const side of [-1, 1]) b.box(emitter, side * (width / 2 + 0.17), middle, -0.3, 0.06, height + 0.3, 0.2, 0, frame, false);
+    b.screen(texture, 0, middle, -0.3, width, height, frame);
     return face;
   }
   b.box(b.paint(palette.board, 0.7), 0, raise + height / 2, -0.3, width + 0.5, height + 0.5, 0.5, 0, frame);
   if (style === 'jumbo') b.box(b.paint(palette.trim, 0.5), 0, raise + height + 0.7, -0.3, width + 0.5, 0.9, 0.55, 0, frame);
-  b.face(texture, 0, raise + height / 2, -0.04, width, height, frame, style === 'simple' || style === 'proper');
+  if (style === 'simple' || style === 'proper') b.face(texture, 0, raise + height / 2, -0.04, width, height, frame);
+  else b.screen(texture, 0, raise + height / 2, -0.04, width, height, frame);
   return face;
 }
 
