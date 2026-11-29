@@ -850,6 +850,17 @@ body {
   color: var(--cw-text);
 }
 
+.manage__tier--home {
+  flex-wrap: wrap;
+}
+
+.manage__tier-blurb {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--cw-text-soft);
+}
+
 .manage__tag {
   flex: none;
   color: var(--cw-text-soft);
