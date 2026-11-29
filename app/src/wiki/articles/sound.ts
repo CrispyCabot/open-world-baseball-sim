@@ -21,8 +21,8 @@ export function soundArticle(): WikiArticle {
             ['Slider', 'What it covers', 'Default'],
             [
               ['Master', 'Everything at once', percent(levels.master)],
-              ['Effects', 'Sounds of the world around you: engines, tyres, crashes, sirens and gunfire', percent(levels.effects)],
-              ['Ambience', 'Background sound that sets the scene, such as the hum of nearby traffic', percent(levels.ambience)],
+              ['Effects', 'Sounds of the world around you: engines, tyres, crashes, sirens and gunfire, and at the ballpark the pitch, the bat, the ball, gloves, runners and the umpire', percent(levels.effects)],
+              ['Ambience', 'Background sound that sets the scene, such as the hum of nearby traffic, and the ballpark crowd, its cheers and groans, the organ and the scoreboard horn', percent(levels.ambience)],
               ['Menus', 'Buttons, tabs, menus opening and closing, money spent and earned, actions turned down, and the cues that come with a screen or a change in your wanted level (an arrest, bail, a car bought or fixed, a star cooling off)', percent(levels.ui)],
             ],
           ),

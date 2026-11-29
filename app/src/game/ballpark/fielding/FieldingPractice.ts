@@ -1,10 +1,12 @@
 import { DEFAULT_PLAYER_STATS, type PlayerStats, type ThrowMode } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../../audio/audio.js';
 import type { Avatar } from '../../Avatar.js';
 import { LEAP_HINT } from '../../onFoot/leaps.js';
+import { heard, playContact, qualityFromExit } from '../ballSounds.js';
 import type { BallparkStep } from '../BallparkStep.js';
 import type { BatPose } from '../BatPose.js';
-import { toWorld } from '../field.js';
+import { STANCE, toWorld } from '../field.js';
 import { flyBall } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
 import { PITCH_STEP, crossing, pitchFromMound } from '../pitching.js';
@@ -203,6 +205,7 @@ export class FieldingPractice {
           const pitch = pitchFromMound(plan.kind, plan.fastball, plan.target);
           this.pitch = pitch;
           play.launch('pitch', pitch.path, PITCH_STEP, pitch.path.length);
+          audio.play('baseball.swing', { at: heard(STANCE), delay: Math.max(0, pitch.crossAt - SWING_TIME * CONTACT_AT) });
           this.enter('pitch');
         }
         break;
@@ -303,6 +306,7 @@ export class FieldingPractice {
     const batted = this.batter?.swing({ balls: 0, strikes: 0, outs: play.state.outs }, pitch).batted;
     if (!batted) return;
     const result = flyBall(ball, batted.velocity, batted.spin);
+    playContact(qualityFromExit(result.exitSpeed), batted, 1, ball);
     const { drill } = this;
     play.hit(result, catchZoneFor(result, drill ? drill.zone(this.attempt, this.difficulty[drill.kind]) : null));
     this.enter('live');

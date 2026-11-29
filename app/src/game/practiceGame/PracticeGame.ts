@@ -1,16 +1,19 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, DEFAULT_STAT, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import type { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import type { ControlContext } from '../onFoot/ControlContext.js';
 import { LEAP_HINT } from '../onFoot/leaps.js';
+import { callPitch as callPitchSound, heard, playContact } from '../ballpark/ballSounds.js';
 import type { BallparkStep } from '../ballpark/BallparkStep.js';
 import { createBat, reshapeBat } from '../ballpark/bat.js';
 import type { BatPose } from '../ballpark/BatPose.js';
 import type { BattedBall } from '../ballpark/BattedBall.js';
 import type { BatShape } from '../ballpark/BatShape.js';
+import { crowdNoise } from '../ballpark/crowd/CrowdNoise.js';
 import { chargeTime, planPitch } from '../ballpark/difficulty.js';
-import { HOME, toWorld } from '../ballpark/field.js';
+import { HOME, STANCE, toWorld } from '../ballpark/field.js';
 import { catchZoneFor } from '../ballpark/fielding/CatchCircle.js';
 import { bagPoint, firstBag } from '../ballpark/fielding/diamond.js';
 import { flyBallZone } from '../ballpark/fielding/drills.js';
@@ -561,6 +564,7 @@ export class PracticeGame {
     this.plan = null;
     this.decision = this.role === 'batter' ? null : (this.queued?.decision ?? this.bots.swing(this.score, pitch));
     this.queued = null;
+    if (this.decision?.swing) audio.play('baseball.swing', { at: heard(STANCE), delay: Math.max(0, pitch.crossAt + this.decision.timing - SWING_TIME * CONTACT_AT - late) });
     play.launch('pitch', pitch.path, PITCH_STEP, pitch.path.length);
     play.state.ball.startAt -= late;
     this.enter('pitch');
@@ -576,8 +580,15 @@ export class PracticeGame {
       this.judged = true;
       if (this.role === 'pitcher') this.target.showMarker(pitch.marker);
       const batted = this.role === 'batter' ? this.pending : this.decision?.batted ? { ball: crossing(pitch).ball, contact: this.decision.batted } : null;
+      if (batted && this.role !== 'batter') playContact(this.decision?.quality ?? 0.5, batted.contact, 1, batted.ball);
       if (batted) this.contactWith(batted.ball, batted.contact);
-      else this.called(this.callPitch(pitch, this.role === 'batter' ? this.swung : !!this.decision?.swing));
+      else {
+        const swung = this.role === 'batter' ? this.swung : !!this.decision?.swing;
+        const home = this.score.batting === PLAYER_TEAM;
+        const call = this.callPitch(pitch, swung);
+        this.hearCall(call, swung, home);
+        this.called(call);
+      }
     }
     const follow = RELEASE_POSE + (0.45 * since) / DELIVERY_TIME;
     if (this.role !== 'pitcher') {
@@ -643,6 +654,19 @@ export class PracticeGame {
     return { value, note: `. Three outs, ${this.score.top ? 'top' : 'bottom'} of the ${ORDINALS[this.score.inning - 1] ?? this.score.inning}` };
   }
 
+  /** The umpire's call on a pitch shown live, and the crowd on a strikeout or a walk; home is whether the home team was batting. */
+  private hearCall(call: { result: PitchResult; ended: 'none' | 'walk' | 'strikeout' }, swung: boolean, home: boolean) {
+    if (call.ended === 'strikeout') {
+      callPitchSound('strikeout');
+      crowdNoise.react(home ? 'groan' : 'cheer', home ? 0.8 : 0.7);
+      return;
+    }
+    if (call.result === 'hitByPitch') callPitchSound('hitByPitch');
+    else if (call.result === 'ball') callPitchSound('ball');
+    else if (call.result === 'strike' && !swung) callPitchSound('strike');
+    if (call.ended === 'walk' && home) crowdNoise.react('cheer', 0.4);
+  }
+
   private called(call: { text: string; result: PitchResult; ended: 'none' | 'walk' | 'strikeout' }) {
     this.say(call.text);
     this.lastPlay = call.text;
@@ -656,6 +680,7 @@ export class PracticeGame {
 
   /** The ball in play is over: the score takes it and the call waits for the player, except a foul, which plays on. */
   private settle(outcome: PlayOutcome) {
+    if (outcome.ruling === 'HOME RUN') crowdNoise.react(this.score.batting === PLAYER_TEAM ? 'roar' : 'groan', 1);
     const note = this.withInning(() => this.score.play(outcome)).note;
     const text = outcome.foul ? `Foul ball. ${this.score.balls} and ${this.score.strikes}` : outcome.call + note;
     this.say(text);

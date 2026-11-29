@@ -950,7 +950,7 @@ export class Game extends CityHost {
       this.crowd.follow(hud.game);
     }
     this.crowd.update(dt);
-    this.listen(dt, !!hud.game);
+    this.listen(dt, !!hud.game || this.crowd.attendance > 0);
     if (hud.homeRunId !== this.lastHomeRun) {
       this.lastHomeRun = hud.homeRunId;
       this.stats.homeRuns++;

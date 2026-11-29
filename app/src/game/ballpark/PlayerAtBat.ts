@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
+import { playContact } from './ballSounds.js';
 import type { BallparkStep } from './BallparkStep.js';
 import type { BatPose } from './BatPose.js';
 import { BatShape } from './BatShape.js';
@@ -10,6 +11,7 @@ import { PITCH_STEP, pathAt } from './pitching.js';
 import { PlayerSwing, swingAtPitch } from './PlayerSwing.js';
 import { plateSnapshot } from './plateSnapshot.js';
 import { StrikeZoneView } from './StrikeZoneView.js';
+import { contactQuality } from './swing.js';
 import { ZONE } from './zone.js';
 
 const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
@@ -101,6 +103,7 @@ export class PlayerAtBat {
     const met = swingAtPitch(pitch, timing, aim, power, strength, this.shape);
     const ball = met?.ball ?? pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
     this.snapshot = plateSnapshot({ ball, aim, timing, power, bat: this.shape }, !!met?.contact);
+    if (met?.contact) playContact(contactQuality({ ball, aim, bat: this.shape }), met.contact, power, ball);
     return met;
   }
 }
