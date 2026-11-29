@@ -47,7 +47,7 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | Executive offices | $15,000 | An office building past the right-centre fence with a room you can walk into, Minor Leagues and up |
 
 Every facility is bought once and restyles itself to match each new tier.
-Everything above adds up to $790,000. With the ballpark that is $1,040,000,
+Everything above adds up to $980,000. With the ballpark that is $1,230,000,
 so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
 is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
