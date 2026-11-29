@@ -1,7 +1,8 @@
 import type { CarLook, SpecialCar } from '@owbs/shared';
+import type { CrimeView } from '../crime/CrimeView.js';
 import type { HomeView } from '../homes/HomeView.js';
 
-/** What the store screen shows: a store to buy or run, a home, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
+/** What the store screen shows: a store to buy or run, a home, its wall, an elevator, a car on sale, a repair, the pizza job, the barber or a crime screen. */
 export interface StoreView {
   title: string;
   subtitle: string;
@@ -45,4 +46,6 @@ export interface StoreView {
   job: { hired: boolean; deliveries: number; active: boolean; payout: number; ownerBonus: number; owned: boolean } | null;
   /** True for a barbershop, whose screen is the appearance editor. */
   barber: boolean;
+  /** The Sketchy Shop, the home phone or the jail cell. */
+  crime: CrimeView | null;
 }

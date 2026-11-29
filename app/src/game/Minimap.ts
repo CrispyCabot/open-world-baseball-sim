@@ -102,6 +102,8 @@ export class Minimap {
   layout: CityLayout;
   /** Small dots for places worth finding, such as the doors of buildings you can go into. */
   pins: readonly { x: number; z: number; color: string }[] = [];
+  /** Officers on foot, drawn as flashing dots; police cars flash the same way. */
+  officers: readonly { x: number; z: number }[] = [];
 
   constructor(buildings: readonly THREE.Box3[]) {
     this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], revision: 0 };
@@ -168,9 +170,11 @@ export class Minimap {
       ctx.restore();
     }
 
+    const siren = Math.floor(performance.now() / 300) % 2 === 0 ? '#e0302a' : '#2f6bff';
     for (const vehicle of vehicles) {
       if (Math.abs(vehicle.x - x) > range * 1.5 || Math.abs(vehicle.z - z) > range * 1.5) continue;
-      ctx.fillStyle = vehicle === driving ? '#f2c14e' : vehicle.wrecked ? '#2b2724' : vehicle.burning ? '#ff6a1f' : vehicle.paint;
+      const police = vehicle.spec.kind === 'police' && !vehicle.wrecked && !vehicle.burning;
+      ctx.fillStyle = vehicle === driving ? '#f2c14e' : police ? siren : vehicle.wrecked ? '#2b2724' : vehicle.burning ? '#ff6a1f' : vehicle.paint;
       for (const rect of vehicle.rects) {
         ctx.save();
         ctx.translate(rect.x - x, rect.z - z);
@@ -178,6 +182,17 @@ export class Minimap {
         ctx.fillRect(-rect.hx, -rect.hz, rect.hx * 2, rect.hz * 2);
         ctx.restore();
       }
+    }
+
+    ctx.fillStyle = siren;
+    ctx.strokeStyle = '#151614';
+    ctx.lineWidth = Math.max(0.6, 1.2 / scale);
+    for (const officer of this.officers) {
+      if (Math.abs(officer.x - x) > range * 1.5 || Math.abs(officer.z - z) > range * 1.5) continue;
+      ctx.beginPath();
+      ctx.arc(officer.x - x, officer.z - z, Math.max(1.6, 3.2 / scale), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
     const goal = route?.ahead[route.ahead.length - 1];

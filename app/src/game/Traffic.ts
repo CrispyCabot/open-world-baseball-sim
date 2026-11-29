@@ -3,6 +3,7 @@ import { CORE_BLOCKS, FIRST_BLOCK, LAST_BLOCK, LANE_OFFSET, roadCenter } from '.
 import { createRandom, pick, type Random } from './random.js';
 import { FIRE_AT, SMOKE_AT } from './vehicles/damage.js';
 import { vehicleSpec } from './vehicles/kinds.js';
+import { distanceToRect } from './vehicles/rectMath.js';
 import { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleKind } from './vehicles/VehicleSpec.js';
 
@@ -16,6 +17,8 @@ const REJOIN_DISTANCE = 3.5;
 const GIVE_UP = 40;
 const WRECK_CLEAR = 25;
 const CLEAR_DISTANCE = 70;
+const HIJACK_REACH = 1.6;
+const HIJACK_SPEED = 3;
 const KINDS: VehicleKind[] = ['sedan', 'sedan', 'suv', 'suv', 'pickup', 'boxTruck', 'bus'];
 
 class MovingCar {
@@ -234,28 +237,59 @@ export class Traffic {
     });
   }
 
+  /** The traffic vehicle whose cab the player is close enough to climb into: stopped or crawling, and still running. */
+  nearest(x: number, z: number): Vehicle | null {
+    let best: Vehicle | null = null;
+    let bestDistance = HIJACK_REACH;
+    for (const { vehicle } of this.cars) {
+      if (vehicle.wrecked || vehicle.burning || Math.abs(vehicle.speed) > HIJACK_SPEED || Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10) continue;
+      const distance = distanceToRect(vehicle.cabRect, x, z);
+      if (distance < bestDistance) {
+        best = vehicle;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /** Hands a traffic vehicle over to whoever stole it, with a model whose wheels turn, and puts a fresh car on its loop out of sight. */
+  hijack(vehicle: Vehicle, viewer: THREE.Vector3): boolean {
+    const index = this.cars.findIndex((car) => car.vehicle === vehicle);
+    if (index < 0) return false;
+    this.replace(index, viewer, true);
+    if (this.cars[index]?.vehicle === vehicle) return false;
+    vehicle.dispose();
+    vehicle.cruising = false;
+    vehicle.stop();
+    vehicle.build(true);
+    return true;
+  }
+
   private add(car: MovingCar, index = this.cars.length) {
     this.cars[index] = car;
     this.vehicles[index] = car.vehicle;
     if (car.vehicle.object) this.group.add(car.vehicle.object);
   }
 
-  /** Swaps a wreck or a stranded car for a fresh one on a stretch of its loop out of the player's sight. */
-  private replace(index: number, viewer: THREE.Vector3) {
+  /** Swaps a wreck or a stranded car for a fresh one on a stretch of its loop out of the player's sight; a stolen one goes anywhere free. */
+  private replace(index: number, viewer: THREE.Vector3, stolen = false) {
     const old = this.cars[index];
     if (!old) return;
     const { route } = old;
-    for (let side = 0; side < route.length; side++) {
-      const a = route[(side + route.length - 1) % route.length];
-      const b = route[side];
-      if (!a || !b) continue;
-      const x = (a.x + b.x) / 2;
-      const z = (a.z + b.z) / 2;
-      if (Math.hypot(x - viewer.x, z - viewer.z) < CLEAR_DISTANCE) continue;
-      if (this.cars.some((car) => car !== old && Math.hypot(car.position.x - x, car.position.z - z) < 16)) continue;
-      old.vehicle.dispose();
-      this.add(new MovingCar(pick(this.random, KINDS), this.random, route, side), index);
-      return;
+    for (const reach of stolen ? [CLEAR_DISTANCE, 0] : [CLEAR_DISTANCE]) {
+      for (let side = 0; side < route.length; side++) {
+        const a = route[(side + route.length - 1) % route.length];
+        const b = route[side];
+        if (!a || !b) continue;
+        const x = (a.x + b.x) / 2;
+        const z = (a.z + b.z) / 2;
+        if (Math.hypot(x - viewer.x, z - viewer.z) < reach) continue;
+        if (this.cars.some((car) => car !== old && Math.hypot(car.position.x - x, car.position.z - z) < 16)) continue;
+        if (stolen) old.vehicle.object?.removeFromParent();
+        else old.vehicle.dispose();
+        this.add(new MovingCar(pick(this.random, KINDS), this.random, route, side), index);
+        return;
+      }
     }
   }
 }

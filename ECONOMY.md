@@ -1,6 +1,6 @@
 # Economy
 
-Prices live in `packages/shared/src/economy.ts` (stores in `storeEconomics.ts` and `stores.ts`). Update this table whenever they change.
+Prices live in `packages/shared/src/economy.ts` (stores in `storeEconomics.ts` and `stores.ts`, crime in `crime.ts`). Update this table whenever they change.
 
 | Item | Cost | What you get |
 | --- | --- | --- |
@@ -325,3 +325,35 @@ car's saved look, all at once, and the mechanic's owner pays half
 
 A session is one sit-down at a station, for as many sets as you like before
 you step off. The ballpark's own weight room and batting cages are free.
+
+## Crime
+
+Stealing pays through the Sketchy Shop and costs through the police
+(`packages/shared/src/crime.ts`). Heat is the total value stolen plus $4,000
+for every shot that hits an officer or a police car; it never fades.
+
+| Stars | Heat from | Officers | Bail (share of money in hand) | Fixer fee (share of money in hand) |
+| --- | --- | --- | --- | --- |
+| 1 | $1 | 1 | 20% | 10%, at least $500 |
+| 2 | $2,500 | 2 | 30% | 25%, at least $1,000 |
+| 3 | $15,000 | 3 | 40% | 45%, at least $1,500 |
+| 4 | $50,000 | 4 | 50% | 70%, at least $2,000 |
+| 5 | $150,000 | 6 | 60% | 100% |
+
+Neither fee is ever more than the money in hand, and store cash never counts.
+
+| Stolen item | Value (heat) | Sketchy Shop pays |
+| --- | --- | --- |
+| Shoplifted item | Its shelf price at that store | 40% |
+| Sedan from traffic | $4,000 | 30% |
+| Pickup | $5,500 | 30% |
+| SUV | $6,500 | 30% |
+| Box truck | $9,000 | 30% |
+| Bus | $16,000 | 30% |
+| Semi | $22,000 | 30% |
+| Semi with trailer | $30,000 | 30% |
+| Super car | $400,000 | 30% |
+| Showroom car | Its sticker price | 30% |
+
+The Sketchy Shop's gun costs $7,500 and is kept for good. Shoplifting from a
+store you own is not possible.

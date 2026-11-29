@@ -37,16 +37,17 @@ export function cityArticle(): WikiArticle {
       {
         title: 'Vehicles and traffic',
         blocks: [
-          text('About half the curbs have a parked vehicle: sedans, SUVs, pickups, box trucks, buses and semis, some with trailers. Any of them can be driven. Traffic loops round the city on the right-hand side of the road and stops for you and for vehicles in its lane. A car knocked out of its lane pulls back in once it is still; wrecks and stranded cars are replaced later, out of sight.'),
+          text('About half the curbs have a parked vehicle: sedans, SUVs, pickups, box trucks, buses and semis, some with trailers. Any of them can be driven. Cars in traffic can be stolen: see Crime and the police. Traffic loops round the city on the right-hand side of the road and stops for you and for vehicles in its lane. A car knocked out of its lane pulls back in once it is still; wrecks and stranded cars are replaced later, out of sight.'),
         ],
       },
       {
         title: 'Buildings',
         blocks: [
           text('Some buildings have a door you can walk through. Inside, every floor is one store, and buildings with more than one floor have an elevator at the back. Stores, the dealership, the mechanic, Misters Pizza, barbershops, the gym and the batting cages all show on the city map.'),
+          text('Every city has one police station and one Sketchy Shop, both pinned on the minimap and the city map. Neither can be bought or used as a home.'),
         ],
       },
     ],
-    related: ['map', 'driving', 'stores', 'homes'],
+    related: ['map', 'driving', 'stores', 'homes', 'crime'],
   };
 }

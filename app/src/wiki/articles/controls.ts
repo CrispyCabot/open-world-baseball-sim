@@ -42,6 +42,7 @@ export function controlsArticle({ controls, touch }: WikiContext): WikiArticle {
         'Run and Crouch are toggles. In a vehicle with a boost, Run becomes a held Boost button.',
         'Use does what the prompt says: get in or out, pick up the bat, open the board, start the next ball.',
         'Jump and Dive appear wherever they work on foot.',
+        'Steal appears where something can be stolen, and Shoot while the gun is out.',
         'Brake is held while driving, and Lights switches the headlights on or off (lit while they are on).',
         'Swing is held to load a swing while batting or training; on the mound it becomes Pitch. In the field, Throw is held for power in manual throwing; in automatic throwing tap a fielder to throw to them.',
         'The top bar has Map, Minimap, Day or Night, and Pause chips.',
@@ -53,7 +54,7 @@ export function controlsArticle({ controls, touch }: WikiContext): WikiArticle {
     blocks: [
       text('The same keys mean different things depending on what you are doing.'),
       list(
-        `On foot: move, ${key('sprint')} to sprint, ${key('crouch')} to crouch (held), ${key('jump')} to jump, ${key('dive')} to dive, ${key('use')} to use whatever the prompt shows.`,
+        `On foot: move, ${key('sprint')} to sprint, ${key('crouch')} to crouch (held), ${key('jump')} to jump, ${key('dive')} to dive, ${key('use')} to use whatever the prompt shows, ${key('steal')} to steal what the prompt offers, and left click to shoot while the gun is out.`,
         `Driving: forward and back are throttle and brake (reverse once stopped), left and right steer, ${key('handbrake')} is the handbrake for drifting, ${key('headlights')} switches the headlights on or off, and ${key('sprint')} boosts in a car that has a boost.`,
         `At the board: number keys pick an option, ${key('use')} or Esc closes it.`,
         'Batting: the mouse aims, hold left click to load power and let go to swing.',

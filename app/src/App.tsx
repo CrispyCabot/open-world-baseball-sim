@@ -18,6 +18,7 @@ import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
 import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
+import { WantedStars } from './ui/WantedStars.js';
 import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
 import { GameClockChip } from './ui/GameClockChip.js';
@@ -621,8 +622,8 @@ export function App() {
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
-      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump').replace('{pick}', 'top left').replace('{advance}', 'Advance').replace('{back}', 'Back')
-    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5').replace('{advance}', keyLabel(controls.keys.forward[0] ?? 'KeyW')).replace('{back}', keyLabel(controls.keys.back[0] ?? 'KeyS'));
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{steal}', 'Steal').replace('{jump}', 'Jump').replace('{pick}', 'top left').replace('{advance}', 'Advance').replace('{back}', 'Back')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{steal}', keyLabel(controls.keys.steal[0] ?? 'KeyT')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5').replace('{advance}', keyLabel(controls.keys.forward[0] ?? 'KeyW')).replace('{back}', keyLabel(controls.keys.back[0] ?? 'KeyS'));
   const playing = mode === 'playing';
   const swing = park?.swing ?? training?.swing ?? null;
   const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'wiki'];
@@ -635,7 +636,7 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} headlights={status?.headlights === true} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} running={park?.running ?? false} />
+        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} headlights={status?.headlights === true} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} running={park?.running ?? false} steal={playing && !!status?.steal} shoot={playing && !!status?.gunReady} />
       )}
       {playing && game && <SaleFeed listen={game.listenSales} />}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
@@ -681,6 +682,7 @@ export function App() {
       )}
       {playing && swing && <SwingSnapshotPanel snapshot={swing} underMap={mapOn} />}
       {playing && mapOn && <canvas className={`game__map${swing ? ' game__map--beside-swing' : ''}`} ref={map} aria-label="Minimap" />}
+      {playing && status?.gunReady && <span className="game__crosshair" aria-hidden="true" />}
       {mode !== 'home' && (
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
@@ -703,6 +705,7 @@ export function App() {
               <span className="game__health-label">{touchDevice ? 'Boost' : `Boost (${boostKey})`}</span>
             </span>
           )}
+          {status?.wanted && <WantedStars wanted={status.wanted} />}
           {playing && status?.route && (
             <span className="game__route">
               {status.route.label} {status.route.metres < 1000 ? `${Math.max(10, status.route.metres)} m` : `${(status.route.metres / 1000).toFixed(1)} km`}
