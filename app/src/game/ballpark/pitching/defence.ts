@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BACKSTOP_Z, CENTRE_FIELD, INFIELD_SCALE, MOUND, feet, fenceReach } from '../field.js';
+import { BACKSTOP_Z, CENTER_FIELD, INFIELD_SCALE, MOUND, feet, fenceReach } from '../field.js';
 import { firstBag } from '../fielding/diamond.js';
 import { OFF_THE_BAT } from '../fielding/FieldingPlay.js';
 import { spotFor } from '../fielding/positions.js';
@@ -23,7 +23,7 @@ const CORNER_ANGLE = 0.52;
 /** Nine fielders at their usual spots; the outfield plays back as far as the fence lets it. */
 function defence(): Glove[] {
   const infield = (name: string, at: THREE.Vector3, speed = 4.8): Glove => ({ name, at, speed, react: 0.5, outfield: false });
-  const depth = CENTRE_FIELD.z * 0.92;
+  const depth = CENTER_FIELD.z * 0.92;
   const corner = (side: number) => new THREE.Vector3(side * Math.sin(CORNER_ANGLE) * depth, 0, Math.cos(CORNER_ANGLE) * depth);
   return [
     infield('the pitcher', new THREE.Vector3(0, 0, MOUND - 0.6), 4),
@@ -33,7 +33,7 @@ function defence(): Glove[] {
     infield('short', spotFor('shortstop')),
     infield('third', spotFor('thirdBase')),
     { name: 'left field', at: corner(1), speed: 6.5, react: 0.6, outfield: true },
-    { name: 'centre field', at: CENTRE_FIELD.clone(), speed: 6.8, react: 0.6, outfield: true },
+    { name: 'center field', at: CENTER_FIELD.clone(), speed: 6.8, react: 0.6, outfield: true },
     { name: 'right field', at: corner(-1), speed: 6.5, react: 0.6, outfield: true },
   ];
 }

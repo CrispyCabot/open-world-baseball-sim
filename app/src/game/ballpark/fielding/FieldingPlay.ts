@@ -359,8 +359,8 @@ export class FieldingPlay {
       if (this.down(fielder) || !this.takes(fielder, 'batted')) continue;
       const diving = this.diving(fielder);
       const gap = diving
-        ? toSegment(zone.centre.x, zone.centre.z, fielder.position, this.divingArms(fielder)) - DIVE_REACH / 2
-        : Math.hypot(zone.centre.x - fielder.position.x, zone.centre.z - fielder.position.z) - BODY;
+        ? toSegment(zone.center.x, zone.center.z, fielder.position, this.divingArms(fielder)) - DIVE_REACH / 2
+        : Math.hypot(zone.center.x - fielder.position.x, zone.center.z - fielder.position.z) - BODY;
       if (gap > zone.radius) continue;
       this.give(fielder, true, diving, false, this.jumping(fielder));
       return;

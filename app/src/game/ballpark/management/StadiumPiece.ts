@@ -5,7 +5,7 @@ export type Facing = 'x+' | 'x-' | 'z+' | 'z-';
 
 export type ScoreboardStyle = 'simple' | 'proper' | 'video' | 'jumbo' | 'hologram';
 
-/** One part of a tier's stadium, in field space (metres from home plate, +Z to centre field, +X to third base). */
+/** One part of a tier's stadium, in field space (metres from home plate, +Z to center field, +X to third base). */
 export type StadiumPiece =
   | {
       kind: 'stand';

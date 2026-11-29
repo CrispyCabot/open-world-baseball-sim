@@ -26,7 +26,7 @@ export function mapArticle({ controls, touch }: WikiContext): WikiArticle {
           text(`${open} opens a full-screen map of the whole city and pauses the game. The same key, Esc or Close goes back to play.`),
           list(
             touch ? 'Drag to pan and pinch to zoom.' : 'Drag to pan; the wheel zooms about the pointer.',
-            'The + and - buttons zoom about the centre, and Recenter goes back to you.',
+            'The + and - buttons zoom about the center, and Recenter goes back to you.',
             'The legend turns each kind of place on and off while the map is open.',
             'Icons and labels appear as you zoom in. Places on different floors of one building stack in a column, top floor first.',
           ),

@@ -75,7 +75,7 @@ Wide screens: the `@media (min-width: 1024px)` block at the end of `App.css`
 spreads menus over `--cw-wide` (`min(1200px, 92vw)`); under 1024 px every menu
 keeps its phone-sized single column. Only layout changes there, never DOM order,
 so Tab order and the wiki's arrow keys read the same as on a phone.
-- Pause menu: one width for every tab. Paused centres its buttons; Stats and the
+- Pause menu: one width for every tab. Paused centers its buttons; Stats and the
   Sandbox Stats section are an auto-fill grid of stat cards; Sound puts its
   sliders in two columns; Controls flows the bindings into two CSS columns;
   Profiles (also `menu--home-profiles` on Home) is a grid of profile cards;
@@ -232,8 +232,8 @@ Pieces:
 - Placement (`at: { x, z }`, world metres on the ground plane): gain is
   `(1 - distance / range) ** 2`, nothing at all past `range` (the sound is not
   even built), and pan is the side the source is on relative to the camera,
-  up to 0.85, narrowing to centre within 4 m so a sound at the player's feet is
-  not hard to one side. Unplaced sounds play centred at full level.
+  up to 0.85, narrowing to center within 4 m so a sound at the player's feet is
+  not hard to one side. Unplaced sounds play centered at full level.
 - Caps: at most 16 effects, 6 ambience and 6 ui one-shots at once (more are
   dropped), each sound at most `maxVoices` (3) at once and never again within
   `gapMs` (40 ms) of its last play, so a sound fired every frame plays about 25
@@ -518,7 +518,7 @@ listeners only read state that already exists.
   chirps around you, more by the park) by day, `city.ambience.crickets` and an
   occasional `city.ambience.owl` by night (`Daylight.darkness`); indoors they
   fall and dull while `city.ambience.room` comes up. `city.ambience.fountain`
-  sits at the park's centre, `city.ambience.stadium` hums by the stands when no
+  sits at the park's center, `city.ambience.stadium` hums by the stands when no
   game is on and no fans are in (then `baseball.crowd` takes over), and `city.pizza.oven` sits behind the pizza counter.
 - Shops (`stores/Downtown.ts`): `city.register` when a shelf buy takes money
   (the counter screens keep only `ui.purchase`), `city.grab` on shoplifting a
@@ -632,13 +632,16 @@ moving cars near you.
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves an older save to `STADIUM_LAYOUT`
   (3): in a layout 1 save west plots bought below Minor Leagues become the
-  centre field plots, and every built tier is given any plot it now needs (a
+  center field plots, and every built tier is given any plot it now needs (a
   built Space Leagues gets the four plots it took in layout 3).
+  Ids use the American spelling (`centerWest`, `centerField`); `legacySpelling`
+  (`packages/shared/src/spelling.ts`) preprocesses stored plot ids and roster
+  positions so saves holding the older `centre` ids still load.
   The stadium restores last, after the fleet's poses, because rebuilding it
   retires parked vehicles on absorbed plots.
   Traffic is not saved.
 
-- `game/layout.ts`: the grid. 9x9 blocks of 40 m with 14 m roads, centred on
+- `game/layout.ts`: the grid. 9x9 blocks of 40 m with 14 m roads, centered on
   the world origin: the original 5x5 core (`CORE_BLOCKS`, indices 0 to 4) and
   `OUTER_RINGS` (2) rings round it, indexed from `FIRST_BLOCK` (-2) to
   `LAST_BLOCK` (6). `BLOCK_INDICES` and `ROAD_INDICES` (road k runs along the
@@ -646,7 +649,7 @@ moving cars near you.
   `roadCenter` and `blockCenter` are measured from the core, so a core block
   sits where it always has and its `blockTag` stays the same; growing the city
   means raising `OUTER_RINGS`, never re-indexing. `CITY_HALF` (250 m) is the
-  half width to the boundary wall. In the core the centre
+  half width to the boundary wall. In the core the center
   block is the park and the block east of it is the plaza (crate climb, plank
   bridge with a gap, a 1.3 m tunnel that needs a crouch). `BALLPARK_BLOCKS`
   merges the 2x2 blocks south and south-west of the park into one 94 m lot
@@ -736,9 +739,9 @@ moving cars near you.
   the normal axis collision, so a carry never pushes the player into a wall.
 - `game/Ride.ts`: carries the player with the vehicle they stand on, any
   kind, cab or trailer (whichever rect is nearer). `Game` calls `hold()`
-  before the vehicles step (snapshots that part's centre, y and heading),
+  before the vehicles step (snapshots that part's center, y and heading),
   `carry()` before `Player.update` (translates by the part's move and rotates
-  the player's position, heading and own velocity about its centre by its
+  the player's position, heading and own velocity about its center by its
   yaw change; the camera's free orbit is left alone) and `land()` after
   (finds which vehicle owns `player.ground`; leaving adds the carried speed to
   `drift`, landing on one subtracts its `velocityAt`, so walking stays relative
@@ -766,7 +769,7 @@ moving cars near you.
 - `game/vehicles/`: every vehicle.
   - `kinds.ts`: a `VehicleSpec` per kind (sedan, SUV, pickup, box truck, bus,
     semi, semi with a box trailer, super car). A body is a list of `BodyPart`
-    boxes in vehicle space (facing +Z, origin on the ground at the centre) with
+    boxes in vehicle space (facing +Z, origin on the ground at the center) with
     a finish (paint, dark trim, chrome, cargo, glass, head or tail light, glow),
     an optional colour override, and optional `topZ`/`topX` spans for the top
     face, which slope or taper the box into a wedge. Plus axles, wheel radius,
@@ -861,7 +864,7 @@ moving cars near you.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
   rectangular loops in both directions, driving on the right: the core's edge
   roads (0 and 5, detouring by road 7 past columns 4 and 5, since Minor
-  Leagues and up pave road 5 and Space Leagues road 6 behind centre field;
+  Leagues and up pave road 5 and Space Leagues road 6 behind center field;
   `EDGE_LOOP`), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
   the outermost roads (-2 and 7), 20 cars in all. New loops go after the
   existing ones so the seeded cars on the old loops stay the same. Each stops for
@@ -903,7 +906,7 @@ moving cars near you.
   `BallparkField.ts` builds each piece (skinned dirt infield and mound, chalk,
   an 8 ft outfield fence, side fences, a 6 m backstop, the board, the bat
   rack) in field space (`field.ts`: origin at
-  home, +Z to centre field, +X to third base) and new pieces such as stands
+  home, +Z to center field, +X to third base) and new pieces such as stands
   or lights slot in the same way. Bases (0.7 m) and the mound (3.9 m radius at regulation)
   are drawn larger than regulation so they read from the game camera; first
   and third sit wholly in fair territory with an edge on the foul line and
@@ -925,11 +928,11 @@ moving cars near you.
     `INFIELD_SCALE`, so a pitch takes as long to reach the plate on any field
     and each difficulty plays the same (the bot batter's first expected speed
     scales too).
-  - The fence follows the live `FIELD_SHAPE` (`FieldShape`: centre and line
+  - The fence follows the live `FIELD_SHAPE` (`FieldShape`: center and line
     depths, a side wall's half width and how far the walls along the foul
     lines stand off them; `Infinity` leaves a wall out), set by
-    `setFieldShape`, which also moves `CENTRE_FIELD`. The lot's shape is 250 ft
-    to centre squared off at the lot's sides (206 ft poles); Minor Leagues is
+    `setFieldShape`, which also moves `CENTER_FIELD`. The lot's shape is 250 ft
+    to center squared off at the lot's sides (206 ft poles); Minor Leagues is
     361 ft and 269 ft, Major 400 ft and 330 ft, Space 500 ft and 400 ft.
     `FieldShape.openings` puts a 3 m walk-through gap (with gate colliders
     that only stop a carried bat, `BallparkField.gates`) in both foul
@@ -938,8 +941,8 @@ moving cars near you.
     fences, ball flight, home runs, fielders, drills and minimap all follow
     the tier. `fenceNumbers.ts` paints the distance in feet (`feet`, to the
     foot) on the fence's inner face down each line (1.5 m fair of the pole point from `FIELD_SHAPE`, room for a bigger pole), in
-    the power alleys (30 degrees off centre), the gaps (15, left off when they
-    read the same as both neighbours, as on the 250 ft arc) and in centre,
+    the power alleys (30 degrees off center), the gaps (15, left off when they
+    read the same as both neighbours, as on the 250 ft arc) and in center,
     read from `fenceReach`. It is one mesh with a digit atlas painted on the
     wall's own colour (the cap colour glowing for a `capGlow` tier), each digit
     a quad whose edges sit on the wall line, built in `buildFence`, so it is
@@ -949,7 +952,7 @@ moving cars near you.
     for the rest; Space adds `edgeGlow`, a glowing line round each cut-out and
     the mound and down both edges of every base path.
   - Foul poles (`foulPoles.ts`, `FieldLook.pole`, a `FoulPoleStyle`): each
-    pole stands centred on its foul line, pushed out along the line just far
+    pole stands centered on its foul line, pushed out along the line just far
     enough to clear the wall (`clearance` tests a circle round it against
     `fenceReach`), so it follows every `FieldShape`. They grow from a bare 12 m
     pole (Sandlot) to painted, screen-finned (fin on the fair side, above the
@@ -984,7 +987,7 @@ moving cars near you.
     follows the difficulty's `BatShape`, wherever it lies. Carrying the bat into the
     right-handed box locks a stance, and the stance's `view` (`CameraView`)
     puts the camera at catcher's eye (0.95 m up, 1.25 m behind the plate's tip)
-    looking at the zone's centre on the contact plane, so the pitcher stands
+    looking at the zone's center on the contact plane, so the pitcher stands
     behind the zone and the pitch comes straight in. `CameraRig.update` eases
     onto a given view and back to the orbit over 0.45 s; wheel zoom and look
     are ignored in the stance, and the batter stays visible on the left. Walking
@@ -1013,7 +1016,7 @@ moving cars near you.
     contact plane (`CONTACT_Z`) at the planned spot, bounces it on the dirt
     and runs it to the backstop. It also makes the call and the marker spot.
   - `zone.ts`: `ZONE` (the plate's width, 0.48 to 1.08 m high). `callPitch`
-    finds the nearest the ball's centre comes to the plate's pentagon prism
+    finds the nearest the ball's center comes to the plate's pentagon prism
     (ternary search per path segment, exact because the distance is convex)
     before any bounce; within `BALL_RADIUS` is a strike.
   - `BatShape.ts`: the bat's dimensions from the sweet spot for a scale
@@ -1049,7 +1052,7 @@ moving cars near you.
     hit is played out when the pitch reaches the plane. A taken or missed
     pitch is called with its speed and kind. Once a pitch is done (played as a
     hit, or at the backstop) the swing resets: the aim goes back to the zone's
-    centre, any load is dropped and a held button has to be let go and pressed
+    center, any load is dropped and a held button has to be let go and pressed
     again to load. The next pitch comes 1.2 s after a pitch reaches the
     backstop or after the player steps back into the box from a play. Every ball in play is played out by a
     `BattingDefence` (`ballpark/BattingDefence.ts`): a fresh `GameScore`
@@ -1173,13 +1176,13 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   the vehicle, then icons, labels, the pin and the player's arrow at fixed
   pixel sizes), so it is sharp at any zoom. Drag pans, wheel or pinch zooms
   about the pointer (from the whole city fitting the screen to 16 px a
-  metre), + and - zoom about the centre, Recenter goes back to the player. A
+  metre), + and - zoom about the center, Recenter goes back to the player. A
   tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
   it there with the place's name, elsewhere sets a plain Waypoint inside the
   wall. Legend toggles each kind on and off for this opening.
 - `placePoints` gives each shown point its icon spot: points within half a
   metre of each other, such as the floors of one building (`PointOfInterest.floor`),
-  stack in a column centred on the spot, top floor first, with labels to the
+  stack in a column centered on the spot, top floor first, with labels to the
   right of the icons; a lone point keeps its label under the icon. Drawing and
   `pointAt` both use it, so a tap hits the icon that is drawn.
 - Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
@@ -1274,7 +1277,7 @@ itself is plain data.
   (0.0018, from -20 to 57 degrees), and a held click (or Throw) loads power
   that rises and falls over 0.55 s, thrown on release. Automatic: a click
   throws to the fielder under the sight (`pointed`, the nearest within 1.5 m
-  or 0.07 rad of the camera's centre ray), a tap to the one nearest the
+  or 0.07 rad of the camera's center ray), a tap to the one nearest the
   tap's ray, accurately, through `throwTo`.
 - `PlayState` (with `BallState`, `FielderState`, `RunnerState`, `PlayEvent`,
   `CatchZone`) is all the play's data; only `FieldingPlay` changes it.
@@ -1375,14 +1378,14 @@ itself is plain data.
   wall and 2.5 m, plus 0.3 m for the drop) to the peak of a jump there).
 - `drills.ts`: the shortstop (`GROUND_BALL_DRILL`, bots at first, second,
   third and catcher; 9 grounders, each an offset across the line, a hardness
-  between the softest and hardest speed and a launch) and centre field
+  between the softest and hardest speed and a launch) and center field
   (`FLY_BALL_DRILL`, bots at every infield spot and catcher; 10 balls: 7
   flies off the spot with the catch circle, two line drives landing short at
   34 to 36 m and two grounders through the infield, the base hits to throw
   in), and 8 runner setups (empty, first, first and second, second, corners,
   loaded, third, second and third). The lists have different lengths so
   pairings keep changing. Each drill's occasional special balls (the
-  shortstop's line drives, centre field's home runs to rob) replace attempt n
+  shortstop's line drives, center field's home runs to rob) replace attempt n
   when `special(n, rate)` says so: evenly spaced at the tuned share, so a
   difficulty always gives the same sequence, the k-th one taking the k-th
   entry of `LINE_DRIVES` (jump, dive right, jump, dive left, dive right) or
@@ -1417,7 +1420,7 @@ itself is plain data.
   swing and dropped bat, the ball (parented to a holder's hand) and the catch
   circle. `CatchCircle.ts` draws a play's `CatchZone` (an outline that becomes
   a solid disc as it shrinks) from its `delay` after contact until the ball is
-  held or lands; `catchZoneFor` centres a `ZoneSpec` on a batted ball's first
+  held or lands; `catchZoneFor` centers a `ZoneSpec` on a batted ball's first
   landing, and `drills.ts` `flyBallZone(difficulty)` is the fly drill's spec
   (radius, delay, reach from `FLY_BALL_TUNING`). `ThrowSight`
   draws the sight, a 3D power meter right of the thrower in manual, and rings
@@ -1506,7 +1509,7 @@ Nothing of it is saved, and it pays nothing.
   with no runner forced out.
 - Both teams bat in `BATTING_ORDER` by position, so the player bats in their
   position's slot. `spots.ts` sets the nine up (the pitcher on the rubber,
-  corner outfielders off centre) and lifts figures on the mound.
+  corner outfielders off center) and lifts figures on the mound.
 - `simulate.ts` sets a play up from the score on `FieldingPlay` (the nine of
   the fielding team as `GameFielderBot`s, or the player's own fielder at
   their position, and `GameRunnerBot`s for the batter and runners, the
@@ -1699,12 +1702,12 @@ Nothing of it is saved, and it pays nothing.
   each facility in the tier's `FacilityStyle`. The weight room (third base
   side) and batting cages (first base side) stand inside the walls in foul
   ground past the dugouts, moving down the lines as the walls move out; the
-  offices stand past the right-centre fence. Every structure sits in foul
+  offices stand past the right-center fence. Every structure sits in foul
   territory or past the fence, clear of the board, bat rack, entrance and the
   fielding drill spots.
 - Dugouts (`dugouts.ts`) are walk-in: a floor, back and end walls, a roof, a
   bench and a front rail over the middle half, so the outer quarters are open.
-  `TierLook.dugout` is measured for a 90 ft base path and its centre and
+  `TierLook.dugout` is measured for a 90 ft base path and its center and
   stand-off scale with `INFIELD_SCALE`, read at build time. The colliders and the
   rack spot are the same at every tier; the look comes
   from `TierLook.dugoutStyle` (`DugoutStyle`): chain-link on posts with a
@@ -1769,12 +1772,12 @@ Nothing of it is saved, and it pays nothing.
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
   neighbouring block; `PlotMarkers` draws the sign and an outline, gold when a
   plot is needed for the next tier, green once owned. Minor Leagues needs the
-  two centre field plots south of the lot (signs on their north side) and
-  grows the field toward centre; Major Leagues needs the four west and east
+  two center field plots south of the lot (signs on their north side) and
+  grows the field toward center; Major Leagues needs the four west and east
   plots, since 330 ft lines need the blocks either side; Space Leagues needs
   the far east plots for the launch pad and, for 400 ft lines and 500 ft to
-  centre, the outfield corner plots either side of the centre field plots and
-  the two deep centre plots south of them and the two deep corner plots beside
+  center, the outfield corner plots either side of the center field plots and
+  the two deep center plots south of them and the two deep corner plots beside
   those (the offices and food courts stand there) in the outer ring, taking road 6 and
   leaving road 7 at the city's edge. A `TierExpansion` lists one or more
   areas. New plots go on the end of `PLOTS`. Walk up and press E to
@@ -1799,7 +1802,7 @@ Nothing of it is saved, and it pays nothing.
   behind the plate, a bench and the end past the mound left open to walk in.
   It sits at `TierLook.spots.bullpen` (`BullpenSpot`: the plate and a turn,
   the rubber up local +Z): behind the right field fence along the lot's north
-  edge for Sandlot to College, behind deep centre for Minor and Major and
+  edge for Sandlot to College, behind deep center for Minor and Major and
   behind the hologram board in Space. `TierLook.bullpenStyle` (`BullpenStyle`)
   dresses it: chain-link and a plank bench (High School, with a painted sign),
   padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
@@ -2100,7 +2103,7 @@ championship, Standard only). A new rule goes on that interface.
   last levels climb hardest. Each knob is a `TrainingKnob` [easiest, normal,
   hardest] read with `trainingKnob`. Bench: needle sweep 1.1 to 0.75 to
   0.5 s, band 0.24 to 0.16 to 0.1 wide, the score of a press at the band's
-  edge (`EDGE`, dead centre is always 1) 0.8 to 0.65 to 0.45, slack past it
+  edge (`EDGE`, dead center is always 1) 0.8 to 0.65 to 0.45, slack past it
   0.2 to 0.13 to 0.06 (a press just outside scores half the edge score).
   Treadmill: band half width 0.1 to 0.055 to 0.03, slack 0.13 to 0.07 to
   0.03, the belt's start pace 0.25 to 0.35 to 0.5 and top pace 0.6 to 0.85 to
@@ -2295,7 +2298,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   the elevator and columns down the middle and the side aisles (between
   `islandSpots`, shared with `dressStore`, and the wall shelves, or near the
   walls without islands); in the mechanic's garage the two side walls and the
-  back, clear of the bay; in the dealership the centre lane from behind the
+  back, clear of the bay; in the dealership the center lane from behind the
   counter. At a node it picks a link other than the one it came by, and may
   stop to face the shelf or counter. The player within 1 m ahead stops it; held
   up 1.4 s it turns back.
@@ -2390,7 +2393,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   takes it as an optional last argument). The door is the garage door, as wide
   as three 2.5 m spots (`SPOT_WIDTH`) or the front less 0.6 m, and 3 m high or
   less under a low ceiling. `spots` are every 2.5 by 5.4 m spot the garage
-  holds, nose in, front row first and centred first, clear of a 1.6 m walkway
+  holds, nose in, front row first and centered first, clear of a 1.6 m walkway
   in front of the elevator. `panel` is the keypad outside beside the door.
 - Buying calls `City.openBuilding`, `City.clearDoorway` (lamps and trees out to
   9 m in front of the door) and `Fleet.clearArea` (parked cars in the same
@@ -2449,7 +2452,7 @@ rest of the frame. `update()` then runs damage states and effects.
   is pushed apart by inverse mass, then gets a normal impulse with
   restitution (0.12 between vehicles, 0.1 off walls) and a friction impulse
   (0.45, 0.35) at the contact point, using each vehicle's mass and yaw
-  inertia, so a heavy vehicle shoves a light one and off-centre hits spin.
+  inertia, so a heavy vehicle shoves a light one and off-center hits spin.
   Two cruising traffic cars never collide with each other, and cruising cars
   ignore walls. Every contact records an `Impact` per vehicle (the change in
   speed it caused, the direction into the vehicle, how fast the surfaces slid)
@@ -2472,7 +2475,7 @@ rest of the frame. `update()` then runs damage states and effects.
 - `crumple.ts`: moves vertices within a radius of the hit along the hit
   direction with a smooth falloff, a little positional-hash jitter so panels
   buckle (shared corners hash the same, so faces stay joined), a slight sag,
-  and a limit 35% past the centre so dents cannot pass through the body. It
+  and a limit 35% past the center so dents cannot pass through the body. It
   runs only on impacts, over one vehicle's geometry.
 - `Effects.ts`: `Particles.ts` pools (1400 glowing, 1800 smoke) of soft round
   point sprites updated on the CPU into preallocated buffers, with fog handled
@@ -2770,7 +2773,7 @@ background.
   `#1d1f1c` circle, and the adaptive icon is `@mipmap/ic_launcher_foreground`
   (transparent, 108dp, the 64-unit art scaled 0.95 into the middle so it
   stays inside the 66dp safe zone) over `@color/ic_launcher_background`
-  (`#1D1F1C`). Splashes centre the tile at 28% of the short side on
+  (`#1D1F1C`). Splashes center the tile at 28% of the short side on
   `#151614`. The `drawable` launcher vectors are the unused Capacitor
   defaults.
 - `scripts/android.mjs` (`npm run android:apk | android:run |

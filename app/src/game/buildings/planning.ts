@@ -88,14 +88,14 @@ function planHall(record: BuildingRecord, kind: 'mechanic' | 'gym' | 'cages', wi
     slots: garage ? roomSlots(half, depth, elevator, SLOT_SPACING * 1.2) : [],
     counter: { s: -half + 1.1, v: SHELL_WALL + 1.4 },
   };
-  const centre = (corridor.s0 + corridor.s1) / 2;
-  const bayS = Math.abs(centre) < 1 ? 0 : besideElevator(half);
+  const center = (corridor.s0 + corridor.s1) / 2;
+  const bayS = Math.abs(center) < 1 ? 0 : besideElevator(half);
   return {
     floor: 0,
     y: base,
     corridor,
     elevator,
-    call: { s: centre, v: elevator.v0 - 0.9 },
+    call: { s: center, v: elevator.v0 - 0.9 },
     stores: [store],
     hall: kind,
     garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - GARAGE_CLEARANCE), heading: Math.PI } : null,

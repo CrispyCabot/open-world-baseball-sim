@@ -184,15 +184,15 @@ function squealLoop(voice: SynthVoice): LoopSynth {
 
 /** A wail sweeping up and down between two notes; each car gets its own sweep rate so two never lock together. */
 function sirenLoop(voice: SynthVoice): LoopSynth {
-  const centre = 950;
+  const center = 950;
   const depth = 330;
   const filter = filterNode(voice, 'lowpass', 2600, 0.7, gainNode(voice, 0.5, voice.out));
-  const tone = oscillator(voice, 'sawtooth', centre * voice.pitch, filter);
+  const tone = oscillator(voice, 'sawtooth', center * voice.pitch, filter);
   const swing = gainNode(voice, depth * voice.pitch, tone.frequency);
   const lfo = oscillator(voice, 'triangle', 0.19 + Math.random() * 0.06, swing);
   return {
     setPitch: (pitch, when) => {
-      tone.frequency.setTargetAtTime(centre * pitch, when, 0.05);
+      tone.frequency.setTargetAtTime(center * pitch, when, 0.05);
       swing.gain.setTargetAtTime(depth * pitch, when, 0.05);
     },
     stop: (when) => {

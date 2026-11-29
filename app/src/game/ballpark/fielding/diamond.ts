@@ -4,7 +4,7 @@ import type { RunnerState } from './RunnerState.js';
 
 /** How close a fielder with the ball has to be to a bag to force a runner there; covers a first baseman's stretch. */
 export const BAG_REACH = 1.9;
-/** A free runner whose body comes this close to a bag's centre has touched it: half the bag's width plus a stride's foot. */
+/** A free runner whose body comes this close to a bag's center has touched it: half the bag's width plus a stride's foot. */
 export const TOUCH_REACH = BASE_SIZE / 2 + 0.35;
 const PLATE_DEPTH = 0.22;
 
