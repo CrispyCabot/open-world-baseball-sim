@@ -398,6 +398,78 @@ a vehicle, so driving and crashes behave exactly as without sound.
 - Loop budget: at most the engine, squeal, boost, traffic, fire and two sirens,
   so a chase at its worst holds 7 of the 10 loop slots; usually 2 or 3.
 
+### Ballpark sounds (`sounds/baseball.ts`)
+
+`sounds/baseball.ts` holds every `baseball.*` sound: the pitch, the bat, the
+ball, the gloves, the runners, the umpire, the crowd, the organ and the horn.
+Its own blocks are `vowel` (a sawtooth through two band-pass formants, the
+umpire and the vendors: stylised, never speech synthesis), `ring` (the foul
+pole), `held` (the horn), `organ` (drawbar notes) and `crowdBed` (the crowd
+loop). Every sound is heard only: nothing here is read back by a play, and the
+only randomness is the engine's own pitch `vary` and the vendors' timing, so
+pitches, swings and fielding play out exactly as without sound.
+
+- Observers (`ballpark/`): `ballSounds.ts` (`heard` turns field space into a
+  world position by adding `HOME`, `dirtAt` says dirt or grass, `playContact`,
+  `callPitch`, `qualityFromExit`, `UMPIRE`), `PathSounds` (follows a batted or
+  thrown path from its `step` and the seconds since it started: a bounce on
+  `baseball.ball.dirt` or `.grass` louder with the fall, `baseball.ball.wall`
+  at the fence and, pitched up, the backstop, `baseball.ball.pole` once within
+  0.45 m of a foul pole), `PitchSounds` (`baseball.pitch` at release, bounces
+  before the mitt, `baseball.mitt` when the pitch reaches `MITT_Z` (or the
+  drill's catch z) unless `struckRecently()`, 400 ms after a contact or a hit
+  batter), and `fielding/PlaySounds.ts`.
+- `PlaySounds.hear(play)` is called at the end of `FieldingView.draw` and
+  `GameView.draw` and reads the `PlayState`: the ball through `PitchSounds` or
+  `PathSounds`, new `events` (`catch` plays `baseball.glove`, or
+  `baseball.glove.base` for a thrown ball; `throw` plays `baseball.throw`;
+  `out` plays `baseball.ump.out` at the bag; `safe` and `score` play
+  `baseball.ump.safe` only on a close play: a throw caught in the last 0.6 s,
+  the ball held within 5 m of the bag or thrown within 18 m of it), a new
+  `diveAt` (`baseball.dive`, delayed to land with the body after `DIVE_AIR`),
+  and a bot runner's `baseball.step` every 2.1 m of `along`. A bot runner going
+  into second, third or home on a close play plays `baseball.slide` first and
+  the call 0.25 s later. The player's own runner makes no steps here.
+- Batting: `PlayerSwing` plays `baseball.swing` on release, louder with power.
+  `PlayerAtBat.meet` calls `playContact` with `contactQuality` (`swing.ts`:
+  the barrel's sweet spot times how square the contact was, 0 to 1) on a hit:
+  a ball going back is `baseball.bat.tip`, a swing at power 0.25 or less
+  `baseball.bat.bunt` (there is no bunt mechanic), else quality 0.7 up is
+  `baseball.bat.barrel`, 0.35 up `baseball.bat.crack` and below that
+  `baseball.bat.thunk` (jammed or off the end). `BatterBot` returns the same
+  `quality` in its `SwingDecision`, and the pitching drill and the practice
+  game play the bot's whoosh, timed to its swing, and its contact. The
+  fielding drill has no swing to measure, so it uses `qualityFromExit` on the
+  planned exit speed. The cage (`CageSwing`) plays the swing and a barrel,
+  crack or tip by its own score; the bullpen (`BullpenSet`) the pitch and mitt.
+- Umpire (`callPitch`, at `UMPIRE` behind the catcher): `baseball.ump.strike`
+  (louder and higher on strike three), `baseball.ump.ball`, and
+  `baseball.hitByPitch` on the batter. Batting practice calls only a pitch not
+  swung at; the pitching drill and the practice game call a called strike, a
+  ball, strike three (looking or swinging) and a hit batter, never a swinging
+  strike before strike three. The game's calls are made in `hearCall`, read
+  before `callPitch` (the rules function) changes the count; that function is
+  also used by the simulation, so it plays nothing.
+- Crowd (`ballpark/crowd/CrowdNoise.ts`, the one `crowdNoise`): `Crowd.update`
+  feeds it the attendance, momentum and vendors each frame, and the
+  `baseball.crowd` loop (ambience, at the middle of the park) grows from 0.3
+  to full volume and brightens with `log10(1 + attendance) / log10(7501)`,
+  and a little with momentum; an empty park stops it. While vendors sell,
+  `baseball.vendor` calls from a random vendor every 7 to 16 s. `react(kind,
+  strength)` plays `baseball.crowd.cheer`, `.groan` or `.roar` scaled by the
+  crowd's size; a reaction no bigger than the last within 1.5 s is dropped
+  (a roar counts double). `Crowd.follow` passes the practice game's HUD to
+  `crowdNoise.follow`, which diffs a `Scoreline`: `baseball.organ.start` and a
+  cheer at the first sight of a game, `baseball.organ.inning` 0.8 s after
+  every half-inning change, a cheer on a home run scored or a home hit, a groan
+  on an away run, and at the final `baseball.horn` with a roar, groan or cheer
+  by who won. `PracticeGame.settle` adds a roar (or a groan) on a home run, so
+  a walk-off home run roars twice over the horn; `hearCall` groans or cheers a
+  strikeout and cheers a home walk.
+- Loops: only `baseball.crowd`, one at a time; the rest are one-shots. Levels:
+  impacts peak around -12 to -15 dBFS at the source before distance, the
+  umpire around -18 to -20, the organ and vendors well under the crowd.
+
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
 - `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,
@@ -877,7 +949,7 @@ a vehicle, so driving and crashes behave exactly as without sound.
     efficiency's falloff (the sweet zone) grow by the scale, the length (tip,
     hands, knob) by its square root, and the handle stays as it is.
   - `swing.ts`: `batContact`, a deterministic cylinder-on-sphere collision
-    against a `BatShape`.
+    against a `BatShape`, and `contactQuality` (0 to 1, for the bat's sound).
     The aimed sweet spot against the ball on the contact plane gives the
     along-the-bat offset (regular bat: tip +0.16 m, hands -0.5 m; past either, or a
     vertical offset beyond ball plus bat radius, is a miss) and the vertical
@@ -1764,7 +1836,8 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   over); the fullest kind at `Crowd.momentum` sets the share and
   `attendance` counts everyone even past what is drawn. `Crowd.follow` cheers
   when the practice game's runs or hits go up; `Game.cheer(strength)` is
-  there for other games.
+  there for other games. The crowd's sound is `CrowdNoise` (see Ballpark sounds
+  under Sound), fed from `Crowd.update` and `Crowd.follow`.
 
 ## Game modes (`packages/shared/src/gameModes.ts`)
 

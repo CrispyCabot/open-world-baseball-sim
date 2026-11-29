@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
+import { heard } from './ballSounds.js';
 import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
 import type { BatShape } from './BatShape.js';
+import { STANCE } from './field.js';
 import type { Pitch } from './Pitch.js';
 import { PITCH_STEP, pathAt } from './pitching.js';
 import { TIMING_WINDOW, batContact } from './swing.js';
@@ -94,6 +97,7 @@ export class PlayerSwing {
       this.swingAt = clock;
       this.swingAim.copy(this.aimPoint);
       this.contactChecked = false;
+      audio.play('baseball.swing', { at: heard(STANCE), volume: 0.6 + 0.4 * this.power });
     }
     const load = STANCE_ANGLE - 0.35 * (this.charge ?? 0);
     if (this.swingAt === null) return { angle: load, lift: 1 + 0.15 * (this.charge ?? 0) };

@@ -1,5 +1,6 @@
 import type { PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import type { Pitch } from '../ballpark/Pitch.js';
 import type { PitchPlan } from '../ballpark/PitchPlan.js';
 import { PITCH_STEP, pathAt, throwPitch, timeToReach } from '../ballpark/pitching.js';
@@ -145,6 +146,8 @@ export class BullpenSet implements MiniGame {
     this.pitch = pitch;
     const caught = timeToReach(pitch.path, BULLPEN_CATCH_Z, PITCH_STEP);
     this.catchAt = Number.isFinite(caught) ? caught : (pitch.path.length - 1) * PITCH_STEP;
+    audio.play('baseball.pitch');
+    audio.play('baseball.mitt', { delay: this.catchAt, volume: 0.7 });
     this.ball.copy(BULLPEN_RELEASE);
     this.ballFlying = true;
     this.enter('flight');

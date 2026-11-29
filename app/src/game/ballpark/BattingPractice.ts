@@ -1,6 +1,7 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { createBall } from './ballMesh.js';
+import { callPitch as callPitchSound } from './ballSounds.js';
 import type { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { batSizeFactor } from '../stats/effects.js';
@@ -15,6 +16,7 @@ import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
 import type { Pitch } from './Pitch.js';
 import { PITCHES, PITCH_STEP, pathAt, pitchFromMound } from './pitching.js';
+import { PitchSounds } from './PitchSounds.js';
 import { PlayerAtBat } from './PlayerAtBat.js';
 
 const WINDUP_TIME = 1.1;
@@ -73,6 +75,7 @@ export class BattingPractice {
   );
   private readonly fireworks = new Fireworks();
   private readonly atBat = new PlayerAtBat(() => chargeTime(this.level));
+  private readonly pitchSounds = new PitchSounds();
   private phase: Phase = 'idle';
   private clock = 0;
   private phaseAt = 0;
@@ -295,6 +298,7 @@ export class BattingPractice {
     if (this.swung) this.say(`Swing and a miss, ${thrown}`);
     else if (pitch.call.strike) this.say(`Strike, ${thrown}`);
     else this.say(`${pitch.inDirt ? 'Ball in the dirt' : 'Ball'}, ${thrown}`);
+    if (!this.swung) callPitchSound(pitch.call.strike ? 'strike' : 'ball');
   }
 
   private updatePlay(batting: boolean) {
@@ -325,6 +329,7 @@ export class BattingPractice {
         const throwT = RELEASE_AT + since / WINDUP_TIME;
         this.defence.pitcherPose(throwT < 1 ? throwT : null);
         pathAt(pitch.path, since, PITCH_STEP, this.ball.position);
+        if (!this.hitPitch) this.pitchSounds.follow(pitch.path, PITCH_STEP, since);
         this.atBat.markPitch(pitch, since);
         if (this.pending && since >= pitch.crossAt) this.playHit(this.pending);
         if (!this.called && since >= pitch.crossAt) {

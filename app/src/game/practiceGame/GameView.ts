@@ -8,6 +8,7 @@ import { STANCE } from '../ballpark/field.js';
 import { CatchCircle } from '../ballpark/fielding/CatchCircle.js';
 import { alongBases, bagPoint } from '../ballpark/fielding/diamond.js';
 import { diveAmount, jumpAmount, throwPose } from '../ballpark/fielding/FieldingView.js';
+import { PlaySounds } from '../ballpark/fielding/PlaySounds.js';
 import type { PlayState } from '../ballpark/fielding/PlayState.js';
 import type { RunnerState } from '../ballpark/fielding/RunnerState.js';
 import { ThrowSight } from '../ballpark/fielding/ThrowSight.js';
@@ -46,6 +47,7 @@ export class GameView {
   private readonly last = new Map<Avatar, THREE.Vector3>();
   private readonly at = new THREE.Vector3();
   private readonly ahead = new THREE.Vector3();
+  private readonly sounds = new PlaySounds();
   private pitcherT: number | null = null;
   /** The player's slot on the home team, whose figure is the game's avatar. */
   player: BaseRunner | null = null;
@@ -124,6 +126,7 @@ export class GameView {
     }
     this.drawBall(play, fielding, playerAvatar);
     this.circle.update(play);
+    this.sounds.hear(play);
   }
 
   private drawBall(play: PlayState | null, fielding: number, playerAvatar: Avatar) {

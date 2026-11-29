@@ -201,7 +201,10 @@ that, the screen dims with "Click to resume" and a click anywhere picks it back 
 
 Sound is synthesised in the browser with the Web Audio API (no audio files):
 menus, buttons and money have soft sounds, vehicles, crashes and the police
-have theirs (`sounds/vehicles.ts`), and the pause menu's Sound tab has a
+have theirs (`sounds/vehicles.ts`), the ballpark has the pitch, the bat by how
+well it met the ball, bounces, gloves, runners, a hummed umpire, a crowd that
+grows with attendance, an organ and a game-over horn (`sounds/baseball.ts`),
+and the pause menu's Sound tab has a
 mute switch and Master, Effects, Ambience and Menus sliders, kept per device in
 local storage rather than in the save. To add sounds, see Sound in CLAUDE.md;
 the engine lives in `app/src/game/audio/`.
