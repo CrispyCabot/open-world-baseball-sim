@@ -12,12 +12,14 @@ import {
   SEASON_WIN_PRIZES,
   SIMULATED_PRIZE_SHARE,
   SCHEDULE,
+  SEASON_HOURS,
   STADIUM_TIERS,
   TIER_NAMES,
   formatMoney,
   gameModeRules,
   seasonPrize,
 } from '@owbs/shared';
+import { formatTime } from '../../game/time/formatTime.js';
 import { list, table, text } from '../blocks.js';
 import { percent } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
@@ -47,8 +49,9 @@ export function seasonsArticle({ mode }: WikiContext): WikiArticle {
         blocks: [
           list(
             `Season games are ${SEASON_INNINGS} innings. A game level after ${SEASON_INNINGS} goes to extra innings, up to the ${SEASON_LAST_INNING}th; still level then, it is a tie. The playoff can go on to the ${SEASON_LAST_INNING * 2}th, and the coin settles it only if it is level even then.`,
-            `Each of your games is booked on your schedule as soon as the one before it is played, at the next free start time at least ${SCHEDULE.seasonLead} game hour away (see Scouts and your schedule). Play and Simulate open only at its start time, on the Team tab and at the board alike. Walking onto the field once it is open brings up the Team screen to play or simulate it.`,
+            `Your team plays at most one game a day. Each game is booked on your schedule as soon as the one before it is played, for the next day, or about one time in ${Math.round(1 / SCHEDULE.restChance)} the day after that, leaving a rest day with no season game. The first game of a season can be today, at least ${SCHEDULE.seasonLead} game hour away (see Scouts and your schedule). Play and Simulate open only at its start time, on the Team tab and at the board alike. Walking onto the field once it is open brings up the Team screen to play or simulate it.`,
             'Play from the Team tab: pick your position and press Play, then walk into the ballpark and the game starts. At the board, the Season game option (7) shows the next game and its time, and once it is open starts it straight away when you pick a position.',
+            `Without lights the game is at ${formatTime(SEASON_HOURS.day * 3600)}. Once the ballpark has its lights it is a night game at ${formatTime(SEASON_HOURS.night * 3600)}, with about one in ${Math.round(1 / SCHEDULE.dayGameChance)} a day game at ${formatTime(SEASON_HOURS.dayGame * 3600)}. When a scouted game holds that time, it takes the nearest free start that day.`,
             `Leave an open game unstarted for ${SCHEDULE.window} game hours and it is missed: it is simulated, so the momentum and the championship still count, and it pays the simulated share of its prize.`,
             'The Play entire game switch works as in the practice game: on, every pitch is live; off, everything is simulated except the plays you are in.',
             'Simulate plays the whole game in the background without you. Ending a game you are in at the board (8) simulates the rest of it from where it stands, so a season game always gets a result, and it pays as a simulated game.',

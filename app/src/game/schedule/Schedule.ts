@@ -1,4 +1,6 @@
-import { DAY_SECONDS, GAME_SLOTS, SCHEDULE, formatMoney, type ScheduleState, type ScheduledGame, type ScoutedGame, type SeasonSlot } from '@owbs/shared';
+import { DAY_SECONDS, GAME_SLOTS, SCHEDULE, SEASON_HOURS, formatMoney, type ScheduleState, type ScheduledGame, type ScoutedGame, type SeasonSlot } from '@owbs/shared';
+import { hashString } from '../buildings/hash.js';
+import { createRandom } from '../random.js';
 import type { GameClock } from '../time/GameClock.js';
 import { formatTime } from '../time/formatTime.js';
 import type { ScheduleEntryView } from './ScheduleEntryView.js';
@@ -7,6 +9,10 @@ import type { SeasonLabel } from './SeasonLabel.js';
 
 const HOUR = 3600;
 
+function dayOf(start: number): number {
+  return Math.floor(start / DAY_SECONDS);
+}
+
 type Booking = Omit<ScoutedGame, 'id'> | Omit<SeasonSlot, 'id'>;
 
 /** Every booked game: scouted ones and the team's season games, each at a time on the game clock, open from its start until it is missed. */
@@ -14,6 +20,7 @@ export class Schedule {
   private games: ScheduledGame[] = [];
   private nextId = 0;
   nextScoutAt = 0;
+  private lastSeasonDay: number | null = null;
   /** When the last game ended or the save loaded: a game is only missed a full window after this too. */
   private settledAt = 0;
   /** Names the season games, which the team knows about. */
@@ -26,7 +33,7 @@ export class Schedule {
   ) {}
 
   state(): ScheduleState {
-    return { games: this.games.map((game) => ({ ...game })), nextId: this.nextId, nextScoutAt: this.nextScoutAt };
+    return { games: this.games.map((game) => ({ ...game })), nextId: this.nextId, nextScoutAt: this.nextScoutAt, lastSeasonDay: this.lastSeasonDay };
   }
 
   /** After the clock is restored, so games saved as due get a full window from now. */
@@ -34,6 +41,7 @@ export class Schedule {
     this.games = state.games.map((game) => ({ ...game }));
     this.nextId = Math.max(state.nextId, ...this.games.map((game) => game.id + 1));
     this.nextScoutAt = state.nextScoutAt;
+    this.lastSeasonDay = state.lastSeasonDay;
     this.settledAt = this.clock.elapsed;
   }
 
@@ -49,18 +57,55 @@ export class Schedule {
     return this.games.find((game): game is SeasonSlot => game.kind === 'season' && game.season === season && game.key === key) ?? null;
   }
 
+  private hours(): number[] {
+    return (this.lit() ? [...GAME_SLOTS.day, ...GAME_SLOTS.night] : [...GAME_SLOTS.day]).sort((a, b) => a - b);
+  }
+
+  private clear(start: number): boolean {
+    return this.games.every((game) => Math.abs(game.start - start) >= SCHEDULE.gap * HOUR);
+  }
+
   /** The soonest free slot starting `lead` game hours from now or later; with `choices` above one, a random one of the first few. */
   slotFrom(lead: number, choices = 1): number {
     const earliest = this.clock.elapsed + lead * HOUR;
-    const hours = this.lit() ? [...GAME_SLOTS.day, ...GAME_SLOTS.night] : [...GAME_SLOTS.day];
+    const hours = this.hours();
     const free: number[] = [];
-    for (let day = Math.floor(earliest / DAY_SECONDS); free.length < choices; day++) {
-      for (const hour of hours.sort((a, b) => a - b)) {
+    for (let day = dayOf(earliest); free.length < choices; day++) {
+      for (const hour of hours) {
         const start = day * DAY_SECONDS + hour * HOUR;
-        if (start >= earliest && this.games.every((game) => Math.abs(game.start - start) >= SCHEDULE.gap * HOUR)) free.push(start);
+        if (start >= earliest && this.clear(start)) free.push(start);
       }
     }
     return free[Math.floor(Math.random() * Math.min(choices, free.length))] ?? earliest;
+  }
+
+  /** A season game was played or simulated: the next one goes on a later day than the one it was booked for. */
+  seasonPlayed(slot: SeasonSlot) {
+    this.lastSeasonDay = dayOf(slot.start);
+  }
+
+  /**
+   * One season game a day at most, the day after the last one or, on a seeded share of gaps, the day after that,
+   * at the day's preferred hour or the nearest free one. The seed is the season and game, so a reload books the same.
+   */
+  seasonStart(season: number, key: SeasonSlot['key'], firstOfSeason: boolean): number {
+    const random = createRandom(hashString(`season-${season}-${key}`));
+    const rest = !firstOfSeason && random() < SCHEDULE.restChance ? 1 : 0;
+    const dayGame = random() < SCHEDULE.dayGameChance;
+    const today = this.clock.day;
+    const after = this.lastSeasonDay ?? (firstOfSeason ? today - 1 : today);
+    const now = this.clock.elapsed + SCHEDULE.seasonLead * HOUR;
+    const earliest = Math.max(now, (after + 1 + rest) * DAY_SECONDS);
+    const preferred = !this.lit() ? SEASON_HOURS.day : dayGame ? SEASON_HOURS.dayGame : SEASON_HOURS.night;
+    const hours = this.hours().sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred) || b - a);
+    for (let day = dayOf(earliest); day < dayOf(earliest) + 30; day++) {
+      if (this.games.some((game) => game.kind === 'season' && dayOf(game.start) === day)) continue;
+      for (const hour of hours) {
+        const start = day * DAY_SECONDS + hour * HOUR;
+        if (start >= earliest && this.clear(start)) return start;
+      }
+    }
+    return earliest;
   }
 
   book(booking: Booking): ScheduledGame {

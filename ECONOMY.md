@@ -133,16 +133,18 @@ Why these numbers:
   the tier's middle bot level, so a schedule slot pays much the same whether it
   holds a season game or a scouted one. A scout pays win or lose, a season
   game only for a win, and the championship evens that out.
-- Played season games take a slot about every 6 game hours (two a day, one
-  every 12 real minutes at 1x, much like the scouted game cycle), so playing
-  every game of a season takes about 84 real minutes: about $250,000 an hour
-  at the Sandlot and about $2,700,000 in the Space Leagues for a perfect run,
-  in line with scouting at levels 1 to 10.
-- Simulating takes no effort, and the next game books at the first start 1
-  game hour on, so simulated games come up to three a day (five with lights)
-  and missed ones two or three. At a fifth of the prize a perfect simulated
-  Space Leagues season is about $760,000 in under an hour, near the car dealership's $500,000 an hour and
-  well under playing, and a realistic record pays about half of that.
+- Your season games come one a game day at most, with a rest day on about 3
+  gaps in 10 (`SCHEDULE.restChance`), so a season's seven games span about 8
+  game days, about 9 with the next season started at once: about 3.5 real
+  hours at 1x. A perfect played run pays about $100,000 an hour at the
+  Sandlot and about $1,100,000 in the Space Leagues. The schedule still fits
+  two games a day 6 game hours apart, so the day's other start (both on a
+  rest day) is free for a scouted game, and a day of one played season win
+  and one scouted game pays about what two season games a day would.
+- Simulating takes no effort, but simulated and missed games still come one a
+  day, so a perfect simulated Space Leagues season is $760,000 over about 3.5
+  hours, about $220,000 an hour, near the jewelry store's $196,400 an hour
+  and well under playing; a realistic record pays about half of that.
 - The championship pays twice a win (two and a half times in the Space
   Leagues), so the playoff is the season's biggest game.
 - Money does not gate the tiers: a played Sandlot season more than pays for
@@ -236,7 +238,7 @@ How it compares, per real hour at 1x:
 - Pizza delivery pays about $6,000 to $9,000 an hour.
 - Season games at your own ballpark: a played win pays $40,000 at the Sandlot
   up to $400,000 in the Space Leagues, about a scouted game at the tier's
-  level (see Team and seasons).
+  level, but only one a game day (see Team and seasons).
 
 So a new player earns from scouts about a seventh of what robbing pays, already
 far above pizza; by level 6 or 7 scouted games match robbing with no risk, and

@@ -6,6 +6,7 @@ import {
   SCOUTING,
   SCOUT_PAY,
   SCOUT_ROUNDING,
+  SEASON_HOURS,
   SEASON_INNINGS,
   SEASON_LAST_INNING,
   formatMoney,
@@ -79,11 +80,11 @@ export function scoutsArticle({ controls, touch }: WikiContext): WikiArticle {
         title: 'Your schedule',
         blocks: [
           text(
-            'The Schedule tab of the pause menu lists every booked game, soonest first: the day and time, the kind, who plays and what it pays or is worth. Most of the time it is empty. A scout books one game; a season at your own ballpark books your next game as soon as the one before it is played.',
+            'The Schedule tab of the pause menu lists every booked game, soonest first: the day and time, the kind, who plays and what it pays or is worth. Most of the time it is empty. A scout books one game; a season at your own ballpark books your next game, at most one a day, as soon as the one before it is played.',
           ),
           list(
             `Games start at ${hours(GAME_SLOTS.day)}, and once the ballpark has its lights also at ${hours(GAME_SLOTS.night)}. Booked games keep ${SCHEDULE.gap} game hours apart, about as long as a game runs, so a late offer is often for tomorrow.`,
-            `A scout's game is at least ${SCHEDULE.scoutLead} game hours away, picked from the first two free starts. Your next season game is booked at the first free start at least ${SCHEDULE.seasonLead} game hour away.`,
+            `A scout's game is at least ${SCHEDULE.scoutLead} game hours away, picked from the first two free starts. Your next season game goes on the day after the last one, or the day after that on about one gap in ${Math.round(1 / SCHEDULE.restChance)}, at ${formatTime(SEASON_HOURS.day * 3600)}, or ${formatTime(SEASON_HOURS.night * 3600)} under lights (see Seasons and championships). A scout's game can take any other free start, on the same day too.`,
             `The HUD shows Game at its time ${SCHEDULE.remind} game hours before it starts, then Game on now once it opens.`,
             'Once a game is open, walk onto the field. A scouted game starts at once at the position you picked. A season game brings up the Team screen to play it or simulate it; Play starts it as you close the screen. The Team screen and the board cannot play or simulate a season game before its start time.',
             `A game not started ${SCHEDULE.window} game hours after its start, or after the game before it ended if that was later, is missed. A missed scouted game pays nothing. A missed season game is simulated, so its momentum and the championship still count, and it pays the simulated share of its prize (see Seasons and championships).`,
