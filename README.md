@@ -199,7 +199,10 @@ puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
 Sound is synthesised in the browser with the Web Audio API (no audio files):
-menus, buttons and money have soft sounds, and the pause menu's Sound tab has a
+menus, buttons and money have soft sounds; on foot your steps change with the
+ground, doors, shop bells, tills and the training stations sound, and the city
+has a day bed of traffic, wind and birds that crossfades to crickets at night,
+muffled indoors. The pause menu's Sound tab has a
 mute switch and Master, Effects, Ambience and Menus sliders, kept per device in
 local storage rather than in the save. To add sounds, see Sound in CLAUDE.md;
 the engine lives in `app/src/game/audio/`.

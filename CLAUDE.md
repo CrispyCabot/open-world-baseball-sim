@@ -338,6 +338,50 @@ distance and the buses do the rest; the limiter is a safety net, not a mixer.
   as "You need", "Not enough", "... first", "already"). Game code that refuses
   something without a note can call `audio.play('ui.denied')` itself.
 
+### City and on-foot sounds (`sounds/city.ts`)
+
+Every name starts `city.`. Nothing here changes game logic or timing: the
+listeners only read state that already exists.
+- On foot (`onFoot/Footfalls.ts`, from `Game.listen` after the crowd updates):
+  `city.step.pavement|grass|dirt|floor` on each half of the avatar's walk cycle
+  (`Avatar.footfalls`, its phase over pi) while on the ground, louder running
+  and quiet crouched, at least 0.14 s apart. The surface is `onFoot/surface.ts`
+  (`surfaceAt`): floor indoors, pavement on kerbs and roads, the park's lawn as
+  grass and its paths and ring as dirt, the fountain's stone as pavement, the
+  ballpark lot's infield as dirt and its outfield as grass, grass outside the
+  city. Take-off plays `city.jump` (upward speed over 3.8, a jump) or
+  `city.dive`; a landing after a fall faster than 3.2 m/s plays `city.land`,
+  scaled by the fall, and a dive's landing `city.slide`. Toggling crouch plays
+  `city.crouch`; after 3 s of sprinting `city.breath` breathes every 0.8 s.
+- Doors and ambience (`city/CityAmbience.ts`, the same call): crossing a
+  building's threshold (`Downtown.doorway`, or the ballpark's shelter) plays
+  `city.door` for shops, homes, the gym, cages, police and ballpark, plus
+  `city.bell` for the store, car store, pizza and sketchy shops. Loops:
+  `city.ambience.traffic` and `wind` and birds (`city.ambience.bird`, random
+  chirps around you, more by the park) by day, `city.ambience.crickets` and an
+  occasional `city.ambience.owl` by night (`Daylight.darkness`); indoors they
+  fall and dull while `city.ambience.room` comes up. `city.ambience.fountain`
+  sits at the park's centre, `city.ambience.stadium` hums by the stands when no
+  game is on, and `city.pizza.oven` sits behind the pizza counter.
+- Shops (`stores/Downtown.ts`): `city.register` when a shelf buy takes money
+  (the counter screens keep only `ui.purchase`), `city.grab` on shoplifting a
+  shelf, `city.restock` when a truck's delivery lands (and `city.crate` per
+  crate in `streets/RestockTrucks.ts`), `city.pizza.doorbell` on a delivery,
+  `city.elevator` (ui bus) when the lift changes floor.
+- Homes: `city.garage.move` and `city.garage.stop` (`homes/GarageDoor.ts`).
+- Ballpark: `city.plot.sold` at the plot's sign (`BallparkManagement`).
+- Training (`training/TrainingSounds.ts`, from `Training.update`): the bench's
+  `city.training.press` per rep, `clank` as the bar comes down and `rack` at
+  the end; the treadmill's `city.training.belt` loop; the cage's
+  `city.cage.machine`, `swing`, `crack` (louder for better contact) and `net`
+  for a ball not hit.
+- Paused screens (ui bus, from `Game`): `city.barber.trim` when the barber
+  preview changes cut, `city.barber.clippers` on buying it, `city.map.pin` and
+  `city.map.unpin` on setting and clearing a waypoint, `city.map.arrive` on
+  arriving.
+At most about five of these loops run at once; the vehicle and baseball areas
+share the engine's 10-loop cap.
+
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
 - `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,

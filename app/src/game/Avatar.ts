@@ -100,6 +100,7 @@ export class Avatar {
   private air = 0;
   private move = 0;
   private time = 0;
+  private speed = 0;
   /** Where a carried prop goes: the right hand, pointing down and a little forward. */
   readonly hand = new THREE.Group();
   /** Where a bat sits while batting: in front of the chest, turned by batting(). */
@@ -206,10 +207,21 @@ export class Avatar {
     this.bench = lift;
   }
 
+  /** Feet put down since the figure was made, one per half stride, for footstep sounds. */
+  get footfalls(): number {
+    return Math.floor(this.phase / Math.PI);
+  }
+
+  /** The horizontal speed the figure last walked or ran at, in metres per second. */
+  get pace(): number {
+    return this.speed;
+  }
+
   /** speed is horizontal metres per second; crouching and airborne blend the pose. */
   update(dt: number, speed: number, crouching: boolean, airborne: boolean) {
     const approach = (current: number, target: number, rate: number) => current + (target - current) * Math.min(1, dt * rate);
     this.time += dt;
+    this.speed = speed;
     this.crouch = approach(this.crouch, crouching ? 1 : 0, 12);
     this.air = approach(this.air, airborne ? 1 : 0, 10);
     this.move = approach(this.move, Math.min(1, speed / 4.5), 10);

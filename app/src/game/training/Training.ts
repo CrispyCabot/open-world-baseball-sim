@@ -18,6 +18,7 @@ import type { MiniGame } from './MiniGame.js';
 import { STATION_NAMES, STATION_STAT } from './stations.js';
 import { Treadmill } from './Treadmill.js';
 import type { TrainingHud } from './TrainingHud.js';
+import { TrainingSounds } from './TrainingSounds.js';
 import type { TrainingSpot } from './TrainingSpot.js';
 import type { TrainingStep } from './TrainingStep.js';
 
@@ -75,6 +76,7 @@ export class Training {
   private toast = '';
   private toastId = 0;
   private readonly recent: Record<Stat, number> = { strength: 0, contact: 0, speed: 0, control: 0 };
+  private readonly sounds = new TrainingSounds();
   private readonly catcher = new Avatar(CATCHER_LOOK);
   private readonly bar = barbell();
   private readonly ball = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
@@ -114,6 +116,7 @@ export class Training {
   tick(dt: number) {
     for (const stat of Object.keys(this.recent) as Stat[]) this.recent[stat] = Math.max(0, this.recent[stat] - dt / RECOVER_SECONDS);
     if (this.spot && !this.spots.includes(this.spot)) this.spot = null;
+    if (!this.spot) this.sounds.stop();
     const bench = this.spots.find((spot) => spot.station === 'bench');
     this.bar.visible = !!bench;
     if (bench && this.spot !== bench) this.placeBar(bench, null);
@@ -183,6 +186,7 @@ export class Training {
     const game = this.game;
     if (game) {
       game.update(dt, press, this.aimX, this.aimY, swinging);
+      this.sounds.update(spot, game);
       if (game instanceof CageSwing && game.swing) this.swing = game.swing;
       if (game.done) this.finish(spot, game);
     } else {
@@ -283,6 +287,8 @@ export class Training {
 
   private finish(spot: TrainingSpot, game: MiniGame) {
     this.game = null;
+    this.sounds.stop();
+    this.sounds.finished(spot);
     this.rest = REST;
     this.ball.visible = false;
     const stat = STATION_STAT[spot.station];
@@ -303,6 +309,7 @@ export class Training {
   private leave(spot: TrainingSpot, avatar: Avatar, used: boolean): TrainingStep {
     this.spot = null;
     this.game = null;
+    this.sounds.stop();
     this.swing = null;
     this.ball.visible = false;
     avatar.benching(null);

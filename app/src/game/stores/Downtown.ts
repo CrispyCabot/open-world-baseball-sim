@@ -36,6 +36,8 @@ import {
   type LootItem,
 } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
+import type { SoundPosition } from '../audio/SoundPosition.js';
 import { bake, collapse } from '../bake.js';
 import { hashString } from '../buildings/hash.js';
 import { Decor } from '../city/Decor.js';
@@ -54,6 +56,7 @@ import { buildShell } from '../buildings/shell.js';
 import { letteredSign, SignAtlas } from '../buildings/SignAtlas.js';
 import type { StoreFrontPlan } from '../buildings/StoreFrontPlan.js';
 import type { City } from '../City.js';
+import type { Doorway } from '../city/Doorway.js';
 import type { ColliderGrid } from '../ColliderGrid.js';
 import type { Economy } from '../Economy.js';
 import { RestockTrucks } from '../streets/RestockTrucks.js';
@@ -105,6 +108,9 @@ const WALK_LIMIT = 8;
 /** Real seconds between shelf rebuilds while sales empty them, so sped-up time cannot rebuild every frame. */
 const SHELF_REFRESH = 0.25;
 const DISPLAY_SPIN = 0.35;
+/** The pizza oven's roar comes from behind the counter, towards the back of the shop. */
+const OVEN_BEHIND = 1.5;
+const ELEVATOR_DOORS = 0.4;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', police: '#3b6fe0', sketchy: '#8e5bc8', plain: '#9aa3ab' } as const;
 
 type Screen = { kind: 'store'; id: string } | { kind: 'home'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar } | { kind: 'customize'; id: string; vehicle: Vehicle };
@@ -192,6 +198,8 @@ export class Downtown {
     this.trucks = new RestockTrucks(this.graph);
     this.trucks.onDelivered = (id) => {
       this.ledger.delivered(id);
+      const door = this.fronts.get(id)?.plan.record.building.door;
+      if (door) audio.play('city.restock', { at: door });
       this.announce(`${this.fronts.get(id)?.store.name ?? 'Your store'} is restocked`);
     };
     const customers = this.registry.all.filter((record) => record.usable && record.plot === null && record.role === 'plain').map((record) => record.building);
@@ -344,6 +352,22 @@ export class Downtown {
 
   indoors(position: THREE.Vector3): boolean {
     return this.locate(position) !== null;
+  }
+
+  /** The kind of building a position is inside, for its door's sound and the room tone; null outdoors. */
+  doorway(position: THREE.Vector3): Doorway | null {
+    const plan = this.locate(position);
+    if (!plan) return null;
+    return this.homes.homeOf(plan) ? 'home' : plan.record.role;
+  }
+
+  /** Where the Misters Pizza oven roars, behind its counter. */
+  get ovenSpot(): SoundPosition | null {
+    const front = this.pizzaFront;
+    if (!front) return null;
+    const { counter, rect } = front.store;
+    const at = toWorld(front.plan.frame, counter.s, Math.min(counter.v + OVEN_BEHIND, rect.v1 - 0.5));
+    return { x: at.x, z: at.z };
   }
 
   /** The id of the owned home the player is inside, or null. */
@@ -779,14 +803,25 @@ export class Downtown {
       const { store, slot } = chosen;
       const item = this.ledger.item(store.id, slot);
       const theft = this.ledger.owned.has(store.id) ? undefined : () => this.shoplift(store.id, slot);
-      if (item) return take(`E  Buy the ${item.name.toLowerCase()} for ${formatMoney(this.ledger.priceOf(store.id, item))}`, () => this.announce(this.ledger.buyItem(store.id, slot).note), theft);
+      if (item) return take(`E  Buy the ${item.name.toLowerCase()} for ${formatMoney(this.ledger.priceOf(store.id, item))}`, () => this.buyOffShelf(plan, store, slot), theft);
     }
     return result;
   }
 
+  /** Buying straight off the shelf rings it up on the counter's till. */
+  private buyOffShelf(plan: BuildingPlan, store: StoreFrontPlan, slot: number) {
+    const before = this.economy.money;
+    this.announce(this.ledger.buyItem(store.id, slot).note);
+    if (this.economy.money < before) audio.play('city.register', { at: toWorld(plan.frame, store.counter.s, store.counter.v) });
+  }
+
   private shoplift(id: string, slot: number) {
     const taken = this.ledger.stealItem(id, slot);
-    if (taken) this.onShoplift({ id: taken.item.id, name: taken.item.name, value: taken.price });
+    if (!taken) return;
+    const front = this.fronts.get(id);
+    const shelf = front?.store.slots[slot];
+    if (front && shelf) audio.play('city.grab', { at: toWorld(front.plan.frame, shelf.s, shelf.v) });
+    this.onShoplift({ id: taken.item.id, name: taken.item.name, value: taken.price });
   }
 
   /** Drives a showroom car off without paying: it waits at the exit bay like a bought one, but is nobody's to keep. */
@@ -815,6 +850,8 @@ export class Downtown {
   private complete() {
     const owned = this.pizzaFront ? this.ledger.owned.has(this.pizzaFront.store.id) : false;
     const pay = this.job.payout + (owned ? PIZZA_JOB.ownerBonus : 0);
+    const door = this.job.active?.door;
+    if (door) audio.play('city.pizza.doorbell', { at: door });
     this.economy.money += pay;
     this.job.deliveries++;
     this.endDelivery();
@@ -1040,7 +1077,10 @@ export class Downtown {
     const layout = loaded?.plan.floors[floor];
     if (!loaded || !layout) return { note: 'No such floor', close: false };
     const plan = loaded.plan;
-    if (floor !== loaded.floor) this.load(plan, floor);
+    if (floor !== loaded.floor) {
+      this.load(plan, floor);
+      audio.play('city.elevator', { delay: ELEVATOR_DOORS });
+    }
     const spot = toWorld(plan.frame, layout.call.s, layout.call.v, layout.y + 0.02);
     this.pending.teleport = { spot, heading: plan.frame.heading + Math.PI };
     return { note: '', close: true };

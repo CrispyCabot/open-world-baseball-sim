@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import type { CityBuilding } from '../CityBuilding.js';
 import { rearReach, vehicleSpec } from '../vehicles/kinds.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
@@ -186,6 +187,7 @@ export class RestockTrucks {
 
   /** Crates slide from the back of the trailer to the door, one after another, then the truck pulls away. */
   private unload(run: Run, dt: number) {
+    const was = run.unloading;
     run.unloading += dt;
     const { vehicle } = run;
     const back = rearReach(vehicle.spec);
@@ -193,6 +195,7 @@ export class RestockTrucks {
     const door = new THREE.Vector3(run.door.x, 0.5, run.door.y);
     run.crates.forEach((mesh, index) => {
       const t = (run.unloading - index * (CRATE_SECONDS * 0.6)) / CRATE_SECONDS;
+      if (t >= 1 && (was - index * (CRATE_SECONDS * 0.6)) / CRATE_SECONDS < 1 && run.unloading < UNLOAD_SECONDS) audio.play('city.crate', { at: { x: run.door.x, z: run.door.y } });
       mesh.visible = t > 0 && t < 1 && run.unloading < UNLOAD_SECONDS;
       if (!mesh.visible) return;
       mesh.position.lerpVectors(rear, door, t % 1);

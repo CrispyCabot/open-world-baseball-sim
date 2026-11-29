@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
+import type { SoundPosition } from '../audio/SoundPosition.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frameGroup } from '../buildings/frame.js';
 import type { HomeLook } from './HomeLook.js';
@@ -38,10 +40,13 @@ export class GarageDoor {
   private readonly base: number;
   private readonly height: number;
   private amount = 0;
+  private moving = false;
+  private readonly spot: SoundPosition;
 
   constructor(home: HomePlan, look: HomeLook) {
     const { width, height } = home.plan.door;
     this.base = home.plan.frame.base;
+    this.spot = { x: home.plan.frame.x, z: home.plan.frame.z };
     this.height = height;
     this.group = frameGroup(home.plan.frame);
     this.panel = new THREE.Mesh(slats(width, height), paint(look.door.colour));
@@ -61,7 +66,13 @@ export class GarageDoor {
 
   update(dt: number, open: boolean) {
     const target = open ? 1 : 0;
-    if (this.amount === target) return;
+    if (this.amount === target) {
+      if (this.moving) audio.play('city.garage.stop', { at: this.spot });
+      this.moving = false;
+      return;
+    }
+    if (!this.moving) audio.play('city.garage.move', { at: this.spot });
+    this.moving = true;
     this.amount = THREE.MathUtils.clamp(this.amount + Math.sign(target - this.amount) * dt * SPEED, 0, 1);
     this.place();
   }
