@@ -2,10 +2,15 @@ import type * as THREE from 'three';
 import type { Area } from './Area.js';
 import { BASE_PATH, HOME, MOUND, fenceLine, sideWall } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
+import type { CityLayout } from './CityLayout.js';
+import type { RouteProgress } from './navigation/RouteProgress.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
+import { drawPin, traceRoute } from './worldmap/marks.js';
 
 const PIXELS_PER_METRE = 3;
-const EDGE = CITY_HALF + 12;
+export const EDGE = CITY_HALF + 12;
+const MIN_BUILDING = 2.5;
+const WALL_HEIGHT = 60;
 export const MAP_COLOURS = {
   outside: '#4f6b3e',
   road: '#3b3e42',
@@ -19,20 +24,12 @@ export const MAP_COLOURS = {
   wall: '#2a2c2e',
 };
 
-/** Draws the city once, from above, for the minimap to crop and turn. */
-export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[] = []): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(EDGE * 2 * PIXELS_PER_METRE);
-  canvas.height = canvas.width;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  ctx.scale(PIXELS_PER_METRE, PIXELS_PER_METRE);
-  ctx.translate(EDGE, EDGE);
+/** Paints the city in world metres onto whatever transform ctx has, so a bitmap and the zoomable map look the same. */
+export function paintCity(ctx: CanvasRenderingContext2D, buildings: readonly THREE.Box3[], lots: readonly Area[]) {
   ctx.fillStyle = MAP_COLOURS.outside;
   ctx.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2);
   ctx.fillStyle = MAP_COLOURS.road;
   ctx.fillRect(-CITY_HALF, -CITY_HALF, CITY_HALF * 2, CITY_HALF * 2);
-
   const half = BLOCK_SIZE / 2;
   for (const i of BLOCK_INDICES) {
     for (const j of BLOCK_INDICES) {
@@ -73,11 +70,27 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
   for (const point of walls) ctx.lineTo(HOME.x + point.x, HOME.z + point.y);
   ctx.stroke();
 
-  for (const box of buildings) {
-    if (box.max.y < 2.5) continue;
-    ctx.fillStyle = box.max.y > 60 ? MAP_COLOURS.wall : MAP_COLOURS.building;
-    ctx.fillRect(box.min.x, box.min.z, box.max.x - box.min.x, box.max.z - box.min.z);
+  for (const wall of [false, true]) {
+    ctx.fillStyle = wall ? MAP_COLOURS.wall : MAP_COLOURS.building;
+    ctx.beginPath();
+    for (const box of buildings) {
+      if (box.max.y < MIN_BUILDING || box.max.y > WALL_HEIGHT !== wall) continue;
+      ctx.rect(box.min.x, box.min.z, box.max.x - box.min.x, box.max.z - box.min.z);
+    }
+    ctx.fill();
   }
+}
+
+/** Draws the city once, from above, for the minimap to crop and turn. */
+export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[] = []): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(EDGE * 2 * PIXELS_PER_METRE);
+  canvas.height = canvas.width;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.scale(PIXELS_PER_METRE, PIXELS_PER_METRE);
+  ctx.translate(EDGE, EDGE);
+  paintCity(ctx, buildings, lots);
   return canvas;
 }
 
@@ -85,14 +98,18 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
 export class Minimap {
   private city: HTMLCanvasElement;
   private canvas: HTMLCanvasElement | null = null;
+  /** What the city map is drawn from, kept for the full-screen map; revision bumps on every redraw. */
+  layout: CityLayout;
 
   constructor(buildings: readonly THREE.Box3[]) {
-    this.city = drawCity(buildings);
+    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], revision: 0 };
+    this.city = drawCity(this.layout.buildings);
   }
 
   /** Draws the city again, after the ballpark has grown over some of it. */
   redraw(buildings: readonly THREE.Box3[], lots: readonly Area[]) {
-    this.city = drawCity(buildings, lots);
+    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [...lots], revision: this.layout.revision + 1 };
+    this.city = drawCity(this.layout.buildings, lots);
   }
 
   attach(canvas: HTMLCanvasElement | null) {
@@ -100,7 +117,7 @@ export class Minimap {
   }
 
   /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from centre to rim. */
-  draw(x: number, z: number, yaw: number, heading: number, range: number, vehicles: readonly Vehicle[], driving: Vehicle | null) {
+  draw(x: number, z: number, yaw: number, heading: number, range: number, vehicles: readonly Vehicle[], driving: Vehicle | null, route: RouteProgress | null) {
     const canvas = this.canvas;
     if (!canvas) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -127,6 +144,12 @@ export class Minimap {
     ctx.rotate(yaw);
     ctx.scale(scale, scale);
     ctx.drawImage(this.city, -EDGE - x, -EDGE - z, EDGE * 2, EDGE * 2);
+    if (route) {
+      ctx.save();
+      ctx.translate(-x, -z);
+      traceRoute(ctx, route, Math.max(3, size * 0.028) / scale);
+      ctx.restore();
+    }
 
     for (const vehicle of vehicles) {
       if (Math.abs(vehicle.x - x) > range * 1.5 || Math.abs(vehicle.z - z) > range * 1.5) continue;
@@ -138,6 +161,21 @@ export class Minimap {
         ctx.fillRect(-rect.hx, -rect.hz, rect.hx * 2, rect.hz * 2);
         ctx.restore();
       }
+    }
+
+    const goal = route?.ahead[route.ahead.length - 1];
+    if (goal) {
+      const dx = goal.x - x;
+      const dz = goal.z - z;
+      const reach = Math.hypot(dx, dz);
+      const edge = (range * (radius - size * 0.15)) / radius;
+      const pull = reach > edge ? edge / reach : 1;
+      ctx.save();
+      ctx.translate(dx * pull, dz * pull);
+      ctx.rotate(-yaw);
+      ctx.scale(1 / scale, 1 / scale);
+      drawPin(ctx, Math.max(6, size * 0.05));
+      ctx.restore();
     }
 
     ctx.rotate(-heading);

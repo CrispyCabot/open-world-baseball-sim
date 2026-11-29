@@ -22,13 +22,15 @@ import { ManagementPanel } from './ui/ManagementPanel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
+import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
-type Mode = 'home' | 'playing' | 'paused' | 'managing';
+type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'map';
 type Tab = 'game' | 'profiles' | 'controls' | 'stats';
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const AUTOSAVE_MS = 60_000;
 const ESCAPE_PRESS_MS = 300;
+const ARRIVED_MS = 3600;
 const LAST_PROFILE_KEY = 'owbs:last-profile';
 
 function rememberProfile(id: string | null) {
@@ -90,11 +92,13 @@ export function App() {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lockRefused, setLockRefused] = useState(false);
+  const [arrived, setArrived] = useState('');
 
   const playOnStart = useRef(false);
   const releasing = useRef(false);
   const lastEscape = useRef({ at: -Infinity, backToPlay: false });
   const escapeRef = useRef<(source: 'key' | 'unlock') => void>(() => {});
+  const mapKeyRef = useRef<() => void>(() => {});
   const latest = useRef({ game, controls, mapOn, profiles, session });
   latest.current = { game, controls, mapOn, profiles, session };
   const active = profiles.list.find((profile) => profile.id === session.profileId) ?? null;
@@ -148,6 +152,7 @@ export function App() {
       built.onBallpark = setPark;
       built.onStatus = setStatus;
       built.onTraining = setTraining;
+      built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
       setNight(built.night);
       setMapOn(session.snapshot?.minimap ?? true);
@@ -188,6 +193,16 @@ export function App() {
   useEffect(() => {
     game?.setMinimap(mode === 'playing' && mapOn ? map.current : null);
   }, [game, mode, mapOn]);
+
+  useEffect(() => {
+    game?.setMapOpen(mode === 'map');
+  }, [game, mode]);
+
+  useEffect(() => {
+    if (!arrived) return;
+    const timer = window.setTimeout(() => setArrived(''), ARRIVED_MS);
+    return () => window.clearTimeout(timer);
+  }, [arrived]);
 
   const callId = park?.callId ?? 0;
   useEffect(() => {
@@ -247,6 +262,22 @@ export function App() {
     setMode('managing');
     release();
   }, [manageId]);
+
+  const openMap = () => {
+    if (!game) return;
+    setMode('map');
+    release();
+  };
+
+  const closeMap = () => {
+    if (game) enter(game);
+  };
+
+  mapKeyRef.current = () => {
+    if (signingIn) return;
+    if (mode === 'playing') openMap();
+    else if (mode === 'map') closeMap();
+  };
 
   const closeManage = () => {
     setManage(null);
@@ -413,7 +444,7 @@ export function App() {
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    const backToPlay = closedBoard || mode === 'managing' || mode === 'paused';
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'map' || mode === 'paused';
     lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
@@ -423,6 +454,7 @@ export function App() {
     }
     if (mode === 'home') setHomeProfiles(false);
     else if (mode === 'managing') closeManage();
+    else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
       game.closeBoard();
@@ -432,8 +464,10 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== 'Escape' || event.repeat || latest.current.game?.input.capture) return;
-      escapeRef.current('key');
+      const { game: current, controls: bindings } = latest.current;
+      if (event.repeat || current?.input.capture) return;
+      if (event.code === 'Escape') escapeRef.current('key');
+      else if (bindings.keys.map.includes(event.code) && !(event.target instanceof HTMLInputElement)) mapKeyRef.current();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -443,7 +477,7 @@ export function App() {
   useEffect(() => {
     if (!awaitingLock || !game) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!event.repeat && event.code !== 'Escape') relock(game);
+      if (!event.repeat && event.code !== 'Escape' && !latest.current.controls.keys.map.includes(event.code)) relock(game);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -476,6 +510,7 @@ export function App() {
   const remembered = profiles.list.find((profile) => profile.id === lastProfile()) ?? null;
   const useKey = keyLabel(controls.keys.use[0] ?? 'KeyE');
   const boostKey = keyLabel(controls.keys.sprint[0] ?? 'ShiftLeft');
+  const mapKey = keyLabel(controls.keys.map[0] ?? 'KeyG');
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
@@ -493,6 +528,7 @@ export function App() {
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}
+      {playing && arrived && !notice && <div className="game__notice">{arrived}</div>}
       {playing && training?.station && <TrainingPanel hud={training} touch={touchDevice} useKey={useKey} />}
       {playing && statToast && <div className="game__stat-toast">{statToast}</div>}
       {playing && park?.pitching && game && <PitchingBoard hud={park.pitching} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />}
@@ -545,11 +581,19 @@ export function App() {
               <span className="game__health-label">{touchDevice ? 'Boost' : `Boost (${boostKey})`}</span>
             </span>
           )}
+          {playing && status?.route && (
+            <span className="game__route">
+              {status.route.label} {status.route.metres < 1000 ? `${Math.max(10, status.route.metres)} m` : `${(status.route.metres / 1000).toFixed(1)} km`}
+            </span>
+          )}
           <span className="game__spacer" />
           {playing && (
             <>
+              <button type="button" className="game__chip" {...pressHandlers(openMap)}>
+                {touchDevice ? 'Map' : `Map (${mapKey})`}
+              </button>
               <button type="button" className="game__chip" {...pressHandlers(() => setMapOn((on) => !on))}>
-                {mapOn ? 'Hide map' : 'Map'}
+                {mapOn ? 'Hide minimap' : 'Minimap'}
               </button>
               <button type="button" className="game__chip" {...pressHandlers(() => game?.input.onToggleNight())}>
                 {night ? 'Day' : 'Night'}
@@ -691,6 +735,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      {mode === 'map' && game && <WorldMapScreen game={game} touch={touchDevice} mapKey={mapKey} onClose={closeMap} />}
 
       {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
 

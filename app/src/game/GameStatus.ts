@@ -10,4 +10,6 @@ export interface GameStatus {
   boosting: boolean;
   /** True while on foot where jump and dive work, so touch shows Jump and Dive. */
   leaps: boolean;
+  /** The destination being guided to and the metres left along its route, or null with none. */
+  route: { label: string; metres: number } | null;
 }

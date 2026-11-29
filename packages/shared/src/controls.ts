@@ -12,6 +12,7 @@ export const ACTIONS = [
   'dive',
   'use',
   'minimap',
+  'map',
   'night',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -28,6 +29,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   dive: 'Dive',
   use: 'Use: drive, bat, board, next ball',
   minimap: 'Minimap on or off',
+  map: 'Open or close the city map',
   night: 'Day or night',
 };
 
@@ -46,6 +48,7 @@ export const controlsSchema = z.object({
     dive: keyCodes.default(['KeyQ']),
     use: keyCodes,
     minimap: keyCodes,
+    map: keyCodes.default(['KeyG']),
     night: keyCodes,
   }),
   mouseSensitivity: z.number().min(0.2).max(3),
@@ -66,6 +69,7 @@ export const DEFAULT_CONTROLS: Controls = {
     dive: ['KeyQ'],
     use: ['KeyE', 'KeyF'],
     minimap: ['KeyM'],
+    map: ['KeyG'],
     night: ['KeyN'],
   },
   mouseSensitivity: 1,
