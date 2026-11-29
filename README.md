@@ -52,7 +52,10 @@ Your player has Strength, Contact and Speed stats (1 to 100, starting at
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
 fastballs, a bat twice the size and a sprint two and a half times as fast. A new
-game starts with $5,000,000. Playing
+game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
+Sandbox tab to the pause menu (set stats there) and has the super car ready to drive;
+Standard starts with $15,000, raises stats only by training and sells the super
+car for $400,000 at its door. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
@@ -165,8 +168,8 @@ npm run android:studio # or open the project in Android Studio
 ## Claude connector
 
 The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
-list your save profiles, summarise one (money, what it owns, home runs, play
-time), rename them, turn autosave on or off and delete them. It cannot change
+list your save profiles, summarise one (game mode, money, what it owns, home
+runs, play time), rename them, turn autosave on or off and delete them. It cannot change
 money or what a profile owns.
 
 Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's

@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, formatMoney, type Controls, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -20,12 +20,15 @@ import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
+import { SandboxPanel } from './ui/SandboxPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
 type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'map';
-type Tab = 'game' | 'profiles' | 'controls' | 'stats';
+type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox';
+
+const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox' };
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const AUTOSAVE_MS = 60_000;
@@ -64,11 +67,12 @@ export function App() {
   const profiles = useProfiles(account);
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLCanvasElement>(null);
-  const [session, setSession] = useState<Session>({ key: 0, profileId: null, snapshot: null });
+  const [session, setSession] = useState<Session>({ key: 0, profileId: null, snapshot: null, mode: DEFAULT_GAME_MODE });
   const [controls, setControls] = useState<Controls>(DEFAULT_CONTROLS);
   const [game, setGame] = useState<Game | null>(null);
   const [running, setRunning] = useState(false);
   const [homeProfiles, setHomeProfiles] = useState(false);
+  const [pickingMode, setPickingMode] = useState(false);
   const [mode, setMode] = useState<Mode>('home');
   const [tab, setTab] = useState<Tab>('game');
   const [started, setStarted] = useState(false);
@@ -102,6 +106,8 @@ export function App() {
   const latest = useRef({ game, controls, mapOn, profiles, session });
   latest.current = { game, controls, mapOn, profiles, session };
   const active = profiles.list.find((profile) => profile.id === session.profileId) ?? null;
+  const gameMode = session.snapshot?.mode ?? session.mode;
+  const rules = gameModeRules(gameMode);
 
   const relock = (instance: Game) => {
     if (touchDevice || document.pointerLockElement === instance.canvas) return;
@@ -141,7 +147,7 @@ export function App() {
     };
     const onLockError = () => setLockRefused(true);
     const build = () => {
-      const built = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot });
+      const built = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot, mode: session.mode });
       instance = built;
       built.input.onToggleNight = () => {
         built.setNight(!built.night);
@@ -245,12 +251,11 @@ export function App() {
   }, [statToastId]);
 
   useEffect(() => {
-    if (mode === 'paused' && tab === 'stats' && game) setStatValues(game.statValues());
+    if (mode === 'paused' && (tab === 'stats' || tab === 'sandbox') && game) setStatValues(game.statValues());
   }, [mode, tab, game]);
 
   const changeStat = (stat: Stat, value: number) => {
-    if (!game) return;
-    game.setStat(stat, value);
+    if (!game?.editStat(stat, value)) return;
     setStatValues(game.statValues());
   };
 
@@ -393,9 +398,10 @@ export function App() {
       const profile = await profiles.load(id);
       rememberProfile(id);
       setControls(profile.controls);
-      setSession((current) => ({ key: current.key + 1, profileId: id, snapshot: profile.snapshot }));
+      setSession((current) => ({ ...current, key: current.key + 1, profileId: id, snapshot: profile.snapshot }));
       setRunning(true);
       setHomeProfiles(false);
+      setPickingMode(false);
       setChoosing(false);
       setStarted(true);
       setMode('paused');
@@ -452,8 +458,10 @@ export function App() {
       if (mode === 'paused' && game) resume();
       return;
     }
-    if (mode === 'home') setHomeProfiles(false);
-    else if (mode === 'managing') closeManage();
+    if (mode === 'home') {
+      setHomeProfiles(false);
+      setPickingMode(false);
+    } else if (mode === 'managing') closeManage();
     else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
@@ -499,12 +507,13 @@ export function App() {
     setMenuNote('Signed out. Your progress here stays until you leave or refresh.');
   };
 
-  const newGame = () => {
-    setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null }));
+  const newGame = (picked: GameMode) => {
+    setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null, mode: picked }));
     setControls(DEFAULT_CONTROLS);
-    setStarted(false);
-    playOnStart.current = false;
+    setPickingMode(false);
     rememberProfile(null);
+    playOnStart.current = true;
+    setRunning(true);
   };
 
   const remembered = profiles.list.find((profile) => profile.id === lastProfile()) ?? null;
@@ -517,6 +526,10 @@ export function App() {
       : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump').replace('{pick}', 'top left')
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
+  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox'] : ['game', 'profiles', 'controls', 'stats'];
+  const statsHint = rules.canEditStats
+    ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
+    : 'In a Standard game stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
   const signedIn = account.status === 'signed-in';
 
   return (
@@ -621,6 +634,7 @@ export function App() {
               account={account}
               profiles={profiles}
               activeId={session.profileId}
+              mode={gameMode}
               choosing={false}
               busy={busy}
               onLoad={(id) => void load(id)}
@@ -632,7 +646,34 @@ export function App() {
         </div>
       )}
 
-      {mode === 'home' && !homeProfiles && (
+      {mode === 'home' && pickingMode && (
+        <div className="game__panel game__panel--home">
+          <div className="game__card menu">
+            <div className="menu__row">
+              <h2 className="menu__title">New game</h2>
+              <button type="button" className="menu__link" onClick={() => setPickingMode(false)}>
+                Back
+              </button>
+            </div>
+            <p className="menu__hint">Pick how to play. The mode stays with this game and its save.</p>
+            {started && (
+              <p className="menu__notice">
+                {active ? `This leaves your ${rules.name} game. ${active.name} keeps it as of its last save.` : `This replaces your ${rules.name} game, which isn't saved.`}
+              </p>
+            )}
+            <div className="menu__stack">
+              {GAME_MODES.map((option) => (
+                <button type="button" key={option} className="menu__mode" onClick={() => newGame(option)}>
+                  <strong>{gameModeRules(option).name}</strong>
+                  <span>{gameModeRules(option).blurb}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mode === 'home' && !homeProfiles && !pickingMode && (
         <div className="game__panel game__panel--home">
           <div className="game__card">
             <h1>Open World Baseball Sim</h1>
@@ -641,11 +682,11 @@ export function App() {
               the blocks just south of the park: buy practice time at the board, or buy the whole field.
             </p>
             <div className="menu__stack">
-              <button type="button" className="game__play" onClick={resume} disabled={running && !game}>
-                {running && !game ? 'Loading' : started ? 'Continue' : 'Play'}
+              <button type="button" className="game__play" onClick={started ? resume : () => setPickingMode(true)} disabled={running && !game}>
+                {running && !game ? 'Loading' : started ? `Continue ${rules.name} game` : 'Play'}
               </button>
               {started && (
-                <button type="button" className="menu__button" onClick={newGame}>
+                <button type="button" className="menu__button" onClick={() => setPickingMode(true)}>
                   New game
                 </button>
               )}
@@ -678,7 +719,7 @@ export function App() {
         <div className="game__panel">
           <div className="game__card menu">
             <div className="menu__tabs" role="tablist">
-              {(['game', 'profiles', 'controls', 'stats'] as const).map((name) => (
+              {tabs.map((name) => (
                 <button
                   key={name}
                   type="button"
@@ -687,18 +728,16 @@ export function App() {
                   className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
                   onClick={() => setTab(name)}
                 >
-                  {name === 'game' ? 'Paused' : name === 'profiles' ? 'Profiles' : name === 'controls' ? 'Controls' : 'Stats'}
+                  {TAB_NAMES[name]}
                 </button>
               ))}
             </div>
             {tab === 'game' && (
               <div className="menu__stack">
-                {active && (
-                  <p className="menu__hint">
-                    Playing {active.name}
-                    {active.autosave ? ', autosave on' : ''}
-                  </p>
-                )}
+                <p className="menu__hint">
+                  {rules.name} game
+                  {active ? `, playing ${active.name}${active.autosave ? ', autosave on' : ''}` : ''}
+                </p>
                 <button type="button" className="game__play" onClick={resume}>
                   Resume
                 </button>
@@ -722,6 +761,7 @@ export function App() {
                 account={account}
                 profiles={profiles}
                 activeId={session.profileId}
+                mode={gameMode}
                 choosing={choosing}
                 busy={busy}
                 onLoad={(id) => void load(id)}
@@ -731,7 +771,8 @@ export function App() {
               />
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
-            {tab === 'stats' && statValues && <StatsPanel stats={statValues} onChange={changeStat} />}
+            {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
+            {tab === 'sandbox' && rules.sandboxSettings && statValues && <SandboxPanel stats={statValues} onStatChange={changeStat} />}
           </div>
         </div>
       )}
