@@ -13,6 +13,7 @@ export type StoreAction =
   | { kind: 'repair' }
   | { kind: 'rebuild'; car: SpecialCar }
   | { kind: 'buySpecial' }
+  | { kind: 'customize' }
   | { kind: 'hire' }
   | { kind: 'quit' }
   | { kind: 'deliver' }

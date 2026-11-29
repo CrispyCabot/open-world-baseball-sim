@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type CarLook, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -22,6 +22,7 @@ import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { BarberPanel } from './ui/BarberPanel.js';
+import { CarPanel } from './ui/CarPanel.js';
 import { StorePanel } from './ui/StorePanel.js';
 import type { StoreAction } from './game/stores/StoreAction.js';
 import type { StoreView } from './game/stores/StoreView.js';
@@ -325,6 +326,17 @@ export function App() {
   const buyLook = (look: Appearance) => {
     if (!game) return;
     const result = game.buyLook(look);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
+  };
+
+  const buyCarLook = (look: CarLook) => {
+    if (!game) return;
+    const result = game.buyCarLook(look);
     if (result.close) {
       closeStore();
       return;
@@ -847,7 +859,21 @@ export function App() {
       {mode === 'store' && store && game && store.barber && (
         <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
       )}
-      {mode === 'store' && store && !store.barber && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
+      {mode === 'store' && store && game && store.garage?.editing && (
+        <CarPanel
+          title={store.title}
+          name={store.garage.name}
+          money={store.money}
+          saved={store.garage.saved}
+          owner={store.garage.owner}
+          sport={store.garage.sport}
+          note={storeNote}
+          onPreview={(look) => game.previewCar(look)}
+          onBuy={buyCarLook}
+          onClose={closeStore}
+        />
+      )}
+      {mode === 'store' && store && !store.barber && !store.garage?.editing && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

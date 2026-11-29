@@ -1,4 +1,4 @@
-import type { SpecialCar } from '@owbs/shared';
+import type { CarLook, SpecialCar } from '@owbs/shared';
 
 /** What the store screen shows: a store to buy or run, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
 export interface StoreView {
@@ -32,6 +32,8 @@ export interface StoreView {
   repair: { name: string; health: number; price: number; reason: string } | null;
   /** Owned special cars wrecked somewhere, which the mechanic on this screen can tow in and rebuild. */
   rebuild: { car: SpecialCar; name: string; price: number }[];
+  /** The car in the mechanic's bay and its saved look; editing is true while the customization editor is open. */
+  garage: { name: string; saved: CarLook; owner: boolean; editing: boolean; reason: string; sport: boolean } | null;
   job: { hired: boolean; deliveries: number; active: boolean; payout: number; ownerBonus: number; owned: boolean } | null;
   /** True for a barbershop, whose screen is the appearance editor. */
   barber: boolean;
