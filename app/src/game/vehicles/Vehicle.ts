@@ -417,7 +417,10 @@ export class Vehicle {
     this.fuse = 0;
     this.dents.length = 0;
     this.scorched = 0;
+    this.wreckTime = -1;
+    this.sink = this.tiltX = this.tiltZ = this.hop = this.hopSpeed = 0;
     if (parent) parent.add(this.build(articulated));
+    this.refresh();
   }
 
   shift(dx: number, dz: number) {

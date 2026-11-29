@@ -25,6 +25,9 @@ const SHOWROOM_LANE = 1.7;
 const SHOWROOM_COLUMN = 3;
 const SHOWROOM_ROW = 6.4;
 const CAR_HALF_WIDTH = 1.25;
+/** The main display's turntable reaches into the drive-out lane up to here, leaving room for a car to pass. */
+const DISPLAY_LANE = 1.35;
+const DISPLAY_RADIUS = 2.8;
 const KIND_WEIGHTS: [StoreKind, number][] = SHOP_KINDS.map((kind) => [kind, kind === 'jewelry' ? 1.4 : kind === 'barber' ? 0.8 : 3]);
 const BUILDING_NAMES = ['Market Arcade', 'Union Galleria', 'Elm Court Shops', 'Harbour Plaza', 'Grand Mercantile', 'Corner Exchange', 'Maple Row Shops', 'The Bullpen Mall', 'Diamond Square', 'Clubhouse Arcade'];
 
@@ -192,14 +195,21 @@ function planFloor(record: BuildingRecord, floor: number, width: number, depth: 
 }
 
 /** Car bays in columns either side of a lane from the door to the bay at the back, every car facing the door. */
-function planShowroom(record: BuildingRecord, width: number, depth: number): Pick<BuildingPlan, 'showroom' | 'bay'> {
+function planShowroom(record: BuildingRecord, width: number, depth: number): Pick<BuildingPlan, 'showroom' | 'bay' | 'display'> {
   const half = width / 2 - SHELL_WALL;
   const random = createRandom(record.seed);
   const rect = { s0: -half, s1: half, v0: SHELL_WALL, v1: depth - SHELL_WALL };
+  const radius = Math.min(DISPLAY_RADIUS, (half - 0.15 - DISPLAY_LANE) / 2);
+  const display = { s: DISPLAY_LANE + radius, v: SHELL_WALL + 0.8 + radius, radius };
   const slots: SlotPlan[] = [];
   const rows = along(SHELL_WALL + 1.2 + SHOWROOM_ROW / 2, depth - SHELL_WALL - SHOWROOM_ROW / 2, SHOWROOM_ROW);
   for (let s = SHOWROOM_LANE + 0.4 + CAR_HALF_WIDTH; s + CAR_HALF_WIDTH <= half - 0.2; s += SHOWROOM_COLUMN) {
-    for (const v of rows) for (const side of [-1, 1]) slots.push({ s: side * s, v, y: 0, heading: Math.PI, room: SHOWROOM_ROW - 0.6 });
+    for (const v of rows) {
+      for (const side of [-1, 1]) {
+        const clear = side < 0 || s + CAR_HALF_WIDTH < display.s - radius || v - SHOWROOM_ROW / 2 > display.v + radius;
+        if (clear) slots.push({ s: side * s, v, y: 0, heading: Math.PI, room: SHOWROOM_ROW - 0.6 });
+      }
+    }
   }
   const last = rows[rows.length - 1];
   if (last !== undefined) {
@@ -216,18 +226,18 @@ function planShowroom(record: BuildingRecord, width: number, depth: number): Pic
     slots,
     counter: { s: -half + 1.2, v: SHELL_WALL + 1.3 },
   };
-  return { showroom, bay: { s: 0, v: depth - SHELL_WALL - 3.6, heading: Math.PI } };
+  return { showroom, bay: { s: 0, v: depth - SHELL_WALL - 3.6, heading: Math.PI }, display };
 }
 
 export function planBuilding(record: BuildingRecord): BuildingPlan {
   const frame = frameOf(record.building);
   const random = createRandom(record.seed ^ 0x5a17);
   if (record.role === 'carStore') {
-    const { showroom, bay } = planShowroom(record, frame.width, frame.depth);
-    return { record, frame, name: showroom?.name ?? 'Motors', door: { width: 5.6, height: 3.6 }, floors: [], showroom, bay };
+    const { showroom, bay, display } = planShowroom(record, frame.width, frame.depth);
+    return { record, frame, name: showroom?.name ?? 'Motors', door: { width: 5.6, height: 3.6 }, floors: [], showroom, bay, display };
   }
   const floors = Array.from({ length: record.floors }, (_, floor) => planFloor(record, floor, frame.width, frame.depth, frame.base));
   const name = record.role === 'pizza' ? STORE_KIND_NAMES.pizza : (floors[0]?.hall ? floors[0].stores[0]?.name : undefined) ?? pick(random, BUILDING_NAMES);
   const door = record.role === 'mechanic' ? { width: 5.6, height: 3.6 } : { width: 2.2, height: 2.8 };
-  return { record, frame, name, door, floors, showroom: null, bay: null };
+  return { record, frame, name, door, floors, showroom: null, bay: null, display: null };
 }

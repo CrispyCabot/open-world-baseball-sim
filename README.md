@@ -3,7 +3,7 @@
 A third-person open-world city game in the browser, served at
 `open-world-baseball-sim.chrisbridewell.dev`. Walk (and ride on top of
 moving vehicles), drive any parked vehicle
-(or the super car parked across the road from the start, with a Shift boost),
+(or the super car, sold at the car dealership's main display, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
 smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
@@ -61,8 +61,9 @@ better look that earns more, restock it (a semi drives to the curb, unloads
 and drives off the map) and run a marketing campaign to sell faster; what is
 on the wall sells over time, even while the game is closed (up to 8 hours).
 A car dealership fills a whole building with cars to buy and drive straight
-out the door; a mechanic restores a damaged vehicle parked in its bay to full
-health; Misters Pizza (look for the black and white dog with a slice) hires
+out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic restores a damaged vehicle parked in its bay to full health and
+tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
 you take, with a bonus per pizza once you own the shop. Barbershops change
 your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
@@ -70,9 +71,10 @@ your player, and a city gym and batting cages run the same training drills
 for a fee per session before you own the ballpark's free ones. Every store
 shows on the city map. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
-Sandbox tab to the pause menu (set stats there) and has the super car ready to drive;
-Standard starts with $15,000, raises stats only by training and sells the super
-car for $400,000 at its door. Older saves load as Sandbox. Playing
+Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
+(parked by the spawn, and free at the dealership);
+Standard starts with $15,000, earns from stores and the pizza job, raises stats only
+by training and sells the super car for $400,000 only at the dealership. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.

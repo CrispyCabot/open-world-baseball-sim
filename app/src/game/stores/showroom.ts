@@ -9,6 +9,7 @@ import { hashString } from '../buildings/hash.js';
 import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from '../buildings/interiorMaterials.js';
 import { type Layer, layerMeshes, staticGeometry } from '../vehicles/model.js';
+import type { VehicleSpec } from '../vehicles/VehicleSpec.js';
 import { CAR_COLORS, dealerSpec } from './carSpecs.js';
 import { TIER_THEMES } from './themes.js';
 
@@ -82,4 +83,34 @@ export function showroomCars(plan: BuildingPlan, models: readonly (number | null
     group.add(mesh);
   }
   return { group, colliders };
+}
+
+const BEAM = new THREE.MeshBasicMaterial({ color: '#fff4d6', transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+
+/** The main display: a glowing plinth, a turntable that spin turns, the car merged per layer on it and a fake spotlight beam. */
+export function showroomDisplay(plan: BuildingPlan, spec: VehicleSpec, tier: number): { group: THREE.Group; spin: THREE.Group; colliders: THREE.Box3[] } | null {
+  const display = plan.display;
+  const theme = TIER_THEMES[tier] ?? TIER_THEMES[0];
+  if (!display || !theme) return null;
+  const { s, v, radius } = display;
+  const y = plan.frame.base;
+  const group = frameGroup(plan.frame);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.1, 0.22, 40), interiorPaint(theme.trim, 0.25, 0.7, theme.glow + 0.4));
+  plinth.position.set(s, y + 0.11, v);
+  const spin = new THREE.Group();
+  spin.position.set(s, y + 0.22, v);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.15, radius - 0.15, 0.04, 40), interiorPaint('#1d1f23', 0.15, 0.6));
+  top.position.y = 0.02;
+  spin.add(top);
+  for (const mesh of layerMeshes(staticGeometry(spec, spec.colors[0] ?? '#9fe01f'))) {
+    mesh.position.y = 0.04;
+    mesh.castShadow = false;
+    spin.add(mesh);
+  }
+  const height = Math.min(plan.frame.height - 0.3, 6);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, radius * 0.95, height - 0.3, 32, 1, true), BEAM);
+  beam.position.set(s, y + 0.3 + (height - 0.3) / 2, v);
+  group.add(plinth, spin, beam);
+  const colliders = [localBox(plan.frame, s - radius, s + radius, y, y + 1.4, v - radius, v + radius)];
+  return { group, spin, colliders };
 }

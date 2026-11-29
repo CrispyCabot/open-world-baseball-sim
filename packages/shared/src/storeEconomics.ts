@@ -47,12 +47,17 @@ export const PIZZA_JOB = {
   maxMetres: 700,
 } as const;
 
-/** Restoring a vehicle at the mechanic: this much per point of health missing, less the owner's discount. */
-export const REPAIR = { perPoint: 60, ownerDiscount: 0.5 } as const;
+/** Restoring a vehicle at the mechanic: this much per point of health missing, less the owner's discount; a wreck adds the tow. */
+export const REPAIR = { perPoint: 60, ownerDiscount: 0.5, tow: 2_000 } as const;
 
 export function repairPrice(damage: number, owner: boolean): number {
   const missing = Math.max(0, Math.min(100, damage));
   return Math.ceil(missing * REPAIR.perPoint * (owner ? 1 - REPAIR.ownerDiscount : 1));
+}
+
+/** Towing an owned special car's wreck to the mechanic and rebuilding it from nothing. */
+export function rebuildPrice(owner: boolean): number {
+  return repairPrice(100, owner) + REPAIR.tow;
 }
 
 function hundreds(amount: number): number {

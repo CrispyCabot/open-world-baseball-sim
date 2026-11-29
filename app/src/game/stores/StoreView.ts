@@ -1,3 +1,5 @@
+import type { SpecialCar } from '@owbs/shared';
+
 /** What the store screen shows: a store to buy or run, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
 export interface StoreView {
   title: string;
@@ -26,8 +28,10 @@ export interface StoreView {
   } | null;
   items: { slot: number; name: string; price: number; count: number; carried: number }[];
   floors: { floor: number; label: string; current: boolean }[];
-  car: { name: string; blurb: string; price: number; topSpeed: number; acceleration: number; steering: number; mass: number; toughness: number; boost: boolean; paint: string } | null;
+  car: { name: string; blurb: string; price: number; topSpeed: number; acceleration: number; steering: number; mass: number; toughness: number; boost: boolean; paint: string; special: boolean } | null;
   repair: { name: string; health: number; price: number; reason: string } | null;
+  /** Owned special cars wrecked somewhere, which the mechanic on this screen can tow in and rebuild. */
+  rebuild: { car: SpecialCar; name: string; price: number }[];
   job: { hired: boolean; deliveries: number; active: boolean; payout: number; ownerBonus: number; owned: boolean } | null;
   /** True for a barbershop, whose screen is the appearance editor. */
   barber: boolean;

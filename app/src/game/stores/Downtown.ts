@@ -3,6 +3,8 @@ import {
   CAR_STATS,
   OFFLINE_CAP_SECONDS,
   PIZZA_JOB,
+  SPECIAL_CARS,
+  SPECIAL_CAR_PRICES,
   STORE_ECONOMY,
   STORE_ITEMS,
   STORE_KIND_NAMES,
@@ -11,11 +13,13 @@ import {
   STORE_TIER_SPEED,
   formatMoney,
   marketingPrice,
+  rebuildPrice,
   repairPrice,
   salePrice,
   storeTierPrice,
   unitCost,
   type OwnedCar,
+  type SpecialCar,
   type StoresState,
 } from '@owbs/shared';
 import * as THREE from 'three';
@@ -36,6 +40,7 @@ import type { Economy } from '../Economy.js';
 import { RestockTrucks } from '../streets/RestockTrucks.js';
 import { RoadGraph } from '../streets/RoadGraph.js';
 import type { Fleet } from '../vehicles/Fleet.js';
+import { vehicleSpec } from '../vehicles/kinds.js';
 import type { ParkBuilder } from '../ballpark/management/ParkBuilder.js';
 import type { Navigation } from '../navigation/Navigation.js';
 import type { TrainingSpot } from '../training/TrainingSpot.js';
@@ -51,7 +56,7 @@ import { ItemShelves } from './ItemShelves.js';
 import { PizzaJob } from './PizzaJob.js';
 import type { PlaceOfInterest } from './PlaceOfInterest.js';
 import type { ShelfEntry } from './ShelfEntry.js';
-import { dressShowroom, showroomCars, showroomPaint } from './showroom.js';
+import { dressShowroom, showroomCars, showroomDisplay, showroomPaint } from './showroom.js';
 import { dogBadge, pizzaSign } from './signs.js';
 import type { StoreAction } from './StoreAction.js';
 import { StoreLedger } from './StoreLedger.js';
@@ -70,9 +75,10 @@ const NO_SPOTS: readonly TrainingSpot[] = [];
 const DOOR_REACH = 0.9;
 const WALK_LIMIT = 8;
 const INCOME_NOTICE = 120;
+const DISPLAY_SPIN = 0.35;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
 
-type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string };
+type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar };
 
 interface Loaded {
   plan: BuildingPlan;
@@ -80,11 +86,17 @@ interface Loaded {
   builder: InteriorBuilder;
   shelves: ItemShelves;
   cars: { group: THREE.Group; colliders: THREE.Box3[] } | null;
+  /** The dealership's turntable with the special car, while it is on show. */
+  display: { group: THREE.Group; spin: THREE.Group; colliders: THREE.Box3[] } | null;
   /** The gym's or batting cages' machines and their stations. */
   hall: { builder: ParkBuilder; spots: readonly TrainingSpot[] } | null;
   atlas: SignAtlas;
   look: string;
   stock: string;
+}
+
+function capitalise(text: string): string {
+  return text.replace(/^./, (first) => first.toUpperCase());
 }
 
 function step(): DowntownStep {
@@ -234,6 +246,7 @@ export class Downtown {
     this.trucks.sweep(position.x, position.z);
     if (this.job.active) this.job.active.elapsed += dt;
     this.pizzaBox.visible = !!this.job.active;
+    if (this.loaded?.display) this.loaded.display.spin.rotation.y += dt * DISPLAY_SPIN;
     this.incomeTimer += dt;
     if (this.incomeTimer > INCOME_NOTICE) {
       this.incomeTimer = 0;
@@ -278,9 +291,24 @@ export class Downtown {
   }
 
   private stock(plan: BuildingPlan, floor: number): string {
-    return this.storesOn(plan, floor)
+    const versions = this.storesOn(plan, floor)
       .map((store) => this.ledger.version(store.id))
       .join(',');
+    return plan.display ? `${versions}|${this.onDisplay() ?? ''}` : versions;
+  }
+
+  /** The special car on the dealership's turntable: always in Sandbox, in Standard until it is bought. */
+  private onDisplay(): SpecialCar | null {
+    const car = SPECIAL_CARS[0];
+    return car && (this.economy.rules.specialCarsUnlocked || !this.economy.hasCar(car)) ? car : null;
+  }
+
+  /** Standard keeps an unbought special car off the street; it is only sold at the dealership. Saves that own one keep it. */
+  placeSpecialCars() {
+    for (const car of SPECIAL_CARS) {
+      const vehicle = this.special(car);
+      if (vehicle && !this.economy.hasCar(car)) this.fleet.retire(vehicle);
+    }
   }
 
   private tier(id: string): number {
@@ -315,7 +343,7 @@ export class Downtown {
       this.grid.add(hall.builder.colliders);
       this.group.add(hall.builder.group);
     }
-    this.loaded = { plan, floor, builder, shelves, cars: null, hall, atlas, look: this.look(plan, floor), stock: '' };
+    this.loaded = { plan, floor, builder, shelves, cars: null, display: null, hall, atlas, look: this.look(plan, floor), stock: '' };
     this.restockShelves(this.loaded);
   }
 
@@ -324,13 +352,18 @@ export class Downtown {
     loaded.stock = this.stock(plan, floor);
     if (plan.showroom) {
       const id = plan.showroom.id;
-      if (loaded.cars) {
-        this.dropCars(loaded.cars);
-      }
+      if (loaded.cars) this.dropCars(loaded.cars);
+      if (loaded.display) this.dropCars(loaded.display);
       const models = plan.showroom.slots.map((_, slot) => this.ledger.itemAt(id, slot));
       loaded.cars = showroomCars(plan, models, (slot) => this.ledger.generation(id, slot));
       this.grid.add(loaded.cars.colliders);
       this.group.add(loaded.cars.group);
+      const car = this.onDisplay();
+      loaded.display = car ? showroomDisplay(plan, vehicleSpec(car), this.tier(id)) : null;
+      if (loaded.display) {
+        this.grid.add(loaded.display.colliders);
+        this.group.add(loaded.display.group);
+      }
       return;
     }
     const y = plan.floors[floor]?.y ?? plan.frame.base;
@@ -355,6 +388,7 @@ export class Downtown {
     });
     loaded.builder.group.removeFromParent();
     if (loaded.cars) this.dropCars(loaded.cars);
+    if (loaded.display) this.dropCars(loaded.display);
     if (loaded.hall) {
       this.grid.remove(loaded.hall.builder.colliders);
       disposeTree(loaded.hall.builder.group);
@@ -419,6 +453,16 @@ export class Downtown {
     return result;
   }
 
+  /** Wrecks are beyond saving, except a special car the player owns, which the mechanic tows in and rebuilds. */
+  private writtenOff(vehicle: Vehicle): boolean {
+    return vehicle.wrecked && !this.specialKind(vehicle);
+  }
+
+  private specialKind(vehicle: Vehicle): SpecialCar | null {
+    const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
+    return car && this.economy.hasCar(car) ? car : null;
+  }
+
   private repairCost(id: string, vehicle: Vehicle): number {
     return repairPrice(vehicle.damage, this.ledger.owned.has(id));
   }
@@ -467,6 +511,12 @@ export class Downtown {
     }
     if (plan.showroom) {
       const id = plan.showroom.id;
+      const car = this.onDisplay();
+      const display = plan.display;
+      if (car && display && Math.hypot(s - display.s, v - display.v) < display.radius + 1.1) {
+        const price = this.economy.hasCar(car) ? 'free in this game mode' : formatMoney(SPECIAL_CAR_PRICES[car]);
+        return take(`E  Look at the ${vehicleSpec(car).name}, ${price}`, () => this.open({ kind: 'special', id, car }));
+      }
       for (const [slot, bay] of plan.showroom.slots.entries()) {
         const model = CAR_MODELS[this.ledger.itemAt(id, slot) ?? -1];
         if (!model) continue;
@@ -516,7 +566,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false };
+    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [] };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -534,6 +584,28 @@ export class Downtown {
     if (!front) return null;
     const { store } = front;
     if (screen.kind === 'barber') return { ...base, title: store.name, subtitle: 'Barbershop. Pick a new look and pay for what you change', barber: true };
+    if (screen.kind === 'special') {
+      const spec = vehicleSpec(screen.car);
+      const free = this.economy.hasCar(screen.car);
+      return {
+        ...base,
+        title: capitalise(spec.name),
+        subtitle: `The main display at ${store.name}`,
+        car: {
+          name: capitalise(spec.name),
+          blurb: 'The fastest thing in the city, with a boost that pins you to the seat',
+          price: free ? 0 : SPECIAL_CAR_PRICES[screen.car],
+          topSpeed: spec.maxSpeed,
+          acceleration: spec.acceleration,
+          steering: spec.maxSteer,
+          mass: spec.mass,
+          toughness: spec.toughness ?? 1,
+          boost: !!spec.tuning?.boost,
+          paint: spec.colors[0] ?? '#9fe01f',
+          special: true,
+        },
+      };
+    }
     if (screen.kind === 'car') {
       const model = CAR_MODELS[this.ledger.itemAt(store.id, screen.slot) ?? -1];
       if (!model) return null;
@@ -542,7 +614,7 @@ export class Downtown {
         ...base,
         title: stats.name,
         subtitle: `On sale at ${store.name}`,
-        car: { ...stats, price: this.ledger.priceOf(store.id, { id: model, name: stats.name, price: stats.price }), paint: showroomPaint(store.id, screen.slot, this.ledger.generation(store.id, screen.slot)) },
+        car: { ...stats, price: this.ledger.priceOf(store.id, { id: model, name: stats.name, price: stats.price }), paint: showroomPaint(store.id, screen.slot, this.ledger.generation(store.id, screen.slot)), special: false },
       };
     }
     const target = screen.kind === 'repair' || store.kind === 'mechanic' ? this.inBay(screen.kind === 'repair' ? driving : null) : null;
@@ -551,7 +623,7 @@ export class Downtown {
           name: target.spec.name,
           health: Math.max(0, Math.round(100 - target.damage)),
           price: this.repairCost(store.id, target),
-          reason: target.wrecked ? 'This one is a write-off' : target.burning ? 'Put the fire out first: wait for it to burn out' : target.damage < 0.5 ? 'Nothing to fix' : '',
+          reason: this.writtenOff(target) ? 'This one is a write-off' : target.burning ? 'Put the fire out first: wait for it to burn out' : target.damage < 0.5 ? 'Nothing to fix' : '',
         }
       : null;
     if (screen.kind === 'repair') return { ...base, title: store.name, subtitle: 'Mechanic', repair };
@@ -602,6 +674,7 @@ export class Downtown {
         unitCost: unitCost(store.kind),
       },
       items: store.kind === 'car' ? [] : [...rows.values()],
+      rebuild: store.kind === 'mechanic' ? this.wrecks(store.id) : [],
       repair,
       job: pizza
         ? { hired: this.job.hired, deliveries: this.job.deliveries, active: !!this.job.active, payout: this.job.payout, ownerBonus: PIZZA_JOB.ownerBonus, owned: !!owned }
@@ -631,8 +704,12 @@ export class Downtown {
         return this.ride(action.floor);
       case 'buyCar':
         return screen?.kind === 'car' ? this.buyCar(screen.id, screen.slot) : note('No car here');
+      case 'buySpecial':
+        return screen?.kind === 'special' ? this.buySpecial(screen.id, screen.car) : note('No car here');
       case 'repair':
         return this.repair(id, driving);
+      case 'rebuild':
+        return this.rebuild(id, action.car);
       case 'hire':
         this.job.hired = true;
         return note('You are on the Misters Pizza delivery team. Start a delivery whenever you like');
@@ -675,10 +752,57 @@ export class Downtown {
     return { note: '', close: true };
   }
 
+  private special(car: SpecialCar): Vehicle | null {
+    return this.fleet.all.find((vehicle) => vehicle.spec.kind === car) ?? null;
+  }
+
+  /** Standard sells the special car once; Sandbox hands it over free, fixed up, every time. Either way it waits in the bay. */
+  private buySpecial(id: string, car: SpecialCar): { note: string; close: boolean } {
+    const front = this.fronts.get(id);
+    const bay = front?.plan.bay;
+    const vehicle = this.special(car);
+    if (!front || !bay || !vehicle) return { note: 'That car has gone', close: false };
+    const free = this.economy.hasCar(car);
+    if (!free && !this.economy.buyCar(car)) return { note: `You need ${formatMoney(SPECIAL_CAR_PRICES[car])} for the ${vehicle.spec.name}`, close: false };
+    const spot = toWorld(front.plan.frame, bay.s, bay.v);
+    this.fleet.summon(vehicle, spot.x, spot.z, front.plan.frame.heading + bay.heading);
+    if (vehicle.wrecked || vehicle.damage > 0) vehicle.repair();
+    this.pending.enter = vehicle;
+    this.announce(`The ${vehicle.spec.name} is ${free ? 'all yours' : 'yours'}. Drive it out the door`);
+    return { note: '', close: true };
+  }
+
+  /** Owned special cars lying wrecked anywhere in the city, which this mechanic can tow in and rebuild. */
+  private wrecks(id: string): StoreView['rebuild'] {
+    return SPECIAL_CARS.flatMap((car) => {
+      const vehicle = this.special(car);
+      if (!vehicle?.wrecked || !this.economy.hasCar(car)) return [];
+      return [{ car, name: vehicle.spec.name, price: rebuildPrice(this.ledger.owned.has(id)) }];
+    });
+  }
+
+  private rebuild(id: string, car: SpecialCar): { note: string; close: boolean } {
+    const vehicle = this.special(car);
+    const loaded = this.loaded;
+    const bay = loaded?.plan.floors[loaded.floor]?.garage;
+    if (!vehicle?.wrecked || !this.economy.hasCar(car)) return { note: 'Nothing to tow', close: false };
+    if (!loaded || !bay) return { note: 'The tow truck needs the mechanic bay', close: false };
+    const blocking = this.inBay(null);
+    if (blocking && blocking !== vehicle) return { note: 'Clear the bay first', close: false };
+    const price = rebuildPrice(this.ledger.owned.has(id));
+    if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} to tow and rebuild it`, close: false };
+    const spot = toWorld(loaded.plan.frame, bay.s, bay.v);
+    this.fleet.wake(vehicle);
+    vehicle.setPose(spot.x, spot.z, loaded.plan.frame.heading + bay.heading);
+    vehicle.repair();
+    this.announce(`The ${vehicle.spec.name} is rebuilt and waiting in the bay`);
+    return { note: '', close: true };
+  }
+
   private repair(id: string, driving: Vehicle | null): { note: string; close: boolean } {
     const vehicle = this.inBay(driving);
     if (!vehicle) return { note: 'Bring a vehicle into the bay first', close: false };
-    if (vehicle.wrecked || vehicle.burning) return { note: 'The mechanic cannot save this one', close: false };
+    if (this.writtenOff(vehicle)) return { note: 'The mechanic cannot save this one', close: false };
     const price = this.repairCost(id, vehicle);
     if (price <= 0) return { note: 'Nothing to fix', close: false };
     if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for the repair`, close: false };

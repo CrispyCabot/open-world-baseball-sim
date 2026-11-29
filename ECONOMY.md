@@ -6,7 +6,7 @@ Prices live in `packages/shared/src/economy.ts` (stores in `storeEconomics.ts` a
 | --- | --- | --- |
 | Starting money, Sandbox | $10,000,000 | What a new Sandbox game begins with |
 | Starting money, Standard | $15,000 | What a new Standard game begins with |
-| Super car | $400,000 in Standard, free in Sandbox | Bought at the car itself (parked east of the ballpark entrance) with Use, then drivable for good |
+| Super car | $400,000 in Standard, free in Sandbox | Sold only at the car dealership's main display; it waits in the bay to drive out. Sandbox also parks it east of the ballpark entrance, and the dealership hands it over again, repaired, for free |
 | Practice time | $50 | 10 more minutes, bought at the board with Purchase practice time, usable by any practice; purchases stack |
 | Buy the ballpark | $250,000 | You own the field and every practice is free from then on |
 
@@ -52,7 +52,16 @@ so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
 is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
 ballpark's weight room and batting cages). The rules for each mode live in
-`gameModeRules` in `packages/shared/src/gameModes.ts`. There is no income yet.
+`gameModeRules` in `packages/shared/src/gameModes.ts`. Income comes from the
+stores and the Misters Pizza delivery job below.
+
+Standard's early game: the grocery ($12,000) is the one store the starting
+money buys, leaving $3,000 for restocks (a full grocery wall refills for a few
+hundred). It nets about $3,200 an hour after restocks, so it pays for itself in
+about four hours. The pizza job needs no money and pays $130 to $400 a delivery
+(one to three minutes each), roughly $6,000 to $9,000 an hour, so delivering
+while the grocery sells reaches Misters Pizza ($35,000, which adds $120 a pizza
+to the job) in about three hours, and the bat and glove stores after that.
 
 Practice time is one clock shared by batting, ground ball and fly ball
 practice: buy it once at the board, then start or switch practices until it
@@ -88,6 +97,7 @@ a full wall selling nonstop at the base tier, before restock costs.
 | Marketing campaign | 3% of the store's price | 10 minutes of sales 2.5 times as fast |
 | Time away | Free | Owned stores keep selling while the game is closed, for up to 8 hours |
 | Mechanic repair | $60 a point of missing health, half for the mechanic's owner | The vehicle in the bay back to 100 |
+| Tow and rebuild | $8,000 ($5,000 for the mechanic's owner): a full repair plus a $2,000 tow | An owned super car's wreck, from anywhere in the city, rebuilt in the bay |
 
 | Car | Price | Top speed (m/s) | Acceleration | Notes |
 | --- | --- | --- | --- | --- |

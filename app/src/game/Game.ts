@@ -6,7 +6,6 @@ import {
   PROPERTY_PRICES,
   SNAPSHOT_VERSION,
   SPECIAL_CARS,
-  SPECIAL_CAR_PRICES,
   STORE_KIND_NAMES,
   appearanceSchema,
   barberPrice,
@@ -184,6 +183,7 @@ export class Game {
     this.setNight(false);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
+    this.downtown.placeSpecialCars();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -705,12 +705,9 @@ export class Game {
     const free = !taken && !shop.prompt && !shop.used && !walkTo;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     const locked = nearest ? this.lockedCar(nearest) : null;
-    if (nearest && interact && !park.used) {
-      if (!locked) {
-        this.enter(nearest);
-        return;
-      }
-      if (this.economy.buyCar(locked)) this.ballpark.announce(`You bought the ${nearest.spec.name}`);
+    if (nearest && interact && !park.used && !locked) {
+      this.enter(nearest);
+      return;
     }
     this.setPrompt(park.prompt || managed?.prompt || station?.prompt || shop.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
 
@@ -731,10 +728,9 @@ export class Game {
     return car && !this.economy.hasCar(car) ? car : null;
   }
 
+  /** A special car the player has not bought is sold only at the car dealership. */
   private vehiclePrompt(vehicle: Vehicle, locked: SpecialCar | null): string {
-    if (!locked) return `E  Drive the ${vehicle.spec.name}`;
-    const price = formatMoney(SPECIAL_CAR_PRICES[locked]);
-    return this.economy.money >= SPECIAL_CAR_PRICES[locked] ? `E  Buy the ${vehicle.spec.name} for ${price}` : `The ${vehicle.spec.name} costs ${price}`;
+    return locked ? `The ${vehicle.spec.name} is sold at the car dealership` : `E  Drive the ${vehicle.spec.name}`;
   }
 
   /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */

@@ -301,9 +301,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     curb. Creation order is the save id, so it is fixed: the showcase, the
     core curbs (roads 0 to 5 along blocks 0 to 4, in their original order),
     the super car, then the outer rings' curbs. Saves from before the super car
-    or the outer rings existed keep their `Fleet` ids. The plan is to have one super car always
-    spawned somewhere in the world later; the spot by the spawn is for finding
-    and testing it. Parked vehicles are `baked`; anything that hits
+    or the outer rings existed keep their `Fleet` ids. In Standard an unbought
+    super car is taken off the street (`Fleet.retire`, which keeps its id) by
+    `Downtown.placeSpecialCars()` after a load; `Fleet.summon` brings it back
+    as a live vehicle at a spot. Parked vehicles are `baked`; anything that hits
     or shoves one wakes it first. `all` is the creation-order list (no
     allocation), and `nearest` skips burning vehicles and wrecks.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
@@ -951,10 +952,14 @@ Sandbox tab). A new rule goes on that interface.
 - Special cars (`SPECIAL_CARS` and `SPECIAL_CAR_PRICES` in `economy.ts`, each
   a fleet `VehicleKind`; today only `superCar` at $400,000) are drivable when
   `Economy.hasCar` (the mode unlocks them, or `Economy.cars` holds it, saved as
-  `Snapshot.specialCars`). `Game.lockedCar` turns the drive prompt into "Buy
-  the super car for $400,000" (or its price when the money is short) and Use
-  buys it through `Economy.buyCar`. A car store selling special cars should
-  call `buyCar` and offer them free where `rules.specialCarsUnlocked`.
+  `Snapshot.specialCars`). They are sold only at the car dealership: the first
+  special car spins on the showroom's main display (`BuildingPlan.display`,
+  `showroomDisplay` in `stores/showroom.ts`, a plinth, a turntable with the car
+  merged per layer and an additive beam, 8 meshes), shown in Sandbox always and
+  in Standard until bought. Its screen buys it with `Economy.buyCar` (free when
+  `hasCar`, so in Sandbox), then `Fleet.summon` moves the one fleet super car,
+  repaired, into the dealership's bay and seats the player. Sandbox also keeps
+  it parked by the spawn. `Game.lockedCar` only blocks entering an unbought one.
 - New game never overwrites a profile: it detaches from the one in use. Save
   over is offered only on profiles of the same mode (the Profiles tab says
   which mode each holds), and the API refuses a save whose mode differs
@@ -1091,7 +1096,9 @@ Sandbox tab). A new rule goes on that interface.
   (`stores/storePoiKinds.ts`, styles in `worldmap/poiKinds.ts`). Buying a car calls `Fleet.adopt`
   (after the seeded vehicles, so their ids stay put) in its bay facing the
   door and seats the player; the mechanic calls `Vehicle.repair()` for the
-  vehicle in its bay.
+  vehicle in its bay (it also clears a wreck). Wrecks are written off, except
+  an owned special car: the mechanic's screen offers to tow it in from anywhere
+  and rebuild it (`rebuildPrice`, a full repair plus `REPAIR.tow`).
 - The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
 
 ## Crashes and damage (`app/src/game/crash/`)

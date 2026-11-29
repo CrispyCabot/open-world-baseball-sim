@@ -14,4 +14,6 @@ export interface BuildingPlan {
   showroom: StoreFrontPlan | null;
   /** Where a bought car waits, facing the door. */
   bay: { s: number; v: number; heading: number } | null;
+  /** The dealership's main display by the door: a spotlit turntable for the special car. */
+  display: { s: number; v: number; radius: number } | null;
 }

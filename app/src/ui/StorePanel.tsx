@@ -118,7 +118,7 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
             <p>{view.car.blurb}</p>
             <Stats
               rows={[
-                ['Price', formatMoney(view.car.price)],
+                ['Price', view.car.special && view.car.price === 0 ? 'Free' : formatMoney(view.car.price)],
                 ['Top speed', `${Math.round(view.car.topSpeed * 3.6)} km/h`],
                 ['Acceleration', `${view.car.acceleration} m/s²`],
                 ['Steering', `${Math.round(view.car.steering * 100)}`],
@@ -128,9 +128,21 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
                 ['Colour', <span className="store__swatch" style={{ background: view.car.paint }} />],
               ]}
             />
-            <Button label={`Buy and drive it out for ${formatMoney(view.car.price)}`} disabled={money < view.car.price} onPress={() => onAction({ kind: 'buyCar' })} />
+            {view.car.special && view.car.price === 0 ? (
+              <Button label="Drive it out, free in this game mode" onPress={() => onAction({ kind: 'buySpecial' })} />
+            ) : (
+              <Button label={`Buy and drive it out for ${formatMoney(view.car.price)}`} disabled={money < view.car.price} onPress={() => onAction({ kind: view.car?.special ? 'buySpecial' : 'buyCar' })} />
+            )}
           </section>
         )}
+
+        {view.rebuild.map((wreck) => (
+          <section className="manage__section" key={wreck.car}>
+            <h3>Tow and rebuild</h3>
+            <p>Your {wreck.name.toLowerCase()} is a wreck. The mechanic tows it into the bay and rebuilds it to 100%.</p>
+            <Button label={`Tow and rebuild for ${formatMoney(wreck.price)}`} disabled={money < wreck.price} onPress={() => onAction({ kind: 'rebuild', car: wreck.car })} />
+          </section>
+        ))}
 
         {view.repair && (
           <section className="manage__section">
