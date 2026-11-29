@@ -18,5 +18,5 @@ export type ControlContext =
   | 'menu';
 
 export function leapsIn(context: ControlContext): boolean {
-  return context === 'onFoot' || context === 'indoors' || context === 'fielding';
+  return context === 'onFoot' || context === 'indoors' || context === 'fielding' || context === 'baserunning';
 }

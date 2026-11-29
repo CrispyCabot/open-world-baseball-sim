@@ -32,9 +32,8 @@ import { FieldingPractice } from './fielding/FieldingPractice.js';
 import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
 import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
-import type { PlayerRunner } from '../practiceGame/PlayerRunner.js';
 import type { SeasonGameSetup } from '../practiceGame/SeasonGameSetup.js';
-import { PracticeGame } from '../practiceGame/PracticeGame.js';
+import { PracticeGame, towardFirst } from '../practiceGame/PracticeGame.js';
 import type { Team } from '../team/Team.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, fenceReach, setFieldShape, toField, toWorld } from './field.js';
 import type { ManageTab } from './management/ManageTab.js';
@@ -85,6 +84,9 @@ type BatPlace = 'rack' | 'ground' | 'held';
 /** The field's own rack, used until the dugouts hold the bats. */
 const FIELD_RACK: BatRack = { at: BAT_RACK.clone().add(new THREE.Vector3(0.25, 0.08, 0.05)), heading: 0 };
 const RACK_LEAN = -1.79;
+/** Where the bat lands when the batter drops it to run, in field space beside the plate, and how it lies. */
+const BAT_AT_PLATE = new THREE.Vector3(0.75, 0, -0.75);
+const BAT_AT_PLATE_HEADING = 2.3;
 
 /** A new game starts on the sandlot, whatever park an earlier game on this page left in use. */
 function sandlotField(): BallparkField {
@@ -124,6 +126,8 @@ export class Ballpark {
   private rack = 0;
   private spares: THREE.Group[] = [];
   private batting = false;
+  /** The bat lies by the plate where batting practice's batter dropped it to run, ready to take up again in the box. */
+  private batAtPlate = false;
   private mustLeaveBox = false;
   private lockedFor = 0;
   private walkReleased = false;
@@ -184,11 +188,6 @@ export class Ballpark {
     return true;
   }
 
-  /** The player on the bases in a practice game, which reads the game's input. */
-  setPlayerRunner(controller: PlayerRunner) {
-    this.game.setRunner(controller);
-  }
-
   /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
   setObstacles(solid: (world: THREE.Vector3) => boolean) {
     const world = new THREE.Vector3();
@@ -222,6 +221,7 @@ export class Ballpark {
     if (this.pitching.drivesBody) return 'pitching';
     if (this.fielding.aiming) return 'throwing';
     if (this.fielding.drivesBody) return 'fielding';
+    if (this.practice.live && !this.batting) return 'baserunning';
     if (this.batting) return 'batting';
     if (this.boardOpen) return 'board';
     return null;
@@ -365,7 +365,6 @@ export class Ballpark {
       notice: this.notice,
       noticeId: this.noticeId,
       throwing: this.fielding.aiming || game.throwing,
-      running: game.running,
       autoThrow: (this.fielding.aiming && this.fielding.throwMode === 'automatic') || game.autoThrow,
       ruling: game.active ? game.ruling : this.pitching.active ? this.pitching.ruling : this.fielding.ruling,
       rulingId: this.fielding.rulingId + this.pitching.rulingId + game.rulingId,
@@ -726,6 +725,7 @@ export class Ballpark {
 
   /** Puts the bat back where a save left it; a held bat goes back into the hand. */
   restoreBat(state: BatState, avatar: Avatar) {
+    this.batAtPlate = false;
     if (state.place === 'ground') {
       this.place = 'ground';
       this.group.add(this.bat);
@@ -761,15 +761,17 @@ export class Ballpark {
       this.say('Practice time is up, so the game ends here. Purchase more at the board');
     }
     const nearBoard = this.boardOpen || Math.hypot(at.x - BOARD.x, at.z - BOARD.z) < BOARD_REACH;
-    const gamed = this.game.update(dt, avatar, interact && (this.game.drivesBody || !nearBoard), moving, swinging);
+    const gamed = this.game.update(dt, avatar, at, interact && (this.game.drivesBody || !nearBoard), moving, swinging);
     if (this.game.drivesBody || gamed.used) return gamed;
     step.teleport = gamed.teleport;
+    step.cameraYaw = gamed.cameraYaw;
     const pitched = this.pitching.update(dt, avatar, interact, moving, swinging);
     if (this.pitching.drivesBody) return pitched;
     const fielded = this.fielding.update(dt, avatar, interact, moving);
     if (this.fielding.drivesBody || fielded.used) return fielded;
     const inBox = at.x > BATTERS_BOX.x0 && at.x < BATTERS_BOX.x1 && at.z > BATTERS_BOX.z0 && at.z < BATTERS_BOX.z1;
-    if (!inBox) this.mustLeaveBox = false;
+    if (!inBox || this.practice.takeEnded()) this.mustLeaveBox = false;
+    const batReady = this.holdingBat || (this.batAtPlate && this.practice.practicing);
 
     if (this.batting) {
       this.lockedFor += dt;
@@ -778,19 +780,21 @@ export class Ballpark {
     if (this.batting && moving && !this.walkLocked) {
       this.batting = false;
       this.mustLeaveBox = true;
-    } else if (!this.batting && this.holdingBat && inBox && !this.mustLeaveBox && player.onGround) {
-      this.batting = true;
-      this.closeBoard();
-      this.lockedFor = 0;
-      this.walkReleased = false;
-      this.practice.centreAim();
+    } else if (!this.batting && batReady && inBox && !this.mustLeaveBox && player.onGround && !this.practice.live) {
+      this.stepIn(avatar);
     }
 
     if (this.practice.practicing && !this.economy.tickPractice(dt)) {
       this.practice.setActive(false);
       this.say('Practice time is up. Purchase more at the board');
     }
-    const pose = this.practice.update(dt, this.batting, swinging);
+    const pose = this.practice.update(dt, this.batting, swinging, at, avatar);
+    if (this.batting && this.practice.takeContact()) {
+      this.batting = false;
+      this.mustLeaveBox = true;
+      this.dropAtPlate();
+      step.cameraYaw = towardFirst(at);
+    }
     if (this.batting) {
       step.stance = holdStance(avatar, this.bat, pose);
       step.prompt = `${STANCE_PROMPT}. Walk to step out`;
@@ -811,6 +815,19 @@ export class Ballpark {
       step.prompt = 'E  Read the ballpark board';
       if (interact) {
         this.boardOpen = true;
+        step.used = true;
+      }
+      return step;
+    }
+
+    const onField = at.z > BACKSTOP_Z && Math.hypot(at.x, at.z) < fenceReach(at.x, at.z);
+    if (this.practice.practicing && (this.holdingBat || this.batAtPlate) && onField && this.rackNear(at, REACH + 0.6) === null) {
+      const running = this.practice.runPrompt;
+      step.prompt = running ? `E  Back to the box. ${running}` : 'E  Back to the box';
+      if (interact) {
+        this.practice.endPlay();
+        this.stepIn(avatar);
+        step.stance = holdStance(avatar, this.bat, pose);
         step.used = true;
       }
       return step;
@@ -868,6 +885,7 @@ export class Ballpark {
       if (interact) {
         if (rack !== null) this.rack = rack;
         this.place = 'held';
+        this.batAtPlate = false;
         this.showSpares();
         this.attach(avatar.hand);
         this.bat.position.set(0, 0, 0);
@@ -876,6 +894,34 @@ export class Ballpark {
       }
     }
     return step;
+  }
+
+  /** Into the stance with the bat, taking it up from the plate first if it was dropped there. */
+  private stepIn(avatar: Avatar) {
+    if (!this.holdingBat) {
+      this.place = 'held';
+      this.batAtPlate = false;
+      this.showSpares();
+      this.attach(avatar.hand);
+    }
+    this.batting = true;
+    this.mustLeaveBox = false;
+    this.closeBoard();
+    this.lockedFor = 0;
+    this.walkReleased = false;
+    this.practice.centreAim();
+    this.practice.stepIn();
+  }
+
+  /** The batter drops the bat beside the plate to run the ball out. */
+  private dropAtPlate() {
+    this.place = 'ground';
+    this.batAtPlate = true;
+    this.showSpares();
+    this.group.add(this.bat);
+    toWorld(BAT_AT_PLATE, this.dropped);
+    this.layDown();
+    this.bat.rotation.set(0, BAT_AT_PLATE_HEADING, 0);
   }
 
   private attach(parent: THREE.Object3D) {
@@ -887,6 +933,7 @@ export class Ballpark {
 
   private putOnRack(index = this.rack) {
     this.place = 'rack';
+    this.batAtPlate = false;
     this.rack = index;
     this.group.add(this.bat);
     const rack = this.racks[index] ?? FIELD_RACK;
@@ -896,6 +943,7 @@ export class Ballpark {
 
   private putDown(player: Player) {
     this.place = 'ground';
+    this.batAtPlate = false;
     this.showSpares();
     this.group.add(this.bat);
     this.dropped.copy(player.position).add(new THREE.Vector3(Math.sin(player.heading) * 0.6, 0, Math.cos(player.heading) * 0.6));
