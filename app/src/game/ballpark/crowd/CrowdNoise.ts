@@ -10,6 +10,8 @@ import type { Scoreline } from './Scoreline.js';
 const FULL_HOUSE = 7500;
 const PARK_MIDDLE = { x: 0, z: 25 };
 const DROWNED = 1.5;
+/** How long `baseball.organ.inning` plays, so the walk-up riff waits for it. */
+const INNING_RIFF = 1.3;
 const VENDOR_GAP: [number, number] = [7, 16];
 
 const REACTIONS = { cheer: 'baseball.crowd.cheer', groan: 'baseball.crowd.groan', roar: 'baseball.crowd.roar' } as const;
@@ -29,6 +31,7 @@ export class CrowdNoise {
   private lastReaction = -Infinity;
   private lastWeight = 0;
   private nextVendor = 0;
+  private organUntil = 0;
   private last: Scoreline | null = null;
 
   /** How big the crowd sounds, 0 for an empty park to 1 for a full house. */
@@ -94,7 +97,16 @@ export class CrowdNoise {
     if (now.runs[1] > last.runs[1]) this.react('cheer', 1);
     else if (now.runs[0] > last.runs[0]) this.react('groan', 0.7);
     else if (now.hits[1] > last.hits[1]) this.react('cheer', 0.55);
-    if (now.inning !== last.inning || now.top !== last.top) audio.play('baseball.organ.inning', { at: middle, delay: 0.8 });
+    if (now.inning !== last.inning || now.top !== last.top) {
+      audio.play('baseball.organ.inning', { at: middle, delay: 0.8 });
+      this.organUntil = this.clock + 0.8 + INNING_RIFF;
+    }
+  }
+
+  /** The organ calls the player up to bat, after the between-halves riff if that is still playing, and the fans cheer. */
+  walkUp() {
+    audio.play('baseball.organ.up', { at: heard(PARK_MIDDLE), delay: Math.max(0, this.organUntil - this.clock) });
+    this.react('cheer', 0.45);
   }
 }
 

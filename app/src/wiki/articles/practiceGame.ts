@@ -1,5 +1,6 @@
 import { OFF_THE_BAT } from '../../game/ballpark/fielding/FieldingPlay.js';
 import { RUN_MARGIN } from '../../game/practiceGame/GameRunnerBot.js';
+import { ON_DECK_FAR, ON_DECK_WAIT } from '../../game/practiceGame/PracticeGame.js';
 import { SEASON_INNINGS } from '@owbs/shared';
 import { INNINGS } from '../../game/practiceGame/GameScore.js';
 import { PLAYABLE, POSITION_NAMES, SHORT_NAMES } from '../../game/practiceGame/lineup.js';
@@ -16,7 +17,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
     title: 'The practice game',
     group: 'Ballpark',
     summary: `A ${INNINGS} inning game against a team of bots, playing any position but catcher.`,
-    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'tag up', 'sacrifice fly', 'double play', 'force out', 'cutoff', 'relay', 'dugout', 'catcher', 'foul tip', 'foul out', 'catch circle', 'power meter'],
+    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'tag up', 'sacrifice fly', 'double play', 'force out', 'cutoff', 'relay', 'dugout', 'on deck', 'batter\'s box', 'your turn', 'catcher', 'foul tip', 'foul out', 'catch circle', 'power meter'],
     sections: [
       {
         title: 'Starting a game',
@@ -38,7 +39,9 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
             'As the pitcher you throw every pitch, with the controls of pitching practice at your pitching difficulty, then field the ball if it comes to you.',
             'With Play entire game on, every pitch is played live and you field every ball. Off, the rest of the game is simulated a plate appearance at a time, with each call shown, until a ball comes your way; that play is then replayed live. Every pitch while you are on base is played live too.',
             'While you bat, the visitors\' catcher is hidden so it never blocks your view of the pitch; it still catches every pitch and shows again once you run or field.',
-            'When your team comes in to bat and you are not up, you are moved to the home dugout on the first base side (or where it would stand before dugouts are built), facing the field, free to walk about. When your turn comes you are taken to the plate. You go back there too after your own at-bat or time on the bases ends.',
+            'When your team comes in to bat and you are not up, you are moved onto the floor of the home dugout on the first base side (or where it would stand before dugouts are built), facing the field, free to walk about. You go back there too after your own at-bat or time on the bases ends.',
+            `When your turn at bat comes, whether every pitch is played or the rest is simulated, the game stops and waits for you: the call and the prompt say you are up, the organ plays, and the batter's box lights up with an arrow over it. Walk into the box and your at-bat starts, just as stepping in does in batting practice. If you are more than ${ON_DECK_FAR} m from the plate, or still have not come up after ${ON_DECK_WAIT} s, ${use} takes you to the on-deck circle a few steps from the box; otherwise the game keeps waiting as long as you like.`,
+            'Walking out of the box between pitches steps out; walk back in to face the next pitch. After a foul ball, walk back into the box for the next one.',
             `After a play, a walk or a strikeout, press ${use} to go on. Walk off to put the game on hold, and ${use} away from the board picks it back up.`,
           ),
         ],

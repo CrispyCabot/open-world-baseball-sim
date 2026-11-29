@@ -21,7 +21,9 @@ const CANOPY_BASE = 0.05;
 const SPARE_SLOTS = [-0.4, 0.4, -0.27, 0.27, -0.14, 0.14];
 /** The first base dugout, which carries the HOME sign. */
 const HOME_SIDE = -1;
-const RAIL_GAP = 0.55;
+/** The front of the bench's collider and the back of the front rail's, in a dugout's own depth from its center. */
+const BENCH_FRONT = 0.8;
+const RAIL_BACK = 0.15;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Everything one dugout is built from, shared by both sides. */
@@ -336,10 +338,14 @@ function dugoutPlace(tier: StadiumTier, side: number): { x: number; z: number; t
   };
 }
 
-/** Where the home side waits to bat, in field space: at the middle of the first base dugout's front rail, facing the field, on its floor once built. */
+/**
+ * Where the home side waits to bat, in field space: on the first base dugout's floor once built, facing the field,
+ * halfway between the bench and the front rail, where the turned dugout's boxy colliders leave room to stand.
+ */
 export function homeBench(tier: StadiumTier, built: boolean): { at: THREE.Vector3; heading: number } {
   const { x, z, turn, depth } = dugoutPlace(tier, HOME_SIDE);
-  const at = new THREE.Vector3(0, built ? FLOOR : 0, depth / 2 - RAIL_GAP).applyAxisAngle(UP, turn);
+  const between = (-depth / 2 + BENCH_FRONT + depth / 2 - RAIL_BACK) / 2;
+  const at = new THREE.Vector3(0, built ? FLOOR : 0, between).applyAxisAngle(UP, turn);
   return { at: at.add(new THREE.Vector3(x, 0, z)), heading: turn };
 }
 
@@ -363,8 +369,8 @@ export function buildDugouts(b: ParkBuilder, tier: StadiumTier): BatRack[] {
     b.solidIn(frame, -half, half, 0, HEIGHT, back, back + WALL);
     for (const end of [-1, 1]) b.solidIn(frame, end * half - WALL, end * half, 0, HEIGHT, back, -back);
     b.solidIn(frame, -half, half, HEIGHT, HEIGHT + 0.25, back, -back + 0.3);
-    b.solidIn(frame, -half + 2.9, half - 0.5, 0, SEAT, back + 0.3, back + 0.8);
-    b.solidIn(frame, -railHalf, railHalf, 0, FLOOR + 1, -back - 0.15, -back - 0.05);
+    b.solidIn(frame, -half + 2.9, half - 0.5, 0, SEAT, back + 0.3, back + BENCH_FRONT);
+    b.solidIn(frame, -railHalf, railHalf, 0, FLOOR + 1, -back - RAIL_BACK, -back - 0.05);
 
     if (style.walls === 'chainLink') chainLinkWalls(kit, frame, half, depth);
     else blockWalls(kit, frame, half, depth, style);

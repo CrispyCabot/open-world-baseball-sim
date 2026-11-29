@@ -18,9 +18,16 @@ export const BACKSTOP_HEIGHT = 6;
 export const ENTRANCE: [number, number] = [10, 16];
 export const BATTERS_BOX = { x0: 0.37, x1: 1.59, z0: -0.9, z1: 0.9 };
 export const STANCE = new THREE.Vector3(0.98, 0, 0.05);
+/** Where a practice game's batter can jump to when they are far from the plate, toward the home dugout. */
+export const ON_DECK = new THREE.Vector3(-4.5, 0, -2);
 export const CONTACT_Z = 0.3;
 export const BAT_RACK = new THREE.Vector3(5.5, 0, -6);
 export const BOARD = new THREE.Vector3(19, 0, -7.5);
+
+/** True for a field-space point over the right-handed batter's box, where walking in starts an at-bat. */
+export function inBattersBox(at: THREE.Vector3): boolean {
+  return at.x > BATTERS_BOX.x0 && at.x < BATTERS_BOX.x1 && at.z > BATTERS_BOX.z0 && at.z < BATTERS_BOX.z1;
+}
 
 export function toWorld(local: THREE.Vector3, into = new THREE.Vector3()): THREE.Vector3 {
   return into.copy(local).add(HOME);

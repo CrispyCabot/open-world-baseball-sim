@@ -37,7 +37,7 @@ import { PracticeGame, towardFirst } from '../practiceGame/PracticeGame.js';
 import type { Team } from '../team/Team.js';
 import type { PracticeRep } from '../schedule/PracticeRep.js';
 import { FIELDING_QUALITY, HIT_QUALITY, PITCHING_QUALITY } from '../schedule/repQuality.js';
-import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, fenceReach, setFieldShape, toField, toWorld } from './field.js';
+import { BACKSTOP_Z, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, fenceReach, inBattersBox, setFieldShape, toField, toWorld } from './field.js';
 import type { ManageTab } from './management/ManageTab.js';
 
 const REACH = 1.8;
@@ -797,7 +797,7 @@ export class Ballpark {
       this.say('Practice time is up, so the game ends here. Purchase more at the board');
     }
     const nearBoard = this.boardOpen || Math.hypot(at.x - BOARD.x, at.z - BOARD.z) < BOARD_REACH;
-    const gamed = this.game.update(dt, avatar, at, interact && (this.game.drivesBody || !nearBoard), moving, swinging);
+    const gamed = this.game.update(dt, avatar, at, interact && (this.game.drivesBody || !nearBoard), moving, swinging, player.onGround);
     if (this.game.drivesBody || gamed.used) return gamed;
     step.teleport = gamed.teleport;
     step.cameraYaw = gamed.cameraYaw;
@@ -805,7 +805,7 @@ export class Ballpark {
     if (this.pitching.drivesBody) return pitched;
     const fielded = this.fielding.update(dt, avatar, interact, moving);
     if (this.fielding.drivesBody || fielded.used) return fielded;
-    const inBox = at.x > BATTERS_BOX.x0 && at.x < BATTERS_BOX.x1 && at.z > BATTERS_BOX.z0 && at.z < BATTERS_BOX.z1;
+    const inBox = inBattersBox(at);
     if (!inBox || this.practice.takeEnded()) this.mustLeaveBox = false;
     const batReady = this.holdingBat || (this.batAtPlate && this.practice.practicing);
 

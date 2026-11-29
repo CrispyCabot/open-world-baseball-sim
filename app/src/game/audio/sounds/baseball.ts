@@ -474,6 +474,25 @@ export const library: SoundLibrary = {
           0.36,
         ),
     },
+    'baseball.organ.up': {
+      bus: 'ambience',
+      range: 260,
+      gapMs: 2000,
+      maxVoices: 1,
+      play: (voice) =>
+        organ(
+          voice,
+          [
+            [72, 0, 0.08],
+            [72, 0.13, 0.08],
+            [72, 0.26, 0.08],
+            [76, 0.4, 0.08],
+            [79, 0.54, 0.35],
+            [84, 0.54, 0.35],
+          ],
+          0.24,
+        ),
+    },
     'baseball.horn': {
       bus: 'ambience',
       range: 300,
