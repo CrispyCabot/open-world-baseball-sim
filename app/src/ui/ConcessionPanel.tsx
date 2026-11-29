@@ -2,6 +2,8 @@ import { formatMoney } from '@owbs/shared';
 import type { ConcessionAction } from '../game/ballpark/concessions/ConcessionAction.js';
 import type { ConcessionMenuRow } from '../game/ballpark/concessions/ConcessionMenuRow.js';
 import type { ConcessionPanelProps } from './ConcessionPanelProps.js';
+import { MomentumMeter } from './MomentumMeter.js';
+import { momentumEffects } from './momentumEffects.js';
 import { pressHandlers } from './pressHandlers.js';
 
 function cents(amount: number): string {
@@ -95,10 +97,21 @@ export function ConcessionPanel({ view, note, onAction, onClose }: ConcessionPan
             </button>
           )}
           <p className="manage__hint">
-            {view.gameOn ? `A game is on: ${view.fans.toLocaleString('en-US')} fans in the stands. ` : 'No game on, so only passers-by buy. Play a game at the board to fill the stands. '}
-            Fans want {view.wanted} a minute and the counter serves {view.service}
-            {busy ? ', so there is a queue: raise prices or upgrade the counter.' : '.'}
+            {view.selling ? (
+              <>
+                A game is on: {view.fans.toLocaleString('en-US')} fans in the stands. Fans want {view.wanted} a minute and the counter serves {view.service}
+                {busy ? ', so there is a queue: raise prices or upgrade the counter.' : '.'}
+              </>
+            ) : (
+              'The stands only sell while a season or playoff game is on. Start one from the Team tab or the board.'
+            )}
           </p>
+        </section>
+
+        <section className="manage__section">
+          <h3>Team momentum</h3>
+          <MomentumMeter momentum={view.momentum} />
+          <p className="manage__hint">{momentumEffects(view.momentum)} Wins heat the team up and losses cool it down; the Team tab shows how.</p>
         </section>
 
         <section className="manage__section">
@@ -108,7 +121,7 @@ export function ConcessionPanel({ view, note, onAction, onClose }: ConcessionPan
           {view.menu.map((row) => (
             <MenuRow key={row.id} row={row} act={onAction} />
           ))}
-          <p className="manage__hint">Food and cups are paid out of every sale. Fans pay more at an upgraded stand and during a game.</p>
+          <p className="manage__hint">Food and cups are paid out of every sale. Fans pay more at an upgraded stand and when the team is hot. The fair price is what fans at a game expect.</p>
         </section>
 
         <section className="manage__section">

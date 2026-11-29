@@ -167,6 +167,10 @@ export class PracticeGame {
     return this.season !== null;
   }
 
+  get playoff(): boolean {
+    return this.season?.playoff ?? false;
+  }
+
   private get lineups(): Lineups {
     return this.season ? this.season.lineups : null;
   }

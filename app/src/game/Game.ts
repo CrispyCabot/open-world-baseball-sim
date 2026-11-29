@@ -279,7 +279,8 @@ export class Game extends CityHost {
 
   /**
    * Says a game is on at the ballpark, or over with null, for one source such as 'practice' or a season game: the stands
-   * fill to that kind of game's attendance and the concession stands sell to the crowd. Sources stack; the fullest wins.
+   * fill to that kind of game's attendance at the team's momentum, and a season or playoff crowd buys from the
+   * concession stands. Sources stack; the fullest wins.
    */
   setGameOn(source: string, kind: GameKind | null) {
     this.crowd.setGame(source, kind);
@@ -416,8 +417,6 @@ export class Game extends CityHost {
     this.concessions.restore(snapshot.concessions);
     this.stadium.restore(snapshot.stadium);
     this.team.restore(snapshot.team, economy.owns('ballpark'));
-    const made = this.concessions.catchUp();
-    if (made > 0) this.ballpark.announce(`While you were away your concession stands took ${formatMoney(made)}. Take it at any stand`);
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
@@ -604,6 +603,15 @@ export class Game extends CityHost {
     return this.rules.sandboxSettings ? this.stadium.buyAllPlots() : 'Only in Sandbox';
   }
 
+  /** The team's momentum for the Sandbox tab, or null before the ballpark brings a team. */
+  momentum(): number | null {
+    return this.team.owned ? Math.round(this.team.momentum) : null;
+  }
+
+  setMomentum(value: number): string {
+    return this.rules.sandboxSettings ? this.team.setMomentum(value) : 'Only in Sandbox';
+  }
+
   /** The player's stats as they stand, for the pause menu's Stats tab. */
   get rules(): Readonly<GameModeRules> {
     return this.economy.rules;
@@ -733,8 +741,10 @@ export class Game extends CityHost {
       return;
     }
     this.playSeconds += dt;
+    this.crowd.momentum = this.team.momentum;
+    this.concessions.momentum = this.team.momentum;
     this.concessions.fans = this.crowd.attendance;
-    this.concessions.gameOn = this.crowd.gameOn;
+    this.concessions.selling = this.crowd.selling;
     this.clock.advance(dt);
     if (this.training.aiming) {
       const aim = this.input.takeAim();
@@ -802,7 +812,7 @@ export class Game extends CityHost {
       this.stadium.showGame(hud.game);
       const seasonal = this.ballpark.seasonGame;
       this.setGameOn('practice', hud.game && !seasonal ? 'practice' : null);
-      this.setGameOn('season', hud.game && seasonal ? 'season' : null);
+      this.setGameOn('season', hud.game && seasonal ? (this.ballpark.playoffGame ? 'playoff' : 'season') : null);
       this.crowd.follow(hud.game);
     }
     this.crowd.update(dt);

@@ -45,7 +45,7 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         title: 'Fans',
         blocks: [
           text(
-            `Whenever a game is on, practice or season, fans fill the stands: ${percent(GAME_ATTENDANCE.practice)} of the seats for a practice game and ${percent(GAME_ATTENDANCE.season)} for a season game, more of them as the park grows its stands. A sandlot with no seats gets a few fans standing behind the backstop. They bob in their seats and cheer on every hit and run, and in the Major and Space Leagues they buy from the concession stands.`,
+            `Whenever a game is on, fans fill the stands, as many as your team's momentum draws: from ${percent(GAME_ATTENDANCE.season[0])} of the seats for a struggling team's season game to ${percent(GAME_ATTENDANCE.season[2])} for a hot one, more again for the playoff, and ${percent(GAME_ATTENDANCE.practice[0])} to ${percent(GAME_ATTENDANCE.practice[2])} for a practice game. More fans come as the park grows its stands. A sandlot with no seats gets a few fans standing behind the backstop. They bob in their seats and cheer on every hit and run, and in the Major and Space Leagues the crowd at a season or playoff game buys from the concession stands.`,
           ),
         ],
       },
@@ -67,6 +67,6 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         ],
       },
     ],
-    related: ['management', 'team', 'concessions', 'batting', 'fielding', 'pitching', 'practice-game'],
+    related: ['seasons', 'management', 'team', 'concessions', 'batting', 'fielding', 'pitching', 'practice-game'],
   };
 }

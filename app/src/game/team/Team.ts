@@ -1,13 +1,17 @@
 import {
   CHAMPIONSHIP_PRIZES,
   MAX_LEVEL,
+  MOMENTUM,
   ROSTER_POSITIONS,
   SEASON_INNINGS,
   SEASON_LAST_INNING,
   SEASON_WIN_PRIZES,
   STADIUM_TIERS,
   TIER_NAMES,
+  clampMomentum,
   formatMoney,
+  momentumName,
+  momentumValue,
   recruitPrice,
   tierIndex,
   trainingPrice,
@@ -16,6 +20,7 @@ import {
   type Season,
   type SeasonGame,
   type StadiumTier,
+  type TeamMomentum,
   type TeamState,
 } from '@owbs/shared';
 import type { Economy } from '../Economy.js';
@@ -59,6 +64,7 @@ export class Team {
   private season: Season | null = null;
   private readonly championships = new Set<StadiumTier>();
   private seasons = 0;
+  private momentumState: TeamMomentum = { form: 0, glow: 0 };
   private readonly runner = new SimRunner();
   private readonly running = new Set<GameKey>();
   /** Your game being simulated, for the progress line. */
@@ -85,7 +91,7 @@ export class Team {
 
   state(): TeamState | null {
     if (!this.roster) return null;
-    return { roster: this.roster, season: this.season, championships: [...this.championships], seasons: this.seasons };
+    return { roster: this.roster, season: this.season, championships: [...this.championships], seasons: this.seasons, momentum: { ...this.momentumState } };
   }
 
   restore(saved: TeamState | undefined, ownsBallpark: boolean) {
@@ -94,12 +100,33 @@ export class Team {
       this.season = saved.season;
       for (const tier of saved.championships) this.championships.add(tier);
       this.seasons = saved.seasons;
+      this.momentumState = { ...saved.momentum };
     }
     this.ensure(ownsBallpark);
   }
 
   hasChampionship(tier: StadiumTier): boolean {
     return this.championships.has(tier);
+  }
+
+  /** How hot the team is, -100 to 100, which fills the stands and sets what fans spend at the concession stands. */
+  get momentum(): number {
+    return momentumValue(this.momentumState);
+  }
+
+  /** Sets the momentum outright, as Sandbox does; any championship glow goes into it. */
+  setMomentum(value: number): string {
+    if (!this.roster) return 'Buy the ballpark first: the team comes with it';
+    this.momentumState = { form: clampMomentum(Math.round(value)), glow: 0 };
+    return `Momentum set to ${this.momentum}: ${momentumName(this.momentum).toLowerCase()}`;
+  }
+
+  private addForm(amount: number) {
+    this.momentumState.form = clampMomentum(this.momentumState.form + amount);
+  }
+
+  private afterGame(outcome: -1 | 0 | 1) {
+    this.momentumState.form = clampMomentum(this.momentumState.form * MOMENTUM.keep + outcome * MOMENTUM.swing);
   }
 
   /** Opens the Team screen; from the offices, Play waits for the player to walk into the ballpark. */
@@ -160,6 +187,7 @@ export class Team {
       scheduled: SEASON_INNINGS,
       lastInning: key === 'playoff' ? SEASON_LAST_INNING * 2 : SEASON_LAST_INNING,
       title: next.title,
+      playoff: key === 'playoff',
       finish: (score) => {
         if (finished) return;
         finished = true;
@@ -205,6 +233,7 @@ export class Team {
     });
     if (!season.playoff && regularSeasonOver(season)) {
       const playoff = seedPlayoff(season, roster);
+      if (playoff && mine(playoff)) this.addForm(MOMENTUM.playoffBoost);
       if (playoff) this.announce(this.playoffLine(season, roster, playoff));
     }
     const { playoff } = season;
@@ -226,6 +255,7 @@ export class Team {
     game.result = result;
     const winner = key === 'playoff' ? playoffWinner(season, result, game) : result.home > result.away ? game.home : result.away > result.home ? game.away : null;
     if (mine(game)) {
+      this.afterGame(winner === MY_TEAM ? 1 : winner === null ? 0 : -1);
       const prize = winner === MY_TEAM ? SEASON_WIN_PRIZES[season.tier] : 0;
       this.economy.money += prize;
       const opponent = teamName(season, roster, game.home === MY_TEAM ? game.away : game.home);
@@ -242,6 +272,8 @@ export class Team {
       return;
     }
     this.championships.add(season.tier);
+    this.addForm(MOMENTUM.championshipBoost);
+    this.momentumState.glow = Math.min(MOMENTUM.maxGlow, this.momentumState.glow + MOMENTUM.championshipGlow);
     const prize = CHAMPIONSHIP_PRIZES[season.tier];
     this.economy.money += prize;
     this.announce(season.tier === 'spaceLeagues' ? `Space Leagues champions! The top of the game, and ${formatMoney(prize)}` : `${name} champions! ${formatMoney(prize)} prize`);
@@ -279,6 +311,7 @@ export class Team {
         if (!this.canStart) return 'Finish the season first';
         this.season = newSeason(this.tier(), roster);
         this.seasons++;
+        this.momentumState = { form: this.momentumState.form * MOMENTUM.seasonForm, glow: this.momentumState.glow * MOMENTUM.seasonGlow };
         return `A ${TIER_NAMES[this.tier()]} season begins: ${this.season.games.filter(mine).length} games, then a playoff for the top two`;
       }
       case 'play': {
@@ -362,6 +395,8 @@ export class Team {
       upgradeNote,
       office: this.office,
       entire: this.entire,
+      momentum: Math.round(this.momentum),
+      glow: Math.round(this.momentumState.glow),
     };
   }
 

@@ -1,4 +1,4 @@
-import { GAME_ATTENDANCE, type GameKind } from '@owbs/shared';
+import { SELLING_GAMES, gameAttendance, type GameKind } from '@owbs/shared';
 import * as THREE from 'three';
 import { createRandom, pick } from '../../random.js';
 import { HOME } from '../field.js';
@@ -10,8 +10,8 @@ import { railSpots, seatSpots } from './crowdSpots.js';
 import { fanMaterial } from './fanMaterial.js';
 import { seatedFan, standingFan } from './fanGeometry.js';
 
-/** The most fans drawn at once, about 166k triangles in one draw call; a bigger crowd than this still counts in full. */
-export const MAX_FANS = 3600;
+/** The most fans drawn at once, enough to fill every seat in the Space Leagues park at about 345k triangles in one draw call. */
+export const MAX_FANS = 7500;
 const MAX_STANDING = 160;
 const CHEER_FADE = 2.4;
 const SHIRTS = ['#f4f4f2', '#2b2f36', '#8d949c', '#c8102e', '#1f4fa0', '#2f8a3a', '#e8b923', '#7fb2e0', '#6b3fa0', '#e07b39'];
@@ -27,6 +27,8 @@ export class Crowd {
   private rail: CrowdSpot[] = [];
   private vendors: CrowdSpot[] = [];
   private readonly games = new Map<string, GameKind>();
+  /** The home team's momentum, which sets how full the stands get. */
+  momentum = 0;
   private shown = -1;
   private uniform = '#c8102e';
   private fanShirts: string[] = [];
@@ -124,10 +126,16 @@ export class Crowd {
     return this.games.size > 0;
   }
 
+  /** True while a game whose fans buy from the concession stands is on. */
+  get selling(): boolean {
+    for (const kind of this.games.values()) if (SELLING_GAMES.includes(kind)) return true;
+    return false;
+  }
+
   /** The share of the seats filled right now. */
   private get share(): number {
     let share = 0;
-    for (const kind of this.games.values()) share = Math.max(share, GAME_ATTENDANCE[kind]);
+    for (const kind of this.games.values()) share = Math.max(share, gameAttendance(kind, this.momentum));
     return share;
   }
 
@@ -157,7 +165,7 @@ export class Crowd {
     const share = this.share;
     const fans = Math.min(MAX_FANS, Math.round(this.seats.length * share));
     const railed = Math.round(this.rail.length * share);
-    const key = fans * 1000 + railed + this.vendors.length * 1_000_000;
+    const key = fans + railed * 10_000 + this.vendors.length * 10_000_000;
     if (key === this.shown) return;
     this.shown = key;
     this.seated.count = fans;

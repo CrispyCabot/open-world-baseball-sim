@@ -6,15 +6,16 @@ import {
   CONCESSION_TIER_MARKUP,
   CONCESSIONS,
   GAME_ATTENDANCE,
-  OFFLINE_CAP_SECONDS,
+  MOMENTUM_EFFECTS,
   TIER_NAMES,
   formatMoney,
+  momentumName,
   type StadiumTier,
 } from '@owbs/shared';
 import { MAX_FANS } from '../../game/ballpark/crowd/Crowd.js';
 import { TIER_LOOKS } from '../../game/ballpark/management/tiers.js';
 import { list, table, text } from '../blocks.js';
-import { duration, keyFor, percent, times } from '../format.js';
+import { keyFor, percent, times } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
 import type { WikiContext } from '../WikiContext.js';
 
@@ -28,7 +29,7 @@ export function concessionsArticle({ controls, touch }: WikiContext): WikiArticl
     title: 'Concession stands',
     group: 'Ballpark',
     summary: 'Running the food stands in the big parks: prices, menus, upgrades and game day crowds.',
-    keywords: ['concessions', 'stands', 'food', 'hot dog', 'menu', 'prices', 'vendor', 'crowd', 'fans', 'takings', 'elasticity'],
+    keywords: ['concessions', 'stands', 'food', 'hot dog', 'menu', 'prices', 'vendor', 'crowd', 'fans', 'takings', 'elasticity', 'momentum', 'attendance'],
     sections: [
       {
         title: 'Where they are',
@@ -43,23 +44,42 @@ export function concessionsArticle({ controls, touch }: WikiContext): WikiArticl
         title: 'How they sell',
         blocks: [
           text(
-            `Stands sell on game time, like the city's stores, so the time accelerator speeds them up. With no game on, about ${CONCESSIONS.walkUp} passers-by a minute come to each stand. During a game every fan in the stands buys about ${CONCESSIONS.appetite * 60} items an hour, spread over all the stands, so a full house brings far more trade than the counter can serve.`,
+            `Stands only sell while a season or playoff game is on at the ballpark. Practice games, simulated games and the time between games sell nothing, and nothing sells while the game is closed. During a game they sell on game time, like the city's stores, so the time accelerator speeds them up. Every fan in the stands buys about ${CONCESSIONS.appetite * 60} items an hour at steady momentum, spread over all the stands, so a full house brings far more trade than the counter can serve.`,
           ),
           list(
             `A counter serves only so many a minute (${CONCESSION_LEVELS.service.join(', ')} by level), so a queue builds at games.`,
-            `Fans expect each item's base price, ${times(CONCESSIONS.gameMarkup)} during a game, more at an upgraded stand (${CONCESSION_LEVELS.quality.map(times).join(', ')}) and ${times(CONCESSION_TIER_MARKUP.spaceLeagues ?? 1)} in the Space Leagues.`,
+            `Fans expect each item's base price ${times(CONCESSIONS.gameMarkup)}, more at an upgraded stand (${CONCESSION_LEVELS.quality.map(times).join(', ')}), ${times(CONCESSION_TIER_MARKUP.spaceLeagues ?? 1)} in the Space Leagues and more again for a hot team (see Momentum below).`,
             `Under that price more fans buy, ${percent(1 + CONCESSIONS.bargain / 2)} of the usual at half price. Over it, fewer buy: at twice the price only about ${percent(Math.exp(-CONCESSIONS.elasticity))} as many.`,
             'With a queue you can charge more without selling less, until the queue is gone. Each item shows how many fans want it a minute at its price.',
             `Food and cups cost ${percent(CONCESSIONS.foodCost)} of each item's base price, paid out of every sale. The rest waits in the stand's cash until you take it; any stand can take the cash of every stand at once.`,
-            `While the game is closed the stands keep selling to passers-by, with no game on, for up to ${duration(OFFLINE_CAP_SECONDS)}.`,
           ),
+        ],
+      },
+      {
+        title: 'Momentum',
+        blocks: [
+          text(
+            "Your team's momentum, from -100 to 100, decides how full the stands are and how freely the fans spend. A winning team packs the park, sells more and can charge more; a losing team plays to empty seats and fans who balk at high prices. It shows on the Team tab and on every stand's screen, and Sandbox can set it.",
+          ),
+          table(
+            ['Momentum', 'Season game seats', 'Playoff seats', 'Practice game seats', 'Each fan buys', 'Prices fans accept'],
+            ([-100, 0, 100] as const).map((value, n) => [
+              `${momentumName(value)} (${value > 0 ? '+' : ''}${value})`,
+              percent(GAME_ATTENDANCE.season[n] ?? 0),
+              percent(GAME_ATTENDANCE.playoff[n] ?? 0),
+              percent(GAME_ATTENDANCE.practice[n] ?? 0),
+              times(MOMENTUM_EFFECTS.appetite[n] ?? 1),
+              times(MOMENTUM_EFFECTS.price[n] ?? 1),
+            ]),
+          ),
+          text('Between those the numbers move in a straight line. See Seasons and championships for how wins, losses, the playoff and the championship move momentum.'),
         ],
       },
       {
         title: 'Game day crowds',
         blocks: [
           text(
-            `Fans fill the stands whenever a game is on: ${percent(GAME_ATTENDANCE.practice)} of the seats for a practice game and ${percent(GAME_ATTENDANCE.season)} for a season game. They cheer and raise their arms on hits and runs. Up to ${MAX_FANS.toLocaleString('en-US')} are drawn at once; a bigger crowd still counts in full at the stands.`,
+            `Fans fill the stands whenever a game is on, as many as the team's momentum draws, and cheer and raise their arms on hits and runs. A practice game draws a smaller crowd that buys nothing. Up to ${MAX_FANS.toLocaleString('en-US')} are drawn at once, enough for every seat in the biggest park.`,
           ),
         ],
       },
@@ -94,6 +114,6 @@ export function concessionsArticle({ controls, touch }: WikiContext): WikiArticl
         ],
       },
     ],
-    related: ['management', 'practice-game', 'money', 'owning-stores'],
+    related: ['seasons', 'management', 'practice-game', 'money', 'owning-stores'],
   };
 }

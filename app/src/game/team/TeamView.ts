@@ -33,4 +33,7 @@ export interface TeamView {
   office: boolean;
   /** Whether the next game is played every pitch, or only the plays you are in. */
   entire: boolean;
+  /** The team's momentum, -100 to 100, and the part of it a championship left behind. */
+  momentum: number;
+  glow: number;
 }

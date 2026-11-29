@@ -3,6 +3,8 @@ import { useState } from 'react';
 import type { GamePosition } from '../game/practiceGame/GamePosition.js';
 import { PLAYABLE, POSITION_NAMES } from '../game/practiceGame/lineup.js';
 import type { RosterRow } from '../game/team/RosterRow.js';
+import { MomentumMeter } from './MomentumMeter.js';
+import { momentumEffects } from './momentumEffects.js';
 import { pressHandlers } from './pressHandlers.js';
 import type { TeamPanelProps } from './TeamPanelProps.js';
 
@@ -42,6 +44,15 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
       </p>
       {view.status && <p className="manage__hint">{view.status}</p>}
       {view.upgradeNote && <p className="manage__reason">{view.upgradeNote}</p>}
+
+      <section className="manage__section">
+        <h3>Momentum</h3>
+        <MomentumMeter momentum={view.momentum} />
+        <p className="manage__hint">
+          Wins raise it and losses lower it, recent games counting most; making the playoff and winning the championship add more, and a championship's lift
+          lasts a few seasons{view.glow > 0 ? ` (+${view.glow} of it is from championships)` : ''}. A new season starts it halfway back to steady. {momentumEffects(view.momentum)}
+        </p>
+      </section>
 
       <section className="manage__section">
         <h3>Season{view.seasonTier ? `: ${view.seasonTier}` : ''}</h3>

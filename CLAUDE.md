@@ -54,7 +54,8 @@ on the right, through `Game.setAutomaticTime`), then the Time accelerator,
 `ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`, then Ballpark plots,
 `ui/BuyAllPlots.tsx`, which buys every plot left in one go through
 `Game.buyAllPlots` and `BallparkManagement.buyAllPlots`, still needing the ballpark owned
-and the whole total; `SandboxPanel` holds the switch's state and passes it to the accelerator's hint). Add a
+and the whole total, then Team momentum, `ui/MomentumSetting.tsx`, a -100 to 100 slider and
+`MOMENTUM_PRESETS` buttons through `Game.momentum` and `Game.setMomentum`, a note until the team exists; `SandboxPanel` holds the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. The last tab is Wiki
 (`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
@@ -1448,9 +1449,24 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   budget (`PLAYING_SIM_MS` 2.5 ms on foot, `PAUSED_SIM_MS` 10 ms behind a
   menu). A simulated game takes about half a second of compute in all.
 - Fans and concessions: `Game` calls `setGameOn('season', 'season')` while
-  the ballpark HUD shows a season game (`Ballpark.seasonGame`) and
-  `setGameOn('practice', ...)` only for a practice game, so the stands fill to
-  the season share.
+  the ballpark HUD shows a season game (`Ballpark.seasonGame`), `'playoff'`
+  for the playoff (`Ballpark.playoffGame`, from `SeasonGameSetup.playoff`),
+  and `setGameOn('practice', ...)` only for a practice game.
+- Momentum (`packages/shared/src/momentum.ts`): `TeamState.momentum` is
+  `{ form, glow }` (`teamMomentumSchema`, prefaulted so old saves are 0);
+  `momentumValue` clamps their sum to -100..100. `Team.record` moves form
+  for each of your games, played or simulated (`form x keep + swing x
+  result`), `scheduleBots` adds `playoffBoost` when your team is seeded, a
+  title adds `championshipBoost` to form and `championshipGlow` to glow,
+  `startSeason` scales both by `seasonForm` and `seasonGlow`, and
+  `setMomentum` (Sandbox) sets form and clears glow. `Game` copies
+  `team.momentum` to the crowd and the stands every frame. `momentumCurve`
+  maps momentum through a `[cold, steady, hot]` triple along two straight
+  lines; `MOMENTUM_EFFECTS` (appetite, price) and `GAME_ATTENDANCE` are such
+  triples. `TeamView.momentum` and `glow` feed the Team tab's Momentum
+  section (`ui/MomentumMeter.tsx` and `ui/momentumEffects.ts`, shared with the
+  stand screen and Sandbox). The championship is called the championship in
+  the UI.
 - Your game: Play on the Team tab queues it (`Team.queued`) and
   `Game.startQueuedGame` starts it once the player is on foot inside the
   park (`Ballpark.inPark`: past the backstop, on the ground, inside the
@@ -1472,13 +1488,15 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   tier needed, kit cost, signature), `CONCESSION_SIGNS` (every stall sign;
   `StadiumPiece` `stall.text` is typed as one, so a new sign is a type error
   until `CONCESSION_SIGNATURES` names its dish), `CONCESSION_LEVELS`,
-  `CONCESSIONS` (food cost, walk-up trade, fan appetite, game markup,
-  elasticity), `CONCESSION_TIER_MARKUP`, `GAME_ATTENDANCE` (`GameKind`
-  practice and season) and the price helpers (`concessionFairPrice`,
-  `concessionDemand`). The save is `snapshot.concessions`
-  (`concessionsState.ts`: a `ConcessionStand` per stall spot with level,
-  menu, prices, cash and books, and `savedAt`), defaulted so old saves start
-  every stand at the base level. Numbers are in ECONOMY.md.
+  `CONCESSIONS` (food cost, fan appetite, game markup, elasticity),
+  `CONCESSION_TIER_MARKUP`, `GAME_ATTENDANCE` (`GameKind` practice, season
+  and playoff, each a momentum triple; `gameAttendance`), `SELLING_GAMES`
+  (season and playoff) and the price helpers (`concessionFairPrice`, always
+  the game day price at a momentum, and `concessionDemand`). The save is
+  `snapshot.concessions` (`concessionsState.ts`: a `ConcessionStand` per stall
+  spot with level, menu, prices, cash and books), defaulted so old saves
+  start every stand at the base level; an old save's `savedAt` is dropped.
+  Numbers are in ECONOMY.md.
 - Every `stall` piece in `tiers.ts` carries a `spot` id (`first-concourse-1`,
   `right-court-2` and so on), so a stand keeps its state when the park grows;
   Space's food courts reuse Major's spots with new signs, and `settle` swaps
@@ -1489,16 +1507,17 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   after every rebuild (and `Game` calls with sandlot at start). `trade` runs on
   the store clock beside `Downtown.trade`: each item wants
   `footfall x appeal x concessionDemand(price, fair)`, where footfall is the
-  walk-up trade plus, during a game, the crowd's attendance times appetite
-  over the number of stands; a stand sells `min(wanted, service)` a minute,
+  crowd's attendance times appetite times the momentum's appetite over the
+  number of stands, and only while `selling` (`Crowd.selling`: a season or
+  playoff game on); otherwise `trade` returns at once. A stand sells `min(wanted, service)` a minute,
   fractional sales carried in `progress`. Each sale pays its food cost and
   fires a `StoreSale` with storeId `concessions`, so the sale feed shows the
   whole park as one line. `walk` gives the prompt in front of a counter
   (within 2.2 m across, 0.9 to 3.2 m out, 1.3 m in height) and opens
   `ui/ConcessionPanel.tsx` (App mode `concession`, through
   `Game.onConcession`, `concessionView`, `concessionAct` and
-  `closeConcession`). `catchUp` trades the time away, walk-up only. Stands
-  are on the city map as `concession` points.
+  `closeConcession`), which shows the team's momentum. Nothing trades while
+  the game is closed. Stands are on the city map as `concession` points.
 - `standDressing.ts`: `dressStand` adds each level's look over the baked stall
   (menu board and till, then lit trim, pendant lamps and a drinks cooler, then
   a lit sign frame and a warmer cabinet), no colliders or shadows, all stands
@@ -1508,14 +1527,14 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   (`fanMaterial.ts`, colours from per-instance `fanShirt`, `fanSkin` and
   `fanMood` attributes and a per-vertex `fanPart`, bob and sway in the vertex
   shader, arms lifted and a bounce on `fanCheer`), no shadows: seated fans
-  (`MAX_FANS` 3,600 drawn, 46 triangles each, about 166k triangles in one draw
-  call) and standing figures (vendors in the tier's trim colour, then fans at
+  (`MAX_FANS` 7,500 drawn, enough for every Space seat, 46 triangles each, up
+  to about 345k triangles in one draw call when packed) and standing figures (vendors in the tier's trim colour, then fans at
   the backstop rail in a park with no seats). `crowdSpots.ts` puts one seat
   every `SEAT_SPACING` along every `seats` and `stand` row (Major 7,048 seats,
   Space 7,488, Minor 1,762, leaving out seats under a press box), shuffled per tier so any share spreads over the
   park. `Game.setGameOn(source, kind)` stacks sources (the practice game sets
-  `practice` from the HUD; season games should call it with `season` and
-  null when over); the fullest kind sets `GAME_ATTENDANCE`'s share and
+  `practice` from the HUD; season games `season` or `playoff`, and null when
+  over); the fullest kind at `Crowd.momentum` sets the share and
   `attendance` counts everyone even past what is drawn. `Crowd.follow` cheers
   when the practice game's runs or hits go up; `Game.cheer(strength)` is
   there for other games.
@@ -1886,7 +1905,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob`, `concessionStands` (spot, level, menu, cash, takings), `team` (name, each player's position and level, seasons started, championships, whether a season is on; null before the ballpark) and `appearance`.
+- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob`, `concessionStands` (spot, level, menu, cash, takings), `team` (name, each player's position and level, seasons started, championships, whether a season is on, `momentum` rounded and `momentumName`; null before the ballpark) and `appearance`.
 
 ## Homes (`app/src/game/homes/`)
 

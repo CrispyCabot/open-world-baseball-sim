@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { teamMomentumSchema } from './momentum.js';
 import { STADIUM_TIERS, type StadiumTier } from './stadium.js';
 
 /** The nine positions of a team, which are also the practice game's fielder ids. */
@@ -101,11 +102,12 @@ export const seasonSchema = z.object({
 });
 export type Season = z.infer<typeof seasonSchema>;
 
-/** The player's team: its roster, the season under way or last played, and the tiers whose championship it has won. */
+/** The player's team: its roster, the season under way or last played, the tiers whose championship it has won and its momentum. */
 export const teamStateSchema = z.object({
   roster: rosterSchema,
   season: seasonSchema.nullable().default(null),
   championships: z.array(z.enum(STADIUM_TIERS)).default([]),
   seasons: z.number().int().min(0).default(0),
+  momentum: teamMomentumSchema.prefault({}),
 });
 export type TeamState = z.infer<typeof teamStateSchema>;

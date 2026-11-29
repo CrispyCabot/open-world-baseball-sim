@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { BuyAllPlots } from './BuyAllPlots.js';
 import { DayNightSetting } from './DayNightSetting.js';
+import { MomentumSetting } from './MomentumSetting.js';
 import type { SandboxPanelProps } from './SandboxPanelProps.js';
 import { StatsPanel } from './StatsPanel.js';
 import { TimeAccelerator } from './TimeAccelerator.js';
 
 /** The pause menu's Sandbox tab, shown only in a mode with `sandboxSettings`; each setting is its own section. */
-export function SandboxPanel({ stats, onStatChange, clock, onAutomaticTimeChange, plotSale, onBuyAllPlots }: SandboxPanelProps) {
+export function SandboxPanel({ stats, onStatChange, clock, onAutomaticTimeChange, plotSale, onBuyAllPlots, momentum, onMomentumChange }: SandboxPanelProps) {
   const [automatic, setAutomatic] = useState(clock.automatic);
   const changeAutomatic = (on: boolean) => {
     if (onAutomaticTimeChange(on)) setAutomatic(clock.automatic);
@@ -28,6 +29,10 @@ export function SandboxPanel({ stats, onStatChange, clock, onAutomaticTimeChange
       <section className="menu__section">
         <h3 className="menu__section-title">Ballpark plots</h3>
         <BuyAllPlots sale={plotSale} onBuy={onBuyAllPlots} />
+      </section>
+      <section className="menu__section">
+        <h3 className="menu__section-title">Team momentum</h3>
+        <MomentumSetting momentum={momentum} onChange={onMomentumChange} />
       </section>
     </div>
   );
