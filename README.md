@@ -198,11 +198,17 @@ its Difficulty screen, Ballpark Management, a store screen, the city map, sign-i
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
+Sound is synthesised in the browser with the Web Audio API (no audio files):
+menus, buttons and money have soft sounds, and the pause menu's Sound tab has a
+mute switch and Master, Effects, Ambience and Menus sliders, kept per device in
+local storage rather than in the save. To add sounds, see Sound in CLAUDE.md;
+the engine lives in `app/src/game/audio/`.
+
 The pause menu's Wiki tab explains every mechanic: controls (with your own key
 bindings), game modes, money, saving, the city and its map, driving and
 crashes, crime and the police, day and night, homes, stores and owning them, the dealership, the mechanic,
 pizza delivery, the barbershop, the ballpark and every practice, your team and
-its seasons, and stats and training. Search it, or pick a topic from the list (a picker on phones). Its
+its seasons, stats and training, and the sound settings. Search it, or pick a topic from the list (a picker on phones). Its
 articles live in `app/src/wiki/articles/` and read their numbers from the
 game's own constants.
 

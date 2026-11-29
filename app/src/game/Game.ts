@@ -23,6 +23,7 @@ import {
   type Stat,
 } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from './audio/audio.js';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
 import type { BallparkHud } from './ballpark/BallparkHud.js';
@@ -182,6 +183,7 @@ export class Game extends CityHost {
   private fovKick = 0;
   private readonly buffer = new THREE.Vector2();
   private readonly wish = new THREE.Vector2();
+  private readonly facing = new THREE.Vector3();
   /** Where the player walks by themselves this frame, up to a pizza customer's door. */
   private autoWalk: THREE.Vector3 | null = null;
 
@@ -251,6 +253,7 @@ export class Game extends CityHost {
     this.downtown.placeSpecialCars();
     this.downtown.clearDriveways();
     this.applyTime();
+    this.economy.onChange = (delta) => audio.play(delta > 0 ? 'ui.earn' : 'ui.purchase');
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -317,6 +320,7 @@ export class Game extends CityHost {
   setPaused(paused: boolean) {
     this.paused = paused;
     this.input.setEnabled(!paused);
+    audio.setWorldPaused(paused);
   }
 
   /** The whole game as it stands, for saving. The minimap's visibility lives on the page, so it is passed in. */
@@ -451,6 +455,8 @@ export class Game extends CityHost {
 
   dispose() {
     cancelAnimationFrame(this.frame);
+    audio.stopLoops();
+    audio.setWorldPaused(true);
     this.resizeObserver.disconnect();
     this.input.dispose();
     disposeTree(this.scene);
@@ -785,6 +791,8 @@ export class Game extends CityHost {
 
     const { position } = this.player;
     const traveller = this.driving ?? position;
+    this.camera.getWorldDirection(this.facing);
+    audio.setListener(traveller.x, traveller.z, this.facing.x, this.facing.z);
     this.syncRoads();
     this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
     this.guide.update(this.navigation);
