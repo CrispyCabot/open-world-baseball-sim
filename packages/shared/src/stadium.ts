@@ -5,7 +5,7 @@ export type StadiumTier = (typeof STADIUM_TIERS)[number];
 export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
-export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices'] as const;
+export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'bullpen'] as const;
 export type Facility = (typeof FACILITIES)[number];
 
 export const TIER_NAMES: Record<StadiumTier, string> = {
@@ -38,6 +38,7 @@ export const FACILITY_NAMES: Record<Facility, string> = {
   weightRoom: 'Weight room',
   battingCages: 'Batting cages',
   executiveOffices: 'Executive offices',
+  bullpen: 'Bullpen',
 };
 
 /** The plots a tier needs owned before it can be bought; each tier also needs every tier below it. */
@@ -56,6 +57,7 @@ export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
   weightRoom: 'sandlot',
   battingCages: 'sandlot',
   executiveOffices: 'minorLeagues',
+  bullpen: 'highSchool',
 };
 
 export function tierIndex(tier: StadiumTier): number {
