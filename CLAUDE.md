@@ -60,7 +60,7 @@ and the whole total, then Team momentum, `ui/MomentumSetting.tsx`, a -100 to 100
 `MOMENTUM_PRESETS` buttons through `Game.momentum` and `Game.setMomentum`, a note until the team exists; `SandboxPanel` holds the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. Sound (`ui/SoundPanel.tsx`, see
 Sound below) comes next, in every mode. The last tab is Wiki
-(`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
+(`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The pause card carries `menu--pause` and `menu--<tab>` (`menu--stats`, `menu--controls` and so on) for the wide layouts below. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, the game time chip (`ui/GameClockChip.tsx`, a 12-hour
@@ -70,6 +70,28 @@ green, gold, then red and pulses on fire), the interaction prompt (with the boun
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
 every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
+
+Wide screens: the `@media (min-width: 1024px)` block at the end of `App.css`
+spreads menus over `--cw-wide` (`min(1200px, 92vw)`); under 1024 px every menu
+keeps its phone-sized single column. Only layout changes there, never DOM order,
+so Tab order and the wiki's arrow keys read the same as on a phone.
+- Pause menu: one width for every tab. Paused centres its buttons; Stats and the
+  Sandbox Stats section are an auto-fill grid of stat cards; Sound puts its
+  sliders in two columns; Controls flows the bindings into two CSS columns;
+  Profiles (also `menu--home-profiles` on Home) is a grid of profile cards;
+  Sandbox puts its sections two to a row under a full-width Stats section; the
+  Wiki is taller with a wider topic sidebar. `menu--modes` (New game) lays the
+  modes side by side.
+- Counter and management screens (`.manage`) with two or more direct `section`
+  children become a two-column grid (selected with `:has()`, so a browser
+  without it keeps the single column): anything that is not a `section` spans
+  both columns, an odd last section spans both with its `manage__ladder` as a
+  grid, and `store__stats` fills the width. The Team tab's `team__roster`
+  section always spans and shows players as cards. A screen with one section
+  (a showroom car, the scout's offer) stays narrow, and the barber and mechanic
+  lift (`barber__card`) stay docked on the right so the preview shows.
+- A new screen gets this for free when it is a `.manage` card of `section`s; put
+  a screen-specific rule inside that block rather than changing the phone styles.
 
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,

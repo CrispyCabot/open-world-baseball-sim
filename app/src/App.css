@@ -8,6 +8,7 @@
   --cw-gold: #f2c14e;
   --cw-radius: 12px;
   --cw-radius-pill: 999px;
+  --cw-wide: min(1200px, 92vw);
 }
 
 .game {
@@ -2406,4 +2407,177 @@ body {
   flex: 1;
   align-items: center;
   gap: 8px;
+}
+
+@media (min-width: 1024px) {
+  .menu.menu--pause {
+    max-width: none;
+    width: var(--cw-wide);
+    max-height: calc(100dvh - 48px);
+  }
+
+  .menu--game > .menu__stack {
+    align-self: center;
+    width: min(100%, 380px);
+  }
+
+  .menu.menu--wiki {
+    height: min(880px, calc(100dvh - 48px));
+  }
+
+  .wiki {
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    gap: 12px 28px;
+  }
+
+  .wiki__topics {
+    padding: 8px 6px 8px 0;
+    border-right: 1px solid rgb(255 255 255 / 0.08);
+  }
+
+  .menu--stats .menu__controls,
+  .menu--sandbox .menu__section:first-child .menu__controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 18px 32px;
+    align-items: start;
+  }
+
+  .menu--sound .menu__controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 32px;
+    align-items: start;
+  }
+
+  .menu--stats .menu__controls > :not(.menu__stat),
+  .menu--sandbox .menu__section:first-child .menu__controls > :not(.menu__stat),
+  .menu--sound .menu__controls > :not(.menu__stat) {
+    grid-column: 1 / -1;
+  }
+
+  .menu--stats .menu__controls > .menu__button,
+  .menu--sandbox .menu__controls > .menu__button,
+  .menu--sound .menu__controls > .menu__button {
+    justify-self: start;
+  }
+
+  .menu--sound .menu__controls > .menu__switch {
+    grid-column: 1;
+  }
+
+  .menu--sandbox .menu__sections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 32px;
+    align-items: start;
+  }
+
+  .menu--sandbox .menu__section:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .menu--controls .menu__bindings {
+    display: block;
+    columns: 2;
+    column-gap: 40px;
+  }
+
+  .menu--controls .menu__binding {
+    break-inside: avoid;
+    margin-bottom: 4px;
+  }
+
+  .menu--controls .menu__field {
+    max-width: 520px;
+  }
+
+  .menu--controls .menu__controls > .menu__button {
+    align-self: flex-start;
+  }
+
+  .menu--profiles .menu__profiles,
+  .menu--home-profiles .menu__profiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 10px;
+  }
+
+  .menu--profiles .menu__stack > form.menu__row,
+  .menu--home-profiles .menu__stack > form.menu__row {
+    max-width: 560px;
+  }
+
+  .menu--profiles .menu__stack > .menu__button,
+  .menu--home-profiles .menu__stack > .menu__button {
+    align-self: flex-start;
+  }
+
+  .menu.menu--home-profiles {
+    max-width: none;
+    width: var(--cw-wide);
+  }
+
+  .menu.menu--modes {
+    max-width: none;
+    width: min(760px, 92vw);
+  }
+
+  .menu--modes .menu__stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+
+  .manage:not(.barber__card):has(> section:nth-of-type(2)) {
+    max-width: none;
+    width: var(--cw-wide);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px 32px;
+  }
+
+  .manage:not(.barber__card):has(> section:nth-of-type(2)) > :not(section) {
+    grid-column: 1 / -1;
+  }
+
+  .manage:not(.barber__card):has(> section:nth-of-type(2)) > section:last-of-type:nth-of-type(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .manage:not(.barber__card):has(> section:nth-of-type(2)) > section:last-of-type:nth-of-type(odd) .manage__ladder {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 6px 10px;
+  }
+
+  .manage:not(.barber__card):has(> section:nth-of-type(2)) > section:last-of-type:nth-of-type(odd) > .game__option {
+    width: min(100%, 520px);
+  }
+
+  .manage .store__stats {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+
+  .manage > .team__roster {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px 14px;
+  }
+
+  .team__roster > :not(.team__player) {
+    grid-column: 1 / -1;
+  }
+
+  .team__roster .team__player {
+    padding: 10px 12px;
+    border-top: none;
+    border-radius: var(--cw-radius);
+    background: rgb(255 255 255 / 0.04);
+  }
+
+  .team__roster .team__buttons .game__option + .game__option {
+    margin-top: 0;
+  }
 }
