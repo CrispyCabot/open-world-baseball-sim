@@ -2,6 +2,7 @@ import { formatMoney } from '@owbs/shared';
 import type { ReactNode } from 'react';
 import type { StoreAction } from '../game/stores/StoreAction.js';
 import type { StoreView } from '../game/stores/StoreView.js';
+import { CrimeSection } from './CrimeSection.js';
 import { pressHandlers } from './pressHandlers.js';
 import type { StorePanelProps } from './StorePanelProps.js';
 
@@ -294,6 +295,7 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
           </section>
         )}
 
+        <CrimeSection view={view} act={onAction} />
         <HomeSection view={view} act={onAction} />
         <StoreSection view={view} act={onAction} />
       </div>

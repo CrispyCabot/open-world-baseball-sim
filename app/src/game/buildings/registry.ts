@@ -6,6 +6,7 @@ import { BALLPARK_LOT, PARK_BLOCK, blockCenter, isCoreBlock } from '../layout.js
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../plots/plots.js';
 import { createRandom, type Random } from '../random.js';
 import type { BuildingRecord } from './BuildingRecord.js';
+import type { BuildingRole } from './BuildingRole.js';
 import { frameOf } from './frame.js';
 import { hashString } from './hash.js';
 import { LANDMARKS } from './landmarks.js';
@@ -22,6 +23,8 @@ const GARAGE_DEPTH = 13;
 const SPREAD = 4;
 /** A seeded city keeps at least this many store floors off the plots, so the planner can give every kind of shop one. */
 const FREE_FRONTS = SHOP_KINDS.length * 2;
+/** Landmarks that stay the city's solid boxes, with only a sign and a door on the street. */
+const SOLID_ROLES: readonly BuildingRole[] = ['police', 'sketchy'];
 
 function inBlock(record: BuildingRecord, block: { i: number; j: number }): boolean {
   return record.building.block.i === block.i && record.building.block.j === block.j;
@@ -114,7 +117,7 @@ export class BuildingRegistry {
       const ring = Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j));
       const chance = !isCoreBlock(i, j) ? OUTER_CHANCE : ring <= 1 ? NEAR_CHANCE : CORE_CHANCE;
       if (record.role === 'plain' && random() < chance) record.role = 'store';
-      if (record.role !== 'plain' && record.role !== 'carStore') record.floors = 1 + Math.floor(random() * maxFloors(record.building));
+      if (record.role !== 'plain' && record.role !== 'carStore' && !SOLID_ROLES.includes(record.role)) record.floors = 1 + Math.floor(random() * maxFloors(record.building));
     }
     if (draw) this.keepFreeFronts(core, draw);
     this.enterable = this.all.filter((record) => record.floors > 0);

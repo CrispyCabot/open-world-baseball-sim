@@ -7,6 +7,7 @@ import { cityArticle } from './city.js';
 import { concessionsArticle } from './concessions.js';
 import { controlsArticle } from './controls.js';
 import { crashesArticle } from './crashes.js';
+import { crimeArticle } from './crime.js';
 import { dayNightArticle } from './dayNight.js';
 import { dealershipArticle } from './dealership.js';
 import { drivingArticle } from './driving.js';
@@ -39,6 +40,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   homesArticle,
   drivingArticle,
   crashesArticle,
+  crimeArticle,
   dayNightArticle,
   storesArticle,
   owningStoresArticle,

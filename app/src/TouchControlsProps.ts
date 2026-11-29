@@ -19,4 +19,8 @@ export interface TouchControlsProps {
   pitching: boolean;
   /** On the bases in a practice game play: Advance and Back. */
   running: boolean;
+  /** Something can be stolen here: Steal. */
+  steal: boolean;
+  /** The gun is out: Shoot, along the camera. */
+  shoot: boolean;
 }

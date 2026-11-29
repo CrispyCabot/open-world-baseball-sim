@@ -120,7 +120,16 @@ and a car left there stays there; the elevator goes up to a living room with a
 kitchen, bed, sofa and TV, and the bed sleeps you through to morning while
 day and night is automatic. The keypad by the garage door upgrades it from
 Starter to Comfortable to Luxury, with nicer finishes, lights and furniture and
-more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map. A new
+more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map. Crime pays,
+for a while: T shoplifts a wall item or drives off a showroom car in any store
+you don't own, and stopping a car in traffic and pressing E steals it. The stolen
+value is heat, crimes stack, and up to five stars send more officers out of the
+city's one police station in tough police cars that drive fast and ram. On foot,
+an officer's touch tases you and you post bail (a share of your money) at the
+station. To get away, get home unseen and call the fixer from the living room
+phone, for a fee that grows to all your cash (store cash not counted) at five
+stars. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
+that knocks officers down and shoots out police cars, for more heat. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
 (parked by the spawn, and free at the dealership);
@@ -171,7 +180,7 @@ that, the screen dims with "Click to resume" and a click anywhere picks it back 
 
 The pause menu's Wiki tab explains every mechanic: controls (with your own key
 bindings), game modes, money, saving, the city and its map, driving and
-crashes, day and night, homes, stores and owning them, the dealership, the mechanic,
+crashes, crime and the police, day and night, homes, stores and owning them, the dealership, the mechanic,
 pizza delivery, the barbershop, the ballpark and every practice, your team and
 its seasons, and stats and training. Search it, or pick a topic from the list (a picker on phones). Its
 articles live in `app/src/wiki/articles/` and read their numbers from the

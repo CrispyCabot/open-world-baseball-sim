@@ -33,6 +33,7 @@ import {
   type SpecialCar,
   type StoresState,
   type HomesState,
+  type LootItem,
 } from '@owbs/shared';
 import * as THREE from 'three';
 import { bake, collapse } from '../bake.js';
@@ -60,7 +61,7 @@ import { vehicleSpec } from '../vehicles/kinds.js';
 import type { ParkBuilder } from '../ballpark/management/ParkBuilder.js';
 import type { Navigation } from '../navigation/Navigation.js';
 import type { TrainingSpot } from '../training/TrainingSpot.js';
-import type { Vehicle } from '../vehicles/Vehicle.js';
+import { Vehicle } from '../vehicles/Vehicle.js';
 import { dealerSpec } from './carSpecs.js';
 import { dressStore } from './dressStore.js';
 import type { Delivery } from './Delivery.js';
@@ -99,7 +100,7 @@ const WALK_LIMIT = 8;
 /** Real seconds between shelf rebuilds while sales empty them, so sped-up time cannot rebuild every frame. */
 const SHELF_REFRESH = 0.25;
 const DISPLAY_SPIN = 0.35;
-const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
+const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', police: '#3b6fe0', sketchy: '#8e5bc8', plain: '#9aa3ab' } as const;
 
 type Screen = { kind: 'store'; id: string } | { kind: 'home'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar } | { kind: 'customize'; id: string; vehicle: Vehicle };
 
@@ -151,6 +152,11 @@ export class Downtown {
   /** Whether a night in bed can move the clock on, and moving it to the morning. */
   canSleep: () => boolean = () => false;
   sleep: () => void = () => {};
+  /** Something was taken off a shelf without paying, or a showroom car was driven off. */
+  onShoplift: (item: LootItem) => void = () => {};
+  onCarTheft: (vehicle: Vehicle, value: number) => void = () => {};
+  /** The phone in an owned home's living room was picked up. */
+  usePhone: () => void = () => {};
   private readonly graph = new RoadGraph();
   private readonly fronts = new Map<string, { store: StoreFrontPlan; plan: BuildingPlan }>();
   /** Each store building's part of the baked shells and its colliders, so a building on a plot can be torn down. */
@@ -319,6 +325,12 @@ export class Downtown {
 
   indoors(position: THREE.Vector3): boolean {
     return this.locate(position) !== null;
+  }
+
+  /** The id of the owned home the player is inside, or null. */
+  homeAt(position: THREE.Vector3): string | null {
+    const plan = this.homes.buildings.find((candidate) => inside(candidate.frame, position.x, position.z));
+    return plan ? (this.homes.homeOf(plan)?.id ?? null) : null;
   }
 
   private locate(position: THREE.Vector3): BuildingPlan | null {
@@ -651,8 +663,8 @@ export class Downtown {
     return repairPrice(vehicle.damage, this.ledger.owned.has(id));
   }
 
-  /** On foot: store counters, wall items, showroom cars, the elevator and the walk up to a pizza customer's door. */
-  walk(dt: number, position: THREE.Vector3, interact: boolean): DowntownStep {
+  /** On foot: store counters, wall items, showroom cars, the elevator and the walk up to a pizza customer's door; steal takes what is on offer instead. */
+  walk(dt: number, position: THREE.Vector3, interact: boolean, steal = false): DowntownStep {
     const result = this.pending;
     this.pending = step();
     const delivery = this.job.active;
@@ -670,11 +682,14 @@ export class Downtown {
       }
     }
     if (result.enter || result.teleport) return result;
-    const take = (prompt: string, action: () => void) => {
-      result.prompt = prompt;
+    const take = (prompt: string, action: () => void, theft?: () => void) => {
+      result.prompt = theft ? `${prompt}   {steal}  Steal it` : prompt;
       if (interact) {
         result.used = true;
         action();
+      } else if (steal && theft) {
+        result.used = true;
+        theft();
       }
       return result;
     };
@@ -692,6 +707,7 @@ export class Downtown {
     if (layout && plan.floors.length > 1 && Math.hypot(s - layout.call.s, v - layout.call.v) < CALL_REACH) return take('E  Take the elevator', () => this.open({ kind: 'elevator' }));
     const home = this.homes.homeOf(plan);
     if (home) {
+      if (this.homes.atPhone(home, loaded.floor, s, v)) return take('E  Use the phone', () => this.usePhone());
       if (!this.homes.atBed(home, loaded.floor, s, v)) return result;
       if (!this.canSleep()) return take('Your bed. Turn on automatic day and night in the Sandbox tab to sleep', () => {});
       return take('E  Sleep until morning', () => {
@@ -721,7 +737,8 @@ export class Downtown {
         if (!model) continue;
         const spec = dealerSpec(model);
         if (Math.abs(s - bay.s) < spec.width / 2 + 0.9 && Math.abs(v - bay.v) < spec.length / 2 + 0.9) {
-          return take(`E  Look at the ${CAR_STATS[model].name}, ${formatMoney(this.ledger.priceOf(id, { id: model, name: model, price: CAR_STATS[model].price }))}`, () => this.open({ kind: 'car', id, slot }));
+          const theft = this.ledger.owned.has(id) ? undefined : () => this.stealCar(id, slot);
+          return take(`E  Look at the ${CAR_STATS[model].name}, ${formatMoney(this.ledger.priceOf(id, { id: model, name: model, price: CAR_STATS[model].price }))}`, () => this.open({ kind: 'car', id, slot }), theft);
         }
       }
       return result;
@@ -742,9 +759,32 @@ export class Downtown {
     if (chosen) {
       const { store, slot } = chosen;
       const item = this.ledger.item(store.id, slot);
-      if (item) return take(`E  Buy the ${item.name.toLowerCase()} for ${formatMoney(this.ledger.priceOf(store.id, item))}`, () => this.announce(this.ledger.buyItem(store.id, slot).note));
+      const theft = this.ledger.owned.has(store.id) ? undefined : () => this.shoplift(store.id, slot);
+      if (item) return take(`E  Buy the ${item.name.toLowerCase()} for ${formatMoney(this.ledger.priceOf(store.id, item))}`, () => this.announce(this.ledger.buyItem(store.id, slot).note), theft);
     }
     return result;
+  }
+
+  private shoplift(id: string, slot: number) {
+    const taken = this.ledger.stealItem(id, slot);
+    if (taken) this.onShoplift({ id: taken.item.id, name: taken.item.name, value: taken.price });
+  }
+
+  /** Drives a showroom car off without paying: it waits at the exit bay like a bought one, but is nobody's to keep. */
+  private stealCar(id: string, slot: number) {
+    const front = this.fronts.get(id);
+    const model = CAR_MODELS[this.ledger.itemAt(id, slot) ?? -1];
+    const bay = front?.plan.bay;
+    if (!front || !model || !bay) return;
+    const paint = showroomPaint(id, slot, this.ledger.generation(id, slot));
+    const taken = this.ledger.stealItem(id, slot);
+    if (!taken) return;
+    const spot = toWorld(front.plan.frame, bay.s, bay.v);
+    const vehicle = new Vehicle(dealerSpec(model), paint);
+    vehicle.setPose(spot.x, spot.z, front.plan.frame.heading + bay.heading);
+    vehicle.build(true);
+    this.onCarTheft(vehicle, taken.price);
+    this.pending.enter = vehicle;
   }
 
   /** Drops the delivery and its route, leaving any waypoint the player set since alone. */
@@ -765,7 +805,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', plotNote: '', money: this.economy.money, store: null, home: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null };
+    const base: StoreView = { title: '', subtitle: '', plotNote: '', money: this.economy.money, store: null, home: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null, crime: null };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -971,6 +1011,8 @@ export class Downtown {
       case 'cancelDelivery':
         this.endDelivery();
         return note('Delivery cancelled');
+      default:
+        return note('');
     }
   }
 

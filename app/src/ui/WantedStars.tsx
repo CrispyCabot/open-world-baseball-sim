@@ -1,0 +1,30 @@
+import { WANTED_LEVELS } from '@owbs/shared';
+import type { WantedStarsProps } from './WantedStarsProps.js';
+
+const STAR = 'M12 2.5l2.9 6.1l6.6.8l-4.9 4.6l1.3 6.6L12 17.3l-5.9 3.3l1.3-6.6l-4.9-4.6l6.6-.8Z';
+
+const STATES = {
+  spotted: 'Spotted',
+  searching: 'Searching',
+  watched: 'They saw you go in',
+  lost: 'Lost them: call the fixer from home',
+  tased: 'Tased',
+  jail: 'In jail',
+} as const;
+
+/** The wanted level as five stars, the lit ones flashing while the police can see you, and what they know. */
+export function WantedStars({ wanted }: WantedStarsProps) {
+  const label = wanted.state === 'searching' && wanted.lieLow > 0 ? `Searching, ${wanted.lieLow} s` : STATES[wanted.state];
+  return (
+    <span className={`game__wanted game__wanted--${wanted.state}`} aria-label={`Wanted level ${wanted.level} of ${WANTED_LEVELS}. ${label}`}>
+      <span className="game__wanted-stars">
+        {Array.from({ length: WANTED_LEVELS }, (_, index) => (
+          <svg key={index} viewBox="0 0 24 24" className={index < wanted.level ? 'game__star game__star--lit' : 'game__star'} aria-hidden="true">
+            <path d={STAR} />
+          </svg>
+        ))}
+      </span>
+      <span className="game__wanted-label">{label}</span>
+    </span>
+  );
+}

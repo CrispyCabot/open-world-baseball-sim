@@ -21,8 +21,9 @@ and `noUncheckedIndexedAccess`, zod v4.
 - `packages/shared` (`@owbs/shared`): the contract between app and api.
   `controls.ts` (`controlsSchema`, `DEFAULT_CONTROLS`), `snapshot.ts`
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
-  request and record schemas, `MAX_PROFILES`), `economy.ts` (prices) and
-  `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
+  request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
+  (wanted levels, police numbers, bail and fixer shares, Sketchy Shop prices,
+  `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -254,7 +255,7 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   the bat, the difficulty of each practice (`difficulty` for batting,
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
-  facilities, lights on), homes (see Homes), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
+  facilities, lights on), homes (see Homes), crime (see Crime), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
   Speed, Control, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
@@ -1637,7 +1638,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   biggest building in the design's dealership block, else the largest at least 14 m
   square; `carStore`, one tall floor), Misters Pizza (nearest the park), the
   mechanic (the biggest plain building in the mechanic block, else the nearest
-  11 by 13 m one) and each of `LANDMARKS` (the gym, 9 by 14 m, and batting cages, 8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
+  11 by 13 m one) and each of `LANDMARKS` (the gym, 9 by 14 m, batting cages, 8 by 16 m, the police station, 10 by 10 m, and the Sketchy Shop, 6 by 6 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
   `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Every usable `plain`
   building is a home for sale (see Homes below); it keeps the `plain` role.
@@ -1916,6 +1917,82 @@ rest of the frame. `update()` then runs damage states and effects.
 - Camera shake (`Crashes.shake`) comes from hard hits on the driven vehicle
   and explosions; `Game.shakeCamera` offsets the camera after the rig.
 
+## Crime (`app/src/game/crime/`, shared `crime.ts`)
+
+`Game` owns one `Crime`, built with the registry, economy, collider grid and
+traffic. It finds the `police` and `sketchy` records (`LANDMARKS`, kept in
+`SOLID_ROLES` in `registry.ts` so they get no floors: a solid box with a sign
+and a door, dressed by `Crime.dress`). The station's `StationSpot` is its door,
+heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane).
+
+- Heat (`Crime.heat`) is dollars: a shoplifted item's shelf price, a stolen
+  car's value (`STOLEN_VEHICLE_VALUES` for traffic, the sticker price for a
+  showroom car) and `SHOT_HEAT` per hit on the police. `wantedLevel` maps it
+  through `WANTED_THRESHOLDS` to 0 to 5 stars and `officersFor` to the force
+  size (`OFFICERS_BY_LEVEL`). Crimes stack; heat only clears at the phone or on
+  arrest. Every crime starts a witness tip (`POLICE.tipSeconds`).
+- Theft: `Downtown.walk(..., steal)` adds `{steal}  Steal it` to wall item and
+  showroom prompts in stores the player does not own; `StoreLedger.stealItem`
+  refuses owned stores and marks car and jewelry slots taken. Showroom thefts
+  build a `Vehicle` at the exit bay (`onCarTheft`). Carjacking is
+  `Traffic.nearest` plus `Traffic.hijack` (the car must have stopped for the
+  player, under 3 m/s, the player within 1.6 m of its cab); the car leaves the traffic
+  list without being disposed. Parked fleet cars are not crimes.
+- Stolen cars are `Crime.loose`: in `crime.vehicles()` for crashes, obstacles
+  and colliders, never in the fleet and never saved (a save in one writes
+  `driving: null`). One left more than 140 m away is towed (disposed).
+- `Police.ts`: the force. `call(count)` queues officers; one leaves the door
+  every `POLICE.dispatchGap` and walks to a car parked back along the curb.
+  Every 0.25 s each officer `sees` the player within `POLICE.sight` when
+  `lineOfSight.clearLine` (2D slab test at eye height over the collider grid)
+  is clear. While `live` (seen or tip running) they go at the player; once
+  not, at the last known spot and then random points 20 to 90 m round it.
+  `standDown` sends them off (far ones vanish), `clear` removes all.
+- `Officer.ts`: a `Player` body (speed stat 38) and an `Avatar` in navy, its
+  own `POLICE_CAR` (`policeCar.ts`: 40 m/s, toughness 2.6, mass 1900, a
+  `LightBar` of red and blue lenses that flash at 2.2 Hz and go dark once the
+  car is disabled) and a `PoliceDriver`. States `boarding`, `driving`,
+  `onFoot`, `down`. It gets out when the player is on foot within 14 m and the
+  car is under 9 m/s, or when the car is disabled (wrecked, burning or
+  `POLICE.hitsToDisable` hits). On foot it runs at the goal, sidesteps when
+  blocked and tases within `POLICE.taseReach`.
+- `PoliceDriver.ts`: replans a `findRoute` every 0.8 s and follows it with
+  pure pursuit (lookahead 6 m plus half the speed) in the right lane, the left
+  when the lane ahead is blocked, slowing for corners by their angle. Close and
+  seen it drives straight at where the player will be (velocity lead), which is
+  what rams. Stuck for 1.1 s it reverses for 1 s. Its `Drive` goes into
+  `Crashes.simulate` through `pilots` (`crash/Pilot.ts`), so police cars move
+  and collide like the player's.
+- Undetected: `Crime.update` tracks `sinceSeen`, the tip and `watched` (a home
+  entered while seen or within `POLICE.seenGoingIn`, kept until the player is
+  outside it and lost). The phone (`Homes.atPhone`, on the living room coffee
+  table) only connects when lost (no tip, `POLICE.loseAfter` unseen) and not
+  watched; `phoneReason` says why not. `fixerFee` is the shared rule.
+- Arrest: a tase freezes the player `POLICE.taseFreeze`, then `arrest()` sets
+  `jail` (`bailFor` at the level), clears heat and loot and every officer and
+  puts the player at the station door; `Game.stepHeld` keeps them there and
+  `crime.offer` shows the bail prompt until `payBail`.
+- `Gun.ts`: bought at the Sketchy Shop (`ownsGun`). `Game.aimGun` shows it in
+  the hand and the crosshair (`GameStatus.gunReady`) while the police are out
+  and the player is on foot; left click (`Input.takeShot`) fires along the
+  camera's ground direction. The first officer or police car on the ray within
+  `POLICE.gunRange`, with a clear line, is hit: an officer is `down` for
+  `POLICE.knockedDown`, a car takes `POLICE.carDamagePerShot` damage (capped
+  at 95, so it never burns from shots alone) and a hit.
+- Screens: `Crime.view()` is a `StoreView` with `crime` set (`CrimeView`,
+  screens `sketchy`, `phone`, `jail`), drawn by `ui/CrimeSection.tsx` in the
+  store panel; `Game.storeAct` routes `CRIME_ACTIONS` to `Crime.act`.
+- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching, Watched, Lost,
+  Tased or In jail), police cars flashing and officers as dots on the minimap
+  (`Minimap.officers`), and `policeStation` and `sketchyShop` pins
+  (`poiKinds.ts`) on the minimap and city map. Touch has Steal and Shoot.
+- Save: `snapshot.crime` (`crimeStateSchema`: heat, loot, gun, jail) with a
+  zod prefault, so older saves start clean. Officers are not saved; a saved
+  wanted level calls them out again on load, and a jailed save loads in the
+  cell.
+- Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the wiki's
+  Crime article reads them and the shared constants.
+
 ## API (`api/src/`)
 
 `/health` and every `/profiles` route require a Cognito access token in
@@ -1969,7 +2046,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job, the team and its championships, and the player's look |
+| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job, the team and its championships, crime (wanted stars, stolen items carried, gun, bail owed in jail) and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

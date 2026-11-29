@@ -13,6 +13,7 @@ import {
   TIER_NAMES,
   formatMoney,
   gameModeRules,
+  wantedLevel,
   type Profile,
   type ProfileSummary,
   type UpdateProfileRequest,
@@ -103,6 +104,12 @@ function describeProfile(p: Profile) {
       cash: formatMoney(stand.cash),
       takings: formatMoney(stand.revenue),
     })),
+    crime: {
+      wantedStars: wantedLevel(snapshot.crime?.heat ?? 0),
+      stolenItemsCarried: snapshot.crime?.loot.length ?? 0,
+      ownsGun: snapshot.crime?.gun ?? false,
+      inJailWithBail: snapshot.crime?.jail ? formatMoney(snapshot.crime.jail.bail) : null,
+    },
     team: snapshot.team
       ? {
           name: snapshot.team.roster.name,
@@ -151,7 +158,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the ballpark's concession stands with their level, menu, cash and takings, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the ballpark's concession stands with their level, menu, cash and takings, their wanted level, stolen goods carried, gun and any bail owed in jail, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },
