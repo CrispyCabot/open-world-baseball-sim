@@ -12,6 +12,7 @@ export class Input {
   private mouseSwing = false;
   private digit: number | null = null;
   private pick: { x: number; y: number } | null = null;
+  private run = 0;
   private touchMove = { x: 0, y: 0 };
   private enabled = true;
   private leaps = true;
@@ -165,6 +166,17 @@ export class Input {
     return pick;
   }
 
+  /** A touch press to take the next base (1) or go back (-1). */
+  pressRun(direction: 1 | -1) {
+    this.run = direction;
+  }
+
+  takeRun(): number {
+    const run = this.run;
+    this.run = 0;
+    return run;
+  }
+
   pressJump() {
     if (this.leaps) this.jumpAt = performance.now() / 1000;
   }
@@ -218,6 +230,7 @@ export class Input {
     this.interact = false;
     this.dive = false;
     this.pick = null;
+    this.run = 0;
     this.jumpAt = -Infinity;
     this.touchMove = { x: 0, y: 0 };
     this.touchBoost = false;

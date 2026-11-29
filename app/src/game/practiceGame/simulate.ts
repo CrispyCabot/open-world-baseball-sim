@@ -1,9 +1,13 @@
 import type { PlayerStats } from '@owbs/shared';
 import { FieldingPlay, RUNNER_SPEED, newFielder } from '../ballpark/fielding/FieldingPlay.js';
 import type { FielderController } from '../ballpark/fielding/FielderController.js';
+import type { PlayState } from '../ballpark/fielding/PlayState.js';
+import type { RunnerController } from '../ballpark/fielding/RunnerController.js';
+import type { RunnerState } from '../ballpark/fielding/RunnerState.js';
 import type { HitResult } from '../ballpark/HitResult.js';
 import { runSpeedFactor } from '../stats/effects.js';
 import type { BaseRunner } from './BaseRunner.js';
+import { offBag, outfield } from './bases.js';
 import { Defence } from './Defence.js';
 import { GameFielderBot } from './GameFielderBot.js';
 import type { GamePosition } from './GamePosition.js';
@@ -25,12 +29,13 @@ export function castOf(score: GameScore): (BaseRunner | null)[] {
 
 /**
  * A play set up from the score: the fielding team at their spots, played by bots except the player's position when
- * they control it, and the runners on base run by bots. The player's runner runs at their own Speed.
+ * they control it, and the runners run by bots except the player's own when `running` is given. The player's runner
+ * runs at their own Speed.
  */
 export function setUpPlay(
   score: GameScore,
   defence: Defence,
-  player: { position: GamePosition; controller: FielderController | null; stats: Readonly<PlayerStats>; runner: BaseRunner | null },
+  player: { position: GamePosition; controller: FielderController | null; stats: Readonly<PlayerStats>; runner: BaseRunner | null; running?: RunnerController | null },
 ): FieldingPlay {
   const play = new FieldingPlay(score.onBase);
   for (const position of GAME_POSITIONS) {
@@ -41,24 +46,36 @@ export function setUpPlay(
     play.addFielder(newFielder(position, spot, heading, reach, mine ? player.stats : undefined), mine && player.controller ? player.controller : new GameFielderBot(position, defence));
   }
   const outs = score.outs;
-  play.driveRunners(() => new GameRunnerBot(outs));
   const cast = castOf(score);
-  const { runner } = player;
-  for (const state of play.state.runners) {
+  const { runner, running } = player;
+  const mine = (state: RunnerState) => {
     const who = cast[state.base];
-    if (runner && who && who.team === runner.team && who.slot === runner.slot) state.speed = RUNNER_SPEED * runSpeedFactor(player.stats.speed);
-  }
+    return !!runner && !!who && who.team === runner.team && who.slot === runner.slot;
+  };
+  play.driveRunners((state) => (running && mine(state) ? running : new GameRunnerBot(outs)));
+  for (const state of play.state.runners) if (mine(state)) state.speed = RUNNER_SPEED * runSpeedFactor(player.stats.speed);
   return play;
 }
 
-/** True once nothing more can happen: the ball is gone or dead, the third out is made, or the ball is held with nobody running. */
+/** True once nothing more can happen: the ball is gone or dead, the third out is made, or every runner is safe on a bag with the ball back in the infield. */
 export function playOver(play: FieldingPlay, outsBefore: number): boolean {
   const { state } = play;
   if (state.contactAt === null) return false;
   if (state.homeRun) return true;
   if (state.hit === 'foul' && !state.caughtOnFly && state.landed) return true;
   if (outsBefore + state.outs >= 3) return true;
-  return play.settled || state.clock - state.contactAt > MAX_PLAY;
+  if (state.clock - state.contactAt > MAX_PLAY) return true;
+  if (!play.settled) return false;
+  const left = state.runners.filter((runner) => !runner.out && !runner.scored);
+  if (left.length === 0) return true;
+  return ballIn(state) && left.every((runner) => !offBag(runner));
+}
+
+/** The ball is held in the infield and nobody is in the middle of a throw. */
+function ballIn(state: PlayState): boolean {
+  const holder = state.ball.holder ? state.fielders.find((fielder) => fielder.id === state.ball.holder) : undefined;
+  if (!holder || state.fielders.some((fielder) => fielder.throwing !== null)) return false;
+  return !outfield(holder.position);
 }
 
 /** Whether the fielder at a position did anything in the play: went for the ball, caught it or a throw, or threw. */

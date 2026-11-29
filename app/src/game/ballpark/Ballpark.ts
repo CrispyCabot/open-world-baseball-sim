@@ -31,6 +31,7 @@ import { FieldingPractice } from './fielding/FieldingPractice.js';
 import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
 import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
+import type { PlayerRunner } from '../practiceGame/PlayerRunner.js';
 import { PracticeGame } from '../practiceGame/PracticeGame.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, setFieldShape, toField, toWorld } from './field.js';
 
@@ -128,6 +129,11 @@ export class Ballpark {
   setPlayerFielder(controller: PlayerFielder) {
     this.fielding.setController(controller);
     this.game.setController(controller);
+  }
+
+  /** The player on the bases in a practice game, which reads the game's input. */
+  setPlayerRunner(controller: PlayerRunner) {
+    this.game.setRunner(controller);
   }
 
   /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
@@ -301,6 +307,7 @@ export class Ballpark {
       notice: this.notice,
       noticeId: this.noticeId,
       throwing: this.fielding.aiming || game.throwing,
+      running: game.running,
       autoThrow: (this.fielding.aiming && this.fielding.throwMode === 'automatic') || game.autoThrow,
       ruling: game.active ? game.ruling : this.pitching.active ? this.pitching.ruling : this.fielding.ruling,
       rulingId: this.fielding.rulingId + this.pitching.rulingId + game.rulingId,

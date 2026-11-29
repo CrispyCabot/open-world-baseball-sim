@@ -20,12 +20,12 @@ function airOut(hit: HitResult | null): string {
   return hit.kind === 'fly' || hit.kind === 'homeRun' ? 'Fly out' : 'Line out';
 }
 
-/** Runs that count when the play also made the inning's third out: those scored before it, and none at all when it was a force. */
+/** Runs that count when the play also made the inning's third out: those scored before it, and none at all when it was a force or the batter out before first. */
 function countedRuns(state: PlayState, outsBefore: number): number {
   const outs = state.events.filter((event) => event.kind === 'out');
   const third = outsBefore + outs.length >= 3 ? outs[2 - outsBefore] : undefined;
   if (!third) return state.runs;
-  if (!third.tag && !third.doubledOff) return 0;
+  if ((!third.tag && !third.doubledOff) || (third.runner === 0 && third.base === 1)) return 0;
   return state.events.filter((event) => event.kind === 'score' && event.at < third.at).length;
 }
 
@@ -64,19 +64,22 @@ export function readOutcome(state: PlayState, hit: HitResult | null, outsBefore:
   const fielded = state.events.find((event) => event.kind === 'catch' && !event.thrown);
   const lines: string[] = [];
   const batter = state.runners.find((runner) => runner.base === 0);
+  const choice = outs.some((event) => event.runner !== 0 && !event.tag && !event.doubledOff);
+  const stretched = !!batterOut && !state.caughtOnFly && !!batter && batter.touched >= 1;
   if (state.homeRun) lines.push(`Home run${hit ? `, ${feet(hit.distance)} ft` : ''}`);
   else if (state.caughtOnFly) {
     const how = fielded?.diving ? 'Diving catch' : fielded?.jumping ? 'Leaping catch' : '';
-    lines.push(`${how ? `${how}! ` : ''}${airOut(hit)} to ${name(fielded?.fielder)}`);
-  } else if (batterOut) {
+    const sacrifice = outsBefore + outs.length < 3 && state.events.some((event) => event.kind === 'score') && airOut(hit) === 'Fly out';
+    lines.push(`${how ? `${how}! ` : ''}${sacrifice ? 'Sacrifice fly' : airOut(hit)} to ${name(fielded?.fielder)}`);
+  } else if (batterOut && !stretched) {
     const holder = state.events.filter((event) => event.kind === 'catch' && event.at <= batterOut.at).pop();
     const by = fielded?.fielder === holder?.fielder ? `to ${name(fielded?.fielder)}, unassisted` : `${name(fielded?.fielder)} to ${name(holder?.fielder)}`;
     lines.push(`Ground out, ${by}`);
-  } else if (batter && !batter.out) {
+  } else if (batter) {
     const bases = batter.scored ? 4 : Math.max(1, batter.touched);
-    lines.push(outs.length > 0 ? "Fielder's choice" : `${HITS[bases] ?? 'Single'}${fielded ? ` to ${name(fielded.fielder)}` : ''}`);
+    lines.push(choice ? "Fielder's choice" : `${HITS[bases] ?? 'Single'}${fielded ? ` to ${name(fielded.fielder)}` : ''}`);
   }
-  for (const event of outs) if (event.runner !== 0) lines.push(outLine(event));
+  for (const event of outs) if (event.runner !== 0 || stretched) lines.push(outLine(event));
   if (outs.length >= 2) lines.unshift(outs.length >= 3 ? 'Triple play' : 'Double play');
   const runs = countedRuns(state, outsBefore);
   if (runs > 0) lines.push(`${runs} run${runs > 1 ? 's' : ''} ${runs > 1 ? 'score' : 'scores'}`);
@@ -86,7 +89,7 @@ export function readOutcome(state: PlayState, hit: HitResult | null, outsBefore:
     outs: outs.length,
     runs,
     ends: ends(state),
-    hit: safe && outs.length === 0,
+    hit: (safe || stretched) && !state.caughtOnFly && !choice,
     call: lines.join('. '),
     ruling: state.homeRun ? 'HOME RUN' : outs.length > 0 ? 'OUT' : 'SAFE',
   };

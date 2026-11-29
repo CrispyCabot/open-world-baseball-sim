@@ -996,15 +996,22 @@ Nothing of it is saved, and it pays nothing.
   the bottom of the third is a tie, the bottom of the third is skipped when
   home leads, and a home run or walk that puts home ahead there ends it.
   Runs on a play that makes the third out count only if they scored before
-  it, and none on a force out (`outcome.ts`).
+  it, and none on a force out or the batter out before first (`outcome.ts`).
+  `readOutcome` also calls sacrifice flies (a caught fly that scores a run
+  with the third out not made), a batter tagged out stretching (the hit
+  stands), and scores a hit when the batter reached on a ball nobody caught
+  with no runner forced out.
 - Both teams bat in `BATTING_ORDER` by position, so the player bats in their
   position's slot. `spots.ts` sets the nine up (the pitcher on the rubber,
   corner outfielders off centre) and lifts figures on the mound.
 - `simulate.ts` sets a play up from the score on `FieldingPlay` (the nine of
   the fielding team as `GameFielderBot`s, or the player's own fielder at
   their position, and `GameRunnerBot`s for the batter and runners, the
-  player's runner at their Speed), says when a play is over (a home run, a
-  dead foul, the third out, or the ball held with nobody running) and
+  player's runner at their Speed, driven by `running`, the `PlayerRunner`,
+  when given), says when a play is over (a home run, a dead foul, the third
+  out, nobody left on the bases, or the ball held inside the infield edge,
+  `bases.ts` `outfield`, 1.6 base paths, with nobody mid-throw and every
+  runner still or on a bag, never `offBag`; 30 s at most) and
   `simulateHit` plays a batted ball out with bots at full speed, reporting
   whether a bot at the player's position chased, caught or threw.
 - `Defence` is the fielding team's shared plan, all deterministic: the
@@ -1012,18 +1019,43 @@ Nothing of it is saved, and it pays nothing.
   (bots at the imagined defence's pace and read time, the player at their
   sprint), the rest cover bases (`COVERS`) or back up, a cover stretches
   toward a throw, and the nearest bot chases a throw nobody caught. When the
-  player chases, the best bot backs them up. `GameFielderBot` throws with
-  `chooseThrow` or runs the ball to a forced runner's bag when it gets there
-  first. `GameRunnerBot` runs forced runners (everyone with two outs), holds
-  the rest until the ball is far enough away, strays on a fly and goes back
-  on a catch (tagging from third on a deep one), and never passes the runner
-  ahead.
+  player chases, the best bot backs them up. On a ball more than
+  `RELAY_REACH` (58 m, about how far an accurate throw carries on a line)
+  from second, the free middle infielder (`cutoff`) goes halfway out as the
+  relay man. `GameFielderBot` throws with `chooseThrow` (now also behind a
+  runner going back), runs the ball to a forced runner's bag when it gets
+  there first, and otherwise from the outfield throws in (`throwIn`) to
+  whoever is at `holdBase`, the base ahead of the lead runner (from
+  `aimBase`, the bag each runner is on or running to), through the cutoff
+  when it is beyond `RELAY_REACH`; it runs the ball at a runner standing
+  still between bases to tag them. Outfielders let a throw made within 10 m
+  of them in its first 0.6 s go by. `GameRunnerBot` decides everything by
+  timing with `RUN_MARGIN` (0.25 s): a base is taken only when the runner
+  gets there that much before `ballTime` (the pick-up at each bot's chase
+  pace and read, plus `throwTime`, which adds a relay leg past
+  `RELAY_REACH`). Forced runners and everyone with two outs run; on a fly or
+  liner with fewer than two outs a runner waits on the bag when a catch at
+  the landing would still let them tag up and advance, else strays 4 m;
+  after a catch they retouch and go only if they beat the throw, a decision
+  kept open while they stand on the bag (so they also advance on a throw
+  elsewhere). They never pass the runner ahead.
+- `PlayerRunner` (one per game, `Ballpark.setPlayerRunner`, reset each
+  play) is the player on the bases: the batter heads for first, a forced
+  runner goes once the ball is on the ground, a runner still at their lead
+  steps back after a catch; forward (a key or the stick crossing halfway,
+  or the touch Advance button, `Input.pressRun`) takes the next base or one
+  more while running, back stops at the next base or returns to the last
+  one touched (the base itself when `mustReturn`). `FieldingPlay` no longer
+  lets a runner who must retouch touch a new base, so leaving early on a
+  caught fly never scores.
 - `PracticeGame` runs it pitch by pitch. The player always takes their own
   at-bats (the stance and swing of batting practice against a bot pitcher at
-  the batting difficulty; after contact a bot runs for them, with
-  `baserunning` controls and a high view) and, at pitcher, every pitch
-  (pitching practice's controls at the pitching difficulty; after contact
-  `MoundFielder` hands over to the player's fielder). Bot batters bat at the
+  the batting difficulty; after contact they run with `PlayerRunner`, the
+  `baserunning` context and a high view, the prompt naming the forward and
+  back keys through `{advance}` and `{back}`, and touch showing Advance and
+  Back while `running`), every pitch while they are on base and, at
+  pitcher, every pitch (pitching practice's controls at the pitching
+  difficulty; after contact `MoundFielder` hands over to the player's fielder). Bot batters bat at the
   pitching difficulty against the player and at 75 against bot pitchers.
   With Play entire game on every pitch is live and the player fields every
   ball (or watches freely while their team bats). Off, the rest is simulated

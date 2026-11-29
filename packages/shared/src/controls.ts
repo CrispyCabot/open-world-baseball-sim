@@ -18,8 +18,8 @@ export const ACTIONS = [
 export type Action = (typeof ACTIONS)[number];
 
 export const ACTION_LABELS: Record<Action, string> = {
-  forward: 'Walk forward or throttle',
-  back: 'Walk back or brake',
+  forward: 'Walk forward or throttle; take the next base',
+  back: 'Walk back or brake; stop or go back a base',
   left: 'Walk or steer left',
   right: 'Walk or steer right',
   sprint: 'Sprint, or boost in the super car',

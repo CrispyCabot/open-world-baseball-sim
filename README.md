@@ -31,7 +31,10 @@ batted ball playing out and goes straight to the next pitch). Play a practice
 game runs three innings against a team of bots: pick any position but catcher
 and bots fill the rest of your side. You take every one of your at-bats, and
 at pitcher every pitch, then field the ball yourself. With Play entire game on
-every pitch is played; off, the game simulates until a ball comes to you.
+every pitch is played; off, the game simulates until a ball comes to you. You
+run the bases yourself (forward takes the next base, back stops or goes
+back); fielders chase the ball down, throw it in through a cutoff man and
+make force, tag and double plays, with tag-ups and sacrifice flies.
 The park's scoreboards show the game live (runs by inning, R, H, count, outs
 and half inning), the catcher is hidden while you bat, and while your team
 bats you wait in the home dugout. Press Use after each play, walk off to pause, and end it at the board any time
