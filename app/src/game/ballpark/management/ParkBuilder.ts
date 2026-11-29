@@ -106,4 +106,11 @@ export class ParkBuilder {
     mesh.position.set(x, y, z);
     return this.add(mesh, parent, false);
   }
+
+  /** A self-lit screen facing local +Z: drawn at its texture's own colours, untouched by tone mapping and fog. */
+  screen(texture: THREE.Texture, x: number, y: number, z: number, w: number, h: number, parent: THREE.Object3D): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
+    mesh.position.set(x, y, z);
+    return this.add(mesh, parent, false);
+  }
 }
