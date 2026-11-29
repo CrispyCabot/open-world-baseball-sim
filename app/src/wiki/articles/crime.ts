@@ -1,5 +1,6 @@
 import {
   BAIL_SHARES,
+  CAR_STATS,
   ESCAPE_XP_PER_STAR,
   GETAWAY_CAR_SHARE,
   JEWELRY_ALARM,
@@ -13,6 +14,7 @@ import {
   THIEVING_XP,
   WANTED_LEVELS,
   WANTED_THRESHOLDS,
+  clearHeatPrice,
   fenceXp,
   formatMoney,
   loseAfterSeconds,
@@ -33,7 +35,8 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
   const levels = Array.from({ length: WANTED_LEVELS }, (_, index) => index + 1);
   const cars = Object.entries(STOLEN_VEHICLE_VALUES).sort((a, b) => a[1] - b[1]);
   const cooledFromTop = POLICE.coolOff.reduce((sum, seconds) => sum + seconds, 0);
-  const { roadblock, helicopter, alarm } = POLICE;
+  const { roadblock, helicopter, alarm, search } = POLICE;
+  const topCar = Math.max(...Object.values(CAR_STATS).map((car) => car.price));
   const skill = Array.from({ length: MAX_THIEVING_LEVEL - MIN_THIEVING_LEVEL + 1 }, (_, index) => MIN_THIEVING_LEVEL + index);
   const response = (level: number) => {
     const seconds = policeResponseSeconds(level);
@@ -60,7 +63,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
             `Parked cars: every car parked at the curbs belongs to someone else, so driving one off is a theft and its value goes on the heat. Getting back into a car you already stole is not a new crime. Your own cars (the starter car, cars bought at the dealership, the super car once it is yours, and any car you have parked in your garage) are never stolen.`,
             `Jewelry stores are alarmed. Everything taken from one counts ${JEWELRY_ALARM.heatMultiplier} times its shelf price on your heat, and the first piece sets you to at least ${JEWELRY_ALARM.minimumLevel} stars. The bell rings for ${duration(alarm.rings)}, ${alarm.units} patrol cars nearby answer it the moment the police respond (see Thieving below), and it tells the police where you are for ${duration(alarm.tipSeconds)} after each piece, however well you hide, counted from when they respond.`,
           ),
-          text(`A car stolen out of traffic or a showroom is not saved, and one you leave more than a few blocks behind is towed; loading a game while in one puts you on foot where it was. A stolen parked car stays where you leave it and is saved as stolen. Either kind sells at the Sketchy Shop and the getaway spot. Park a stolen car in your own garage and it becomes yours and is no longer stolen, but the heat you already earned stays until it cools off.`),
+          text(`Get out of a stolen car and it stays yours to get back into, wherever you left it, until it is sold, towed or claimed. A car stolen out of traffic or a showroom is not saved, and one you leave more than a few blocks behind is towed; loading a game while in one puts you on foot where it was. A stolen parked car stays where you leave it and is saved as stolen. Either kind sells at the Sketchy Shop and the getaway spot. Park a stolen car in your own garage and it becomes yours and is no longer stolen, but the heat you already earned stays until it cools off.`),
           table(['Vehicle', 'Value'], [...cars.map(([kind, value]) => [vehicleSpec(kind as Parameters<typeof vehicleSpec>[0]).name, formatMoney(value)]), ['Showroom cars', 'Their sticker price']]),
         ],
       },
@@ -69,7 +72,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         blocks: [
           text(`Every crime adds its value to your heat, and crimes stack: an apple and then a getaway car is the price of both. Every shot that hits an officer or a police car adds ${formatMoney(SHOT_HEAT)} more. Heat sets your wanted level, up to ${WANTED_LEVELS} stars, shown at the top of the screen; the level sets how many officers come for you.`),
           table(
-            ['Stars', 'Heat from', 'Officers', 'Roadblocks', 'Bail', 'Cools off in'],
+            ['Stars', 'Heat from', 'Officers', 'Roadblocks', 'Bail', 'Cools off in', 'Fixer or contact'],
             levels.map((level) => [
               level,
               formatMoney(WANTED_THRESHOLDS[level - 1] ?? 0),
@@ -77,6 +80,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
               level >= roadblock.stars ? (roadblock.byLevel[level] ?? 0) : 0,
               percent(BAIL_SHARES[level] ?? 0),
               duration(POLICE.coolOff[level - 1] ?? 0),
+              formatMoney(clearHeatPrice(level)),
             ]),
           ),
           text(
@@ -95,7 +99,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
             `From ${roadblock.stars} stars they put up roadblocks (see the table for how many at once, one every ${duration(roadblock.gap)} at most): two cruisers angled across the road ${roadblock.near} to ${roadblock.far} m ahead of you, out of your sight, with their officers standing behind and a spike strip across the whole road in front. A police radio crackles when one goes up. While they have lost you, they block the roads out of the search area instead. You can ram through, but a cruiser is heavy and tough, and the spikes do ${roadblock.spikeDamage} damage, make the car slide and leave it at ${percent(roadblock.flatSpeed)} of its top speed until a mechanic repairs it. Stop near one on foot and its officers come for you; get past it and they join the chase.`,
             `At ${helicopter.stars} stars a helicopter joins in. It flies over where the police think you are at up to ${mph(helicopter.speed)} and its spotlight, ${helicopter.beam} m across, sees you through anything but a roof: get indoors or outrun it.`,
             `Officers see up to ${POLICE.sight} m by day and ${POLICE.nightSight} m at night, but not through buildings or vehicles. For ${duration(POLICE.tipSeconds)} after each crime, or after the police respond if they had not yet, witnesses keep telling them where you are wherever you hide.`,
-            `Once they do not know where you are, they search round the last place they did. The minimap shows that search area as a red circle, reaching ${POLICE.searchStart} m from that spot at first and ${POLICE.searchGrowth} m further every second after, up to ${POLICE.searchMax} m, so the longer you stay hidden the thinner they are spread. Half of them sweep it and the rest wait at the crossings round its edge, the way you were heading first. The safest place to lie low is outside it.`,
+            `Once they do not know where you are, they search round the last place they did. The minimap shows that search area as a red circle, reaching ${search.start} m at first and ${search.growth} m further every second after, up to ${search.max} m. They do not stay put: the circle creeps toward where you really are, ${search.drift[0]} m a second at 1 star up to ${search.drift[search.drift.length - 1]} m a second at ${WANTED_LEVELS}, until it is ${search.closest} m from you, and each car sweeps a different crossing, leaning toward your side of it, with about ${percent(search.range)} ranging up to ${search.reach} times past its edge, so a far corner or the edge of the city is not safe for long. A third of the force (with more than two officers) waits at the crossings round its edge, the way you were heading first. Keep moving, put distance between you and them, and get indoors where you can.`,
             `Once no officer has seen you and no witness tip has run for long enough (${lose}, the same at every star count), they have lost you. The stars read Searching, with a countdown, while they look, and Cooling off, with a countdown to the next star coming off, once they have lost you.`,
           ),
         ],
@@ -121,7 +125,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
       {
         title: 'Getting away: the phone',
         blocks: [
-          text(`If you own a home, the quickest way to clear your stars is to get home undetected and call the fixer from the phone on the coffee table in your living room (press ${use} beside it). The call is free. Undetected means all of these:`),
+          text(`If you own a home, the quickest way to clear your stars is to get home undetected and call the fixer from the phone on the coffee table in your living room (press ${use} beside it). The fixer charges the fee in the table above for your stars, from ${formatMoney(clearHeatPrice(1))} at 1 star to ${formatMoney(clearHeatPrice(WANTED_LEVELS))} at ${WANTED_LEVELS}, and turns you down if you cannot pay. Undetected means all of these:`),
           list(
             `No officer has seen you and no witness tip has run for ${lose}.`,
             `The police did not see you go in. Go into a home while seen, or within ${duration(POLICE.seenGoingIn)} of being seen, and they watch it: you have to leave, lose them and come back.`,
@@ -133,10 +137,11 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         title: 'Getting away: the getaway spot',
         blocks: [
           text(
-            `If you own no home, a contact can do the same. The moment the police lose you, a green getaway pin shows on the minimap and the city map, at whichever of a few fixed spots round the city is nearest you, all well away from the police station and the ballpark. A contact waits on the pavement there. Walk up and press ${use}, or pull up at the curb in front, stop and press ${use}, and your stars are gone for free.`,
+            `If you own no home, a contact can do the same. The moment the police lose you, a green getaway pin shows on the minimap and the city map, at whichever of a few fixed spots round the city is nearest you, all well away from the police station and the ballpark. A contact waits on the pavement there. Walk up and press ${use}, or pull up at the curb in front, stop and press ${use}, and pay the same fee as the fixer (see the table above) for your stars to be gone. Without the money the contact tells you how much it takes and waits.`,
           ),
           list(
-            `Arrive in a stolen car and the contact takes it off your hands too, paying ${percent(GETAWAY_CAR_SHARE)} of its value (the Sketchy Shop pays more, but does not clear your stars).`,
+            `Arrive in a stolen car and the contact takes it off your hands too, counting ${percent(GETAWAY_CAR_SHARE)} of its value toward the fee: you pay the rest, or get the difference if the car is worth more (the Sketchy Shop pays more, but does not clear your stars).`,
+            `The fees are set so stealing one car and clearing its heat is no profit: even the dearest showroom car, at ${formatMoney(topCar)}, fetches ${formatMoney(Math.round(topCar * SKETCHY_SHOP.carShare))} at the Sketchy Shop, under the ${WANTED_LEVELS} star fee. A paid clean slate needs a bigger haul, or you can still lie low until the stars cool off for nothing.`,
             'The pin goes once you are seen again, and comes back, at the spot nearest you then, the next time they lose you. It also goes once your stars are gone, and never shows once you own a home: use the phone there instead.',
           ),
         ],

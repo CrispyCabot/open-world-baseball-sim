@@ -23,6 +23,12 @@ export const SKETCHY_SHOP = {
   gunPrice: 7_500,
 } as const;
 
+/**
+ * What the fixer or the getaway contact charges to clear the heat at each wanted level, from no stars up: at least what
+ * the Sketchy Shop pays for the dearest car that reaches the level, so one stolen car never pays for its own clean slate.
+ */
+export const CLEAR_HEAT_PRICES = [0, 1_000, 4_000, 15_000, 45_000, 120_000] as const;
+
 /** What the contact at a getaway spot pays for a stolen car handed over there, as a share of its value: half the Sketchy Shop's. */
 export const GETAWAY_CAR_SHARE = SKETCHY_SHOP.carShare / 2;
 
@@ -76,6 +82,10 @@ function atLevel(shares: readonly number[], level: number): number {
 
 export function officersFor(level: number): number {
   return atLevel(OFFICERS_BY_LEVEL, level);
+}
+
+export function clearHeatPrice(level: number): number {
+  return atLevel(CLEAR_HEAT_PRICES, level);
 }
 
 export function bailFor(level: number, money: number): number {

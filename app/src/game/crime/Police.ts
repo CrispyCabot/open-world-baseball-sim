@@ -27,11 +27,12 @@ const HOLD_SPREAD = 45;
 const CLEARANCE = 7;
 const ROADBLOCK_APART = 60;
 const SIDES = [0, 1, -1, 0.5, -0.5];
+const ARRIVED = 8;
 
 /**
- * Every officer on duty and how they work together. While they know where the player is, the nearest cars chase and
- * the rest race for crossings on the road ahead of them; once not, half sweep the search area and half wait at the ways
- * out of it. From three stars, patrols already on the road join in and roadblocks go up ahead; at five, a helicopter.
+ * Every officer on duty and how they work together. While they know where the player is, the nearest cars chase and the
+ * rest race for crossings ahead; once not, most spread out to sweep the search area and past it and a third wait at the
+ * ways out. From three stars, patrols already on the road join in and roadblocks go up; at five, a helicopter.
  */
 export class Police {
   readonly group = new THREE.Group();
@@ -46,6 +47,9 @@ export class Police {
   private level = 0;
   private readonly pilots: Pilot[] = [];
   private readonly searches = new Map<Officer, GroundPoint>();
+  /** When each crossing was last given to a searcher, by its index in the road graph. */
+  private readonly swept = new Map<number, number>();
+  private clock = 0;
   private readonly goals = new Map<Officer, GroundPoint>();
   private readonly roadblocks: Roadblock[] = [];
   private helicopter: Helicopter | null = null;
@@ -101,6 +105,7 @@ export class Police {
 
   /** Steps everyone; search is where the police will go, round the player's spot while live. Returns true when someone tased the player. */
   update(dt: number, target: PoliceTarget, search: SearchArea, world: PoliceWorld): boolean {
+    this.clock += dt;
     if (target.live && Math.hypot(target.vx, target.vz) > 2) this.heading.set(target.vx, target.vz).normalize();
     this.dispatch(dt, target, world);
     this.sinceLook += dt;
@@ -119,7 +124,7 @@ export class Police {
     this.keepRoadblocks(dt, target, search, world);
     let tased = false;
     for (const officer of [...this.officers]) {
-      if (officer.update(dt, target, this.goalFor(officer, target, search), world, this.officers)) tased = true;
+      if (officer.update(dt, target, this.goalFor(officer, target, search, world), world, this.officers)) tased = true;
       if (officer.leaving) {
         officer.leftFor += dt;
         const away = Math.hypot(target.x - officer.x, target.z - officer.z);
@@ -137,7 +142,7 @@ export class Police {
     return null;
   }
 
-  private goalFor(officer: Officer, target: PoliceTarget, search: SearchArea): GroundPoint {
+  private goalFor(officer: Officer, target: PoliceTarget, search: SearchArea, world: PoliceWorld): GroundPoint {
     if (officer.leaving) return this.station.door;
     if (officer.post) return officer.post;
     const goal = this.goals.get(officer);
@@ -148,7 +153,7 @@ export class Police {
       return { x: target.x + target.vx * ahead, z: target.z + target.vz * ahead };
     }
     if (goal && officer.role === 'hold') return goal;
-    return this.searchGoal(officer, search);
+    return this.searchGoal(officer, target, search, world);
   }
 
   /** Hands out the jobs: who chases, who cuts the player off and where, who searches and who waits at a way out. */
@@ -178,7 +183,7 @@ export class Police {
       return;
     }
     const exits = duty.length > 2 ? this.exits(search, world) : [];
-    let holders = Math.floor(duty.length / 2);
+    let holders = Math.floor(duty.length * POLICE.search.holdShare);
     for (const officer of duty) officer.role = 'search';
     const hold = (officer: Officer, exit: GroundPoint) => {
       exits.splice(exits.indexOf(exit), 1);
@@ -234,19 +239,60 @@ export class Police {
     return kept;
   }
 
-  /** The last known spot, then a point inside the search area chosen for each officer, and another once they get there. */
-  private searchGoal(officer: Officer, search: SearchArea): GroundPoint {
+  /** A crossing to sweep, picked again on arrival; searchers spread over the area and past it rather than bunching up. */
+  private searchGoal(officer: Officer, target: PoliceTarget, search: SearchArea, world: PoliceWorld): GroundPoint {
     let goal = this.searches.get(officer);
-    if (!goal) {
-      goal = { x: search.x, z: search.z };
-      this.searches.set(officer, goal);
-    }
-    if (Math.hypot(goal.x - officer.x, goal.z - officer.z) < 8) {
-      goal = this.pointIn(search);
+    if (!goal || Math.hypot(goal.x - officer.x, goal.z - officer.z) < ARRIVED) {
+      goal = this.sweepFrom(officer, target, search, world) ?? this.pointIn(search);
       this.searches.set(officer, goal);
       officer.driver.replan();
     }
     return goal;
+  }
+
+  /**
+   * Scores every crossing: near a ring picked at random (sometimes past the edge), away from other searchers and
+   * crossings swept lately, not too far to drive, and leaning toward the player's side of the area by the hunch.
+   */
+  private sweepFrom(officer: Officer, target: PoliceTarget, search: SearchArea, world: PoliceWorld): GroundPoint | null {
+    const tune = POLICE.search;
+    const radius = Math.max(40, search.radius);
+    const ring = this.random() < tune.range ? radius * (1 + (tune.reach - 1) * this.random()) : radius * (0.2 + 0.85 * this.random());
+    const hunch = tune.hunch[Math.min(tune.hunch.length, Math.max(1, this.level)) - 1] ?? 0;
+    const toPlayer = Math.hypot(target.x - search.x, target.z - search.z);
+    const others: GroundPoint[] = [];
+    for (const other of this.officers) {
+      if (other === officer || other.leaving) continue;
+      others.push(other);
+      const goal = this.searches.get(other);
+      if (goal) others.push(goal);
+    }
+    let best = -1;
+    let bestScore = Infinity;
+    world.graph.nodes.forEach((node, index) => {
+      const dx = node.x - search.x;
+      const dz = node.z - search.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius * tune.reach) return;
+      const toward = distance > 1 && toPlayer > 1 ? (dx * (target.x - search.x) + dz * (target.z - search.z)) / (distance * toPlayer) : 0;
+      const crowded = others.some((other) => Math.hypot(other.x - node.x, other.z - node.z) < tune.spread);
+      const lately = this.clock - (this.swept.get(index) ?? -Infinity) < tune.revisit;
+      const score =
+        Math.abs(distance - ring) * 0.6 +
+        Math.hypot(node.x - officer.x, node.z - officer.z) * 0.2 +
+        (crowded ? 120 : 0) +
+        (lately ? 90 : 0) -
+        hunch * radius * toward +
+        this.random() * 15;
+      if (score < bestScore) {
+        bestScore = score;
+        best = index;
+      }
+    });
+    const node = world.graph.nodes[best];
+    if (!node) return null;
+    this.swept.set(best, this.clock);
+    return { x: node.x, z: node.z };
   }
 
   private pointIn(search: SearchArea): GroundPoint {
@@ -469,6 +515,7 @@ export class Police {
       }
     }
     this.searches.clear();
+    this.swept.clear();
     if (this.helicopter) this.helicopter.leaving = true;
     this.level = 0;
   }
@@ -479,6 +526,7 @@ export class Police {
     for (const block of [...this.roadblocks]) this.drop(block);
     for (const officer of [...this.officers]) this.remove(officer);
     this.searches.clear();
+    this.swept.clear();
     this.goals.clear();
     this.ground();
     this.level = 0;

@@ -9,6 +9,7 @@ import {
   STREET_VEHICLES,
   WANTED_THRESHOLDS,
   bailFor,
+  clearHeatPrice,
   cooledHeat,
   fenceXp,
   formatMoney,
@@ -30,6 +31,8 @@ import { Decor } from '../city/Decor.js';
 import { storefront } from '../city/exterior.js';
 import type { City } from '../City.js';
 import { createRandom } from '../random.js';
+import { ENTER_REACH } from '../vehicles/Fleet.js';
+import { distanceToRect } from '../vehicles/rectMath.js';
 import { frameGroup, frameOf, toWorld } from '../buildings/frame.js';
 import type { BuildingRegistry } from '../buildings/registry.js';
 import { letteredSign, SignAtlas } from '../buildings/SignAtlas.js';
@@ -74,6 +77,12 @@ const SPIKED_GRIP = 0.35;
 
 function stars(level: number): string {
   return `${level} star${level === 1 ? '' : 's'}`;
+}
+
+/** What handing a car to the contact costs or pays once their fee is taken off its price: owed is what the player pays. */
+function handOver(owed: number): string {
+  if (owed > 0) return ` and pay ${formatMoney(owed)} more`;
+  return owed < 0 ? ` for ${formatMoney(-owed)}` : '';
 }
 
 /** Where the player is this frame and what they are in, for the police and the phone. */
@@ -134,6 +143,8 @@ export class Crime {
   private cooling = 0;
   private readonly getaway: Getaway;
   private readonly known: GroundPoint = { x: 0, z: 0 };
+  /** The middle of the search: the last known spot, creeping toward where the player really is. */
+  private readonly center: GroundPoint = { x: 0, z: 0 };
   private watched: string | null = null;
   private wasHome: string | null = null;
   private tasing = -1;
@@ -236,6 +247,21 @@ export class Crime {
 
   private valueOf(vehicle: Vehicle): number | undefined {
     return this.loose.get(vehicle) ?? this.taken.get(vehicle);
+  }
+
+  /** The stolen car out of traffic, a showroom or a tow truck whose cab the player is beside, to get back into. */
+  nearestLoose(x: number, z: number): Vehicle | null {
+    let best: Vehicle | null = null;
+    let bestDistance = ENTER_REACH;
+    for (const vehicle of this.loose.keys()) {
+      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || vehicle.wrecked || vehicle.burning) continue;
+      const distance = distanceToRect(vehicle.cabRect, x, z);
+      if (distance < bestDistance) {
+        best = vehicle;
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
 
   /** Stolen cars nobody is driving, which a tow truck may take away. */
@@ -362,9 +388,9 @@ export class Crime {
     const live = !waiting && (seeing || this.tip > 0);
     this.sinceKnown = live || waiting ? 0 : this.sinceKnown + dt;
     if (live) {
-      this.known.x = me.x;
-      this.known.z = me.z;
-    }
+      this.known.x = this.center.x = me.x;
+      this.known.z = this.center.z = me.z;
+    } else if (!waiting && this.level > 0) this.creep(dt, me.x, me.z);
     if (me.home && me.home !== this.wasHome && this.level > 0 && !waiting && (this.sinceSeen < POLICE.seenGoingIn || this.tip > 0)) this.watched = me.home;
     if (this.watched && me.home !== this.watched && this.lost) this.watched = null;
     this.wasHome = me.home;
@@ -458,10 +484,22 @@ export class Crime {
     } else if (!wanted && this.getaway.close()) this.onPins();
   }
 
-  /** Where the police look: round the last known spot, wider the longer they have not known where the player is. */
+  /** The search's middle creeps toward the player, faster at more stars, but never right onto them. */
+  private creep(dt: number, x: number, z: number) {
+    const { drift, closest } = POLICE.search;
+    const dx = x - this.center.x;
+    const dz = z - this.center.z;
+    const away = Math.hypot(dx, dz);
+    const step = Math.min(away - closest, (drift[Math.min(drift.length, this.level) - 1] ?? 0) * dt);
+    if (step <= 0) return;
+    this.center.x += (dx / away) * step;
+    this.center.z += (dz / away) * step;
+  }
+
+  /** Where the police look: round the creeping center, wider the longer they have not known where the player is. */
   private search(): SearchArea {
-    const radius = Math.min(POLICE.searchMax, POLICE.searchStart + POLICE.searchGrowth * this.sinceKnown);
-    return { x: this.known.x, z: this.known.z, radius };
+    const { start, growth, max } = POLICE.search;
+    return { x: this.center.x, z: this.center.z, radius: Math.min(max, start + growth * this.sinceKnown) };
   }
 
   /** The search area for the minimap, only while officers are out looking for a player they have lost sight of. */
@@ -568,14 +606,19 @@ export class Crime {
     }
     if (this.getaway.reaches(position.x, position.z, !!driving) && (!driving || Math.abs(driving.speed) <= SELL_SPEED)) {
       const value = driving ? this.valueOf(driving) : undefined;
-      result.prompt =
-        driving && value !== undefined
-          ? `E  Hand the stolen ${driving.spec.name} to the contact for ${formatMoney(Math.round(value * GETAWAY_CAR_SHARE))} and lose the heat`
-          : `E  Have the contact make the police forget you (${stars(this.level)})`;
+      const price = clearHeatPrice(this.level);
+      const owed = value === undefined ? price : price - Math.round(value * GETAWAY_CAR_SHARE);
+      result.prompt = driving && value !== undefined ? `E  Hand the stolen ${driving.spec.name} to the contact${handOver(owed)} and lose the heat` : `E  Pay the contact ${formatMoney(price)} to make the police forget you (${stars(this.level)})`;
       if (!interact) return result;
       result.used = true;
-      if (driving && value !== undefined) result.sold = driving;
-      else this.vanish(position.x, position.z, 'The contact made a few calls. Nobody is looking for you now');
+      if (owed > this.economy.money) {
+        audio.play('ui.denied');
+        this.announce(`The contact wants ${formatMoney(owed)} to clear ${stars(this.level)}. You have ${formatMoney(Math.max(0, this.economy.money))}`);
+      } else if (driving && value !== undefined) result.sold = driving;
+      else {
+        this.economy.money -= price;
+        this.vanish(position.x, position.z, `The contact took ${formatMoney(price)} and made a few calls. Nobody is looking for you now`);
+      }
       return result;
     }
     const door = this.shopDoor;
@@ -605,12 +648,14 @@ export class Crime {
     const value = this.valueOf(vehicle);
     if (value === undefined) return;
     const getaway = this.getaway.reaches(vehicle.x, vehicle.z, true);
-    const pay = Math.round(value * (getaway ? GETAWAY_CAR_SHARE : SKETCHY_SHOP.carShare));
+    const fee = getaway ? clearHeatPrice(this.level) : 0;
+    const pay = Math.round(value * (getaway ? GETAWAY_CAR_SHARE : SKETCHY_SHOP.carShare)) - fee;
+    if (pay < 0 && -pay > this.economy.money) return;
     this.economy.money += pay;
     this.thieving.gain(fenceXp(value));
     if (this.loose.delete(vehicle)) vehicle.dispose();
     else if (this.taken.delete(vehicle)) this.onSoldParked(vehicle);
-    if (getaway) this.vanish(vehicle.x, vehicle.z, `The contact took the ${vehicle.spec.name} off your hands for ${formatMoney(pay)} and made a few calls. Nobody is looking for you now`);
+    if (getaway) this.vanish(vehicle.x, vehicle.z, `The contact took the ${vehicle.spec.name}${pay > 0 ? `, paid you ${formatMoney(pay)}` : pay < 0 ? ` and ${formatMoney(-pay)}` : ''} and made a few calls. Nobody is looking for you now`);
     else this.announce(`Sold the ${vehicle.spec.name} for ${formatMoney(pay)}. No questions asked`);
   }
 
@@ -661,10 +706,11 @@ export class Crime {
       gunPrice: SKETCHY_SHOP.gunPrice,
       reason: this.phoneReason(),
       bail: this.jail?.bail ?? 0,
+      clearPrice: clearHeatPrice(this.level),
     };
     const titles: Record<CrimeScreen, [string, string]> = {
       sketchy: ['Sketchy Shop', 'Stolen goods bought, no questions asked'],
-      phone: ['Your phone', 'Call the fixer to make the police forget about you, free'],
+      phone: ['Your phone', 'Pay the fixer to make the police forget about you'],
       jail: ['Police station', 'You are in a cell until bail is paid'],
     };
     const [title, subtitle] = titles[screen];
@@ -704,7 +750,9 @@ export class Crime {
       case 'callFixer': {
         const reason = this.phoneReason();
         if (reason) return note(reason);
-        this.vanish(position.x, position.z, 'The fixer made a few calls. Nobody is looking for you now');
+        const price = clearHeatPrice(this.level);
+        if (!this.economy.spend(price)) return note(`You need ${formatMoney(price)} for the fixer to clear ${stars(this.level)}`);
+        this.vanish(position.x, position.z, `The fixer took ${formatMoney(price)} and made a few calls. Nobody is looking for you now`);
         return note('', true);
       }
       case 'payBail': {
@@ -750,7 +798,7 @@ export class Crime {
     if (this.spot) points.push({ id: 'policeStation', kind: 'policeStation', label: 'Police station', detail: 'Officers come out of here, and so do you after bail', x: this.spot.door.x, z: this.spot.door.z });
     if (this.shopDoor) points.push({ id: 'sketchyShop', kind: 'sketchyShop', label: 'Sketchy Shop', detail: 'Sells a gun, buys stolen goods and stolen cars', x: this.shopDoor.x, z: this.shopDoor.z });
     const getaway = this.getaway.active;
-    if (getaway) points.push({ id: 'getaway', kind: 'getaway', label: 'Getaway spot', detail: 'A contact here makes the police forget you, free', x: getaway.x, z: getaway.z });
+    if (getaway) points.push({ id: 'getaway', kind: 'getaway', label: 'Getaway spot', detail: 'A contact here makes the police forget you, for a price', x: getaway.x, z: getaway.z });
     return points;
   }
 
