@@ -1,4 +1,20 @@
-import { DEFAULT_STAT, FACILITY_NAMES, MAX_STAT, MIN_STAT, STATS, STAT_BLURBS, STAT_NAMES, STORE_KIND_NAMES, TRAINING_SESSION_FEES, formatMoney, gameModeRules } from '@owbs/shared';
+import {
+  DEFAULT_STAT,
+  FACILITY_NAMES,
+  MAX_STAT,
+  MAX_THIEVING_LEVEL,
+  MIN_STAT,
+  MIN_THIEVING_LEVEL,
+  STATS,
+  STAT_BLURBS,
+  STAT_NAMES,
+  STORE_KIND_NAMES,
+  TRAINING_SESSION_FEES,
+  formatMoney,
+  gameModeRules,
+  loseAfterSeconds,
+  policeResponseSeconds,
+} from '@owbs/shared';
 import { statNote } from '../../game/stats/notes.js';
 import { difficultyLabel } from '../../game/training/difficulty.js';
 import { RECOVER_SECONDS, setGain } from '../../game/training/gains.js';
@@ -33,8 +49,8 @@ export function statsArticle({ controls, touch, mode }: WikiContext): WikiArticl
     id: 'stats',
     title: 'Player stats and training',
     group: 'Player',
-    summary: 'Strength, Contact, Speed and Control: what they do and how to train them.',
-    keywords: ['stats', 'strength', 'contact', 'speed', 'control', 'training', 'train', 'gym', 'bench press', 'treadmill', 'batting cages', 'bullpen', 'level up'],
+    summary: 'Strength, Contact, Speed and Control: what they do and how to train them, and the Thieving skill.',
+    keywords: ['thieving', 'stats', 'strength', 'contact', 'speed', 'control', 'training', 'train', 'gym', 'bench press', 'treadmill', 'batting cages', 'bullpen', 'level up'],
     sections: [
       {
         title: 'The stats',
@@ -48,6 +64,12 @@ export function statsArticle({ controls, touch, mode }: WikiContext): WikiArticl
             ['Stat', ...SHOWN_VALUES.map((value) => `At ${value}`)],
             STATS.map((stat) => [STAT_NAMES[stat], ...SHOWN_VALUES.map((value) => statNote(stat, value))]),
           ),
+        ],
+      },
+      {
+        title: 'Thieving',
+        blocks: [
+          text(`Thieving is a separate skill, from level ${MIN_THIEVING_LEVEL} to ${MAX_THIEVING_LEVEL}, earned by crime rather than training: fencing stolen goods and cars, and losing the police. It sets how long the police take to respond, at once at level ${MIN_THIEVING_LEVEL} and ${policeResponseSeconds(MAX_THIEVING_LEVEL)} s at level ${MAX_THIEVING_LEVEL}, and how long you must stay out of sight to lose them, ${loseAfterSeconds(MIN_THIEVING_LEVEL)} s down to ${loseAfterSeconds(MAX_THIEVING_LEVEL)} s. The Stats tab shows it with the progress to the next level; see Crime and the police for the full table.${rules.canEditStats ? ' The Sandbox tab can set it too.' : ''}`),
         ],
       },
       {
@@ -83,6 +105,6 @@ export function statsArticle({ controls, touch, mode }: WikiContext): WikiArticl
         ],
       },
     ],
-    related: ['pitching', 'batting', 'management', 'game-modes'],
+    related: ['pitching', 'batting', 'management', 'game-modes', 'crime'],
   };
 }

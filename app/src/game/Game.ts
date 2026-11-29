@@ -424,6 +424,7 @@ export class Game extends CityHost {
       concessions: this.concessions.state(),
       appearance: { ...this.appearance },
       crime: this.crime.state(),
+      thieving: this.crime.thieving.state(),
       playSeconds: this.playSeconds,
       schedule: this.schedule.state(),
       ...(team ? { team } : {}),
@@ -454,6 +455,7 @@ export class Game extends CityHost {
     const { player } = snapshot;
     this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
     this.crime.restore(snapshot.crime);
+    this.crime.thieving.restore(snapshot.thieving);
     for (const pose of snapshot.vehicles) {
       const vehicle = pose.stolen ? fleet.byId(pose.id) : undefined;
       if (vehicle && !this.ownCar(vehicle)) this.crime.markTaken(vehicle);
@@ -775,6 +777,17 @@ export class Game extends CityHost {
     return { ...this.playerStats };
   }
 
+  get thievingXp(): number {
+    return this.crime.thieving.xp;
+  }
+
+  /** Sets the Thieving level from the Sandbox tab, at the start of that level's XP. */
+  editThieving(level: number): boolean {
+    if (!this.rules.canEditStats) return false;
+    this.crime.thieving.setLevel(level);
+    return true;
+  }
+
   /** The player's career for the hall of fame board: home runs, the longest one and each stat. */
   private careerRows(): [string, string][] {
     return [
@@ -1024,9 +1037,11 @@ export class Game extends CityHost {
       gunReady: this.gunReady,
       steal: this.canSteal,
       gameReminder: this.schedule.reminder(this.ballpark.gameOn && this.ballpark.scheduledKind !== null),
+      thievingToast: this.crime.thieving.toast,
+      thievingToastId: this.crime.thieving.toastId,
     };
     const { wanted } = status;
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${status.gunReady}:${status.steal}:${status.gameReminder}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${wanted?.respondIn}:${status.gunReady}:${status.steal}:${status.gameReminder}:${status.thievingToastId}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);

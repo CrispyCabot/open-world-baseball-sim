@@ -1,4 +1,5 @@
 import {
+  ESCAPE_XP_PER_STAR,
   GETAWAY_CAR_SHARE,
   JEWELRY_ALARM,
   SHOT_HEAT,
@@ -9,8 +10,11 @@ import {
   WANTED_THRESHOLDS,
   bailFor,
   cooledHeat,
+  fenceXp,
   formatMoney,
+  loseAfterSeconds,
   officersFor,
+  policeResponseSeconds,
   wantedLevel,
   type CrimeState,
   type LootItem,
@@ -51,6 +55,7 @@ import type { PoliceTarget } from './PoliceTarget.js';
 import type { PoliceWorld } from './PoliceWorld.js';
 import type { SearchArea } from './SearchArea.js';
 import type { StationSpot } from './StationSpot.js';
+import { Thieving } from './Thieving.js';
 import type { WantedStatus } from './WantedStatus.js';
 import { POLICE } from './tuning.js';
 
@@ -92,6 +97,7 @@ interface Whereabouts {
 export class Crime {
   readonly group = new THREE.Group();
   readonly gun = new Gun();
+  readonly thieving = new Thieving();
   /** Called when a crime screen should open. */
   onOpen: () => void = () => {};
   /** Called when the getaway pin comes or goes. */
@@ -115,6 +121,12 @@ export class Crime {
   onSoldParked: (vehicle: Vehicle) => void = () => {};
   private screen: CrimeScreen | null = null;
   private tip = 0;
+  /** Seconds before the police answer a chase that started from no stars; until then nobody comes and the tip waits. */
+  private response = 0;
+  /** An alarm that went off while the police were still to respond, answered once they do. */
+  private alarmCall = false;
+  /** The stars the police were after the player with when they last lost them this chase, for the escape XP. */
+  private escapedAt = 0;
   private sinceSeen = Infinity;
   /** Seconds since the police last knew where the player was, by sight or a tip; they lose the player and widen the search with it. */
   private sinceKnown = 0;
@@ -248,7 +260,11 @@ export class Crime {
     this.heat += heat;
     this.tip = POLICE.tipSeconds;
     this.cooling = 0;
-    if (this.level > before) this.announce(`Wanted: ${stars(this.level)}. ${officersFor(this.level) === 1 ? 'An officer is' : `${officersFor(this.level)} officers are`} on the way`);
+    if (before === 0 && this.level > 0 && this.police) this.response = policeResponseSeconds(this.thieving.level);
+    if (this.level <= before) return;
+    const officers = officersFor(this.level);
+    const delay = this.response > 0 ? ` in ${Math.ceil(this.response)} s` : '';
+    this.announce(`Wanted: ${stars(this.level)}. ${officers === 1 ? 'An officer is' : `${officers} officers are`} on the way${delay}`);
   }
 
   /** Something taken off a store shelf: it goes in the pockets and its shelf price goes on the heat, more for jewelry. */
@@ -268,12 +284,25 @@ export class Crime {
     this.tip = Math.max(this.tip, POLICE.alarm.tipSeconds);
     if (this.alarm <= 0) {
       this.announce('The alarm is going off. Police are on their way');
-      this.police?.call(officersFor(this.level), this.here.x, this.here.z, this.level);
-      this.police?.rush(POLICE.alarm.units, this.here, this.world);
+      if (this.response > 0) this.alarmCall = true;
+      else this.answerAlarm();
       this.alarmSound?.stop();
       this.alarmSound = audio.loop('pursuit.alarm', { at: { x: this.here.x, z: this.here.z } });
     }
     this.alarm = POLICE.alarm.rings;
+  }
+
+  private answerAlarm() {
+    this.police?.call(officersFor(this.level), this.here.x, this.here.z, this.level);
+    this.police?.rush(POLICE.alarm.units, this.here, this.world);
+  }
+
+  /** The response delay is over: officers come out, the tip starts and an alarm waiting on them gets its patrols. */
+  private respond() {
+    audio.play('pursuit.radio');
+    this.announce('Dispatch has the call: the police are responding');
+    if (this.alarmCall) this.answerAlarm();
+    this.alarmCall = false;
   }
 
   private silenceAlarm() {
@@ -322,20 +351,30 @@ export class Crime {
       this.tasing += dt;
       return this.tasing >= POLICE.taseFreeze;
     }
-    this.tip = Math.max(0, this.tip - dt);
-    this.sinceSeen = police.seeing ? 0 : this.sinceSeen + dt;
-    const live = police.seeing || this.tip > 0;
-    this.sinceKnown = live ? 0 : this.sinceKnown + dt;
+    if (this.response > 0) {
+      this.response = Math.max(0, this.response - dt);
+      if (this.response === 0) this.respond();
+    }
+    const waiting = this.response > 0;
+    if (!waiting) this.tip = Math.max(0, this.tip - dt);
+    const seeing = !waiting && police.seeing;
+    this.sinceSeen = seeing ? 0 : this.sinceSeen + dt;
+    const live = !waiting && (seeing || this.tip > 0);
+    this.sinceKnown = live || waiting ? 0 : this.sinceKnown + dt;
     if (live) {
       this.known.x = me.x;
       this.known.z = me.z;
     }
-    if (me.home && me.home !== this.wasHome && this.level > 0 && (this.sinceSeen < POLICE.seenGoingIn || this.tip > 0)) this.watched = me.home;
+    if (me.home && me.home !== this.wasHome && this.level > 0 && !waiting && (this.sinceSeen < POLICE.seenGoingIn || this.tip > 0)) this.watched = me.home;
     if (this.watched && me.home !== this.watched && this.lost) this.watched = null;
     this.wasHome = me.home;
+    if (this.level > this.escapedAt && this.lost) {
+      this.thieving.gain(ESCAPE_XP_PER_STAR * (this.level - this.escapedAt));
+      this.escapedAt = this.level;
+    }
     this.coolOff(dt, me.x, me.z);
     this.showGetaway(me.x, me.z);
-    if (this.level > 0) police.call(officersFor(this.level), me.x, me.z, this.level);
+    if (this.level > 0 && !waiting) police.call(officersFor(this.level), me.x, me.z, this.level);
     if (police.active) {
       const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live, hidden: me.indoors || me.home !== null };
       if (police.update(dt, target, this.search(), this.world) && !me.vehicle) {
@@ -374,14 +413,13 @@ export class Crime {
     if (vehicle.speed > cap) vehicle.speed = Math.max(cap, vehicle.speed - FLAT_DRAG * dt);
   }
 
-  /** Seconds out of sight before the police lose the player, longer at high wanted levels. */
+  /** Seconds out of sight before the police lose the player, shorter the higher the Thieving level. */
   private get loseAfter(): number {
-    const steps = POLICE.loseAfter;
-    return steps[Math.min(steps.length, Math.max(1, this.level)) - 1] ?? 30;
+    return loseAfterSeconds(this.thieving.level);
   }
 
   private get lost(): boolean {
-    return this.tip <= 0 && this.sinceKnown >= this.loseAfter;
+    return this.response <= 0 && this.tip <= 0 && this.sinceKnown >= this.loseAfter;
   }
 
   private get coolSeconds(): number {
@@ -429,19 +467,21 @@ export class Crime {
   /** The search area for the minimap, only while officers are out looking for a player they have lost sight of. */
   searchArea(): SearchArea | null {
     const police = this.police;
-    if (!police?.active || this.jail || this.level === 0 || police.seeing || this.tip > 0) return null;
+    if (!police?.active || this.jail || this.level === 0 || this.response > 0 || police.seeing || this.tip > 0) return null;
     return this.search();
   }
 
   status(): WantedStatus | null {
-    if (this.jail) return { level: this.jail.level, state: 'jail', lieLow: 0, coolIn: 0 };
+    const none = { lieLow: 0, coolIn: 0, respondIn: 0 };
+    if (this.jail) return { ...none, level: this.jail.level, state: 'jail' };
     const level = this.level;
     if (level === 0) return null;
-    if (this.tasing >= 0) return { level, state: 'tased', lieLow: 0, coolIn: 0 };
+    if (this.tasing >= 0) return { ...none, level, state: 'tased' };
+    if (this.response > 0) return { ...none, level, state: 'responding', respondIn: Math.ceil(this.response) };
     const seen = this.police?.seeing || this.tip > 0;
-    if (seen) return { level, state: 'spotted', lieLow: 0, coolIn: 0 };
-    if (this.lost) return { level, state: 'cooling', lieLow: 0, coolIn: Math.max(1, Math.ceil(this.coolSeconds - this.cooling)) };
-    return { level, state: this.watched ? 'watched' : 'searching', lieLow: Math.ceil(this.loseAfter - this.sinceKnown), coolIn: 0 };
+    if (seen) return { ...none, level, state: 'spotted' };
+    if (this.lost) return { ...none, level, state: 'cooling', coolIn: Math.max(1, Math.ceil(this.coolSeconds - this.cooling)) };
+    return { ...none, level, state: this.watched ? 'watched' : 'searching', lieLow: Math.ceil(this.loseAfter - this.sinceKnown) };
   }
 
   /** Fires the gun from the player along a ground direction; a hit knocks an officer down or damages their car. */
@@ -486,6 +526,9 @@ export class Crime {
     this.silenceAlarm();
     this.heat = 0;
     this.tip = 0;
+    this.response = 0;
+    this.alarmCall = false;
+    this.escapedAt = 0;
     this.sinceSeen = Infinity;
     this.cooling = 0;
     this.watched = null;
@@ -564,6 +607,7 @@ export class Crime {
     const getaway = this.getaway.reaches(vehicle.x, vehicle.z, true);
     const pay = Math.round(value * (getaway ? GETAWAY_CAR_SHARE : SKETCHY_SHOP.carShare));
     this.economy.money += pay;
+    this.thieving.gain(fenceXp(value));
     if (this.loose.delete(vehicle)) vehicle.dispose();
     else if (this.taken.delete(vehicle)) this.onSoldParked(vehicle);
     if (getaway) this.vanish(vehicle.x, vehicle.z, `The contact took the ${vehicle.spec.name} off your hands for ${formatMoney(pay)} and made a few calls. Nobody is looking for you now`);
@@ -585,6 +629,7 @@ export class Crime {
 
   private phoneReason(): string {
     if (this.level === 0) return 'Nobody is after you. The fixer only takes calls when the police are';
+    if (this.response > 0) return 'The police have not even turned up yet. They have to lose you before the fixer can help';
     if (this.watched) return 'The police saw you come in here. Get out and lose them before you call';
     if (this.police?.seeing) return 'An officer can see you. Lose them first';
     if (this.tip > 0) return 'Witnesses are still telling the police where you are. Lie low first';
@@ -637,12 +682,14 @@ export class Crime {
         const pay = Math.round(item.value * SKETCHY_SHOP.itemShare);
         this.loot.splice(index, 1);
         this.economy.money += pay;
+        this.thieving.gain(fenceXp(item.value));
         return note(`Sold the ${item.name.toLowerCase()} for ${formatMoney(pay)}`);
       }
       case 'sellAllLoot': {
         if (!this.loot.length) return note('Your pockets are empty');
         const pay = this.loot.reduce((sum, item) => sum + Math.round(item.value * SKETCHY_SHOP.itemShare), 0);
         const count = this.loot.length;
+        this.thieving.gain(this.loot.reduce((sum, item) => sum + fenceXp(item.value), 0));
         this.loot = [];
         this.economy.money += pay;
         return note(`Sold ${count} item${count === 1 ? '' : 's'} for ${formatMoney(pay)}`);
@@ -681,6 +728,9 @@ export class Crime {
     this.loot = saved.loot.map((item) => ({ ...item }));
     this.ownsGun = saved.gun;
     this.jail = saved.jail ? { ...saved.jail } : null;
+    this.response = 0;
+    this.alarmCall = false;
+    this.escapedAt = 0;
     if (this.heat > 0) this.tip = POLICE.tipSeconds;
     if (this.jail) this.screen = 'jail';
   }

@@ -1,14 +1,22 @@
 import {
   BAIL_SHARES,
+  ESCAPE_XP_PER_STAR,
   GETAWAY_CAR_SHARE,
   JEWELRY_ALARM,
+  MAX_THIEVING_LEVEL,
+  MIN_THIEVING_LEVEL,
   OFFICERS_BY_LEVEL,
   SHOT_HEAT,
   SKETCHY_SHOP,
   STOLEN_VEHICLE_VALUES,
+  STORE_ITEMS,
+  THIEVING_XP,
   WANTED_LEVELS,
   WANTED_THRESHOLDS,
+  fenceXp,
   formatMoney,
+  loseAfterSeconds,
+  policeResponseSeconds,
 } from '@owbs/shared';
 import { POLICE_CAR } from '../../game/crime/policeCar.js';
 import { POLICE } from '../../game/crime/tuning.js';
@@ -26,13 +34,21 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
   const cars = Object.entries(STOLEN_VEHICLE_VALUES).sort((a, b) => a[1] - b[1]);
   const cooledFromTop = POLICE.coolOff.reduce((sum, seconds) => sum + seconds, 0);
   const { roadblock, helicopter, alarm } = POLICE;
-  const loseAfter = (level: number) => POLICE.loseAfter[level - 1] ?? 0;
+  const skill = Array.from({ length: MAX_THIEVING_LEVEL - MIN_THIEVING_LEVEL + 1 }, (_, index) => MIN_THIEVING_LEVEL + index);
+  const response = (level: number) => {
+    const seconds = policeResponseSeconds(level);
+    return seconds > 0 ? `After ${seconds} s` : 'At once';
+  };
+  const lose = `${duration(loseAfterSeconds(MIN_THIEVING_LEVEL))} at Thieving level ${MIN_THIEVING_LEVEL}, down to ${duration(loseAfterSeconds(MAX_THIEVING_LEVEL))} at level ${MAX_THIEVING_LEVEL}`;
+  const shelf = [STORE_ITEMS.grocery[0], STORE_ITEMS.glove[0], STORE_ITEMS.jewelry.at(-1)].flatMap((item) => (item ? [[item.name, item.price] as const] : []));
+  const street = (['sedan', 'semiTrailer'] as const).map((kind) => [vehicleSpec(kind).name.replace(/^./, (first) => first.toUpperCase()), STOLEN_VEHICLE_VALUES[kind]] as const);
+  const fenced = [...shelf, ...street];
   return {
     id: 'crime',
     title: 'Crime and the police',
     group: 'City',
     summary: 'Shoplifting and stealing cars, the wanted level and how it cools off, the police, the fixer on your phone, the getaway spot, the Sketchy Shop and jail.',
-    keywords: ['crime', 'steal', 'shoplift', 'theft', 'parked car', 'tow truck', 'police', 'cop', 'wanted', 'stars', 'heat', 'cool', 'cooling', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'getaway', 'contact', 'search', 'hide', 'night', 'carjack', 'escape', 'roadblock', 'spikes', 'spike strip', 'helicopter', 'alarm', 'jewelry', 'patrol', 'chase', 'pursuit'],
+    keywords: ['thieving', 'skill', 'xp', 'response', 'crime', 'steal', 'shoplift', 'theft', 'parked car', 'tow truck', 'police', 'cop', 'wanted', 'stars', 'heat', 'cool', 'cooling', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'getaway', 'contact', 'search', 'hide', 'night', 'carjack', 'escape', 'roadblock', 'spikes', 'spike strip', 'helicopter', 'alarm', 'jewelry', 'patrol', 'chase', 'pursuit'],
     sections: [
       {
         title: 'Stealing',
@@ -42,7 +58,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
             `Showroom cars: at the dealership, press ${steal} beside a car on the floor. It waits at the exit bay like a bought one and you drive straight off in it.`,
             `Carjacking: stand in the way of a car in traffic and it stops for you; while it is stopped or crawling, step up to its cab and press ${use}. You take the wheel and drive off. A tow truck with an empty bed can be taken the same way.`,
             `Parked cars: every car parked at the curbs belongs to someone else, so driving one off is a theft and its value goes on the heat. Getting back into a car you already stole is not a new crime. Your own cars (the starter car, cars bought at the dealership, the super car once it is yours, and any car you have parked in your garage) are never stolen.`,
-            `Jewelry stores are alarmed. Everything taken from one counts ${JEWELRY_ALARM.heatMultiplier} times its shelf price on your heat, and the first piece sets you to at least ${JEWELRY_ALARM.minimumLevel} stars. The bell rings for ${duration(alarm.rings)}, ${alarm.units} patrol cars nearby answer it at once, and it tells the police where you are for ${duration(alarm.tipSeconds)} after each piece, however well you hide.`,
+            `Jewelry stores are alarmed. Everything taken from one counts ${JEWELRY_ALARM.heatMultiplier} times its shelf price on your heat, and the first piece sets you to at least ${JEWELRY_ALARM.minimumLevel} stars. The bell rings for ${duration(alarm.rings)}, ${alarm.units} patrol cars nearby answer it the moment the police respond (see Thieving below), and it tells the police where you are for ${duration(alarm.tipSeconds)} after each piece, however well you hide, counted from when they respond.`,
           ),
           text(`A car stolen out of traffic or a showroom is not saved, and one you leave more than a few blocks behind is towed; loading a game while in one puts you on foot where it was. A stolen parked car stays where you leave it and is saved as stolen. Either kind sells at the Sketchy Shop and the getaway spot. Park a stolen car in your own garage and it becomes yours and is no longer stolen, but the heat you already earned stays until it cools off.`),
           table(['Vehicle', 'Value'], [...cars.map(([kind, value]) => [vehicleSpec(kind as Parameters<typeof vehicleSpec>[0]).name, formatMoney(value)]), ['Showroom cars', 'Their sticker price']]),
@@ -53,13 +69,12 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         blocks: [
           text(`Every crime adds its value to your heat, and crimes stack: an apple and then a getaway car is the price of both. Every shot that hits an officer or a police car adds ${formatMoney(SHOT_HEAT)} more. Heat sets your wanted level, up to ${WANTED_LEVELS} stars, shown at the top of the screen; the level sets how many officers come for you.`),
           table(
-            ['Stars', 'Heat from', 'Officers', 'Roadblocks', 'Lost after', 'Bail', 'Cools off in'],
+            ['Stars', 'Heat from', 'Officers', 'Roadblocks', 'Bail', 'Cools off in'],
             levels.map((level) => [
               level,
               formatMoney(WANTED_THRESHOLDS[level - 1] ?? 0),
               OFFICERS_BY_LEVEL[level] ?? 0,
               level >= roadblock.stars ? (roadblock.byLevel[level] ?? 0) : 0,
-              duration(loseAfter(level)),
               percent(BAIL_SHARES[level] ?? 0),
               duration(POLICE.coolOff[level - 1] ?? 0),
             ]),
@@ -73,15 +88,33 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         title: 'The police',
         blocks: [
           list(
-            `There is one police station in the city, with a blue pin on the minimap and the city map. When you are wanted, officers walk out of it one by one, ${duration(POLICE.dispatchGap)} apart, get into their cars and drive to you along the roads. From ${POLICE.patrolStars} stars only the first ${POLICE.fromStation} come from the station: the rest are patrols already on the road, turning up ${POLICE.patrolNear} to ${POLICE.patrolFar} m from you, out of sight, one every ${duration(POLICE.patrolGap)}. They only exist while you are wanted.`,
+            `There is one police station in the city, with a blue pin on the minimap and the city map. A crime that makes you wanted from no stars takes the police a while to answer, set by your Thieving level (see below): the stars show at once with Police on the way and a countdown, but nobody comes out, no patrol joins and no witness tip or sighting counts until it ends. A crime while they are already after you adds no new wait. When they respond, officers walk out of it one by one, ${duration(POLICE.dispatchGap)} apart, get into their cars and drive to you along the roads. From ${POLICE.patrolStars} stars only the first ${POLICE.fromStation} come from the station: the rest are patrols already on the road, turning up ${POLICE.patrolNear} to ${POLICE.patrolFar} m from you, out of sight, one every ${duration(POLICE.patrolGap)}. They only exist while you are wanted.`,
             `They work together. While they know where you are, the ${POLICE.chasers} nearest cars chase you, coming up on either side rather than piling into each other; the others read where you are heading along the roads and race for the crossings ahead of you, straight on and down the side roads, and wait there to ram you as you arrive.`,
             `Police cars top out at ${mph(POLICE_CAR.maxSpeed)} and are ${POLICE_CAR.toughness} times as tough as an ordinary car, so they ram you to wreck your car and get you out of it. They flash red and blue and show on the minimap.`,
             `Once you are on foot and close, an officer gets out and runs at you, and so does one who can see you but would have a long way round by road. Officers on foot fan out to close in from different sides. If one touches you, you are tased and arrested ${duration(POLICE.taseFreeze)} later.`,
             `From ${roadblock.stars} stars they put up roadblocks (see the table for how many at once, one every ${duration(roadblock.gap)} at most): two cruisers angled across the road ${roadblock.near} to ${roadblock.far} m ahead of you, out of your sight, with their officers standing behind and a spike strip across the whole road in front. A police radio crackles when one goes up. While they have lost you, they block the roads out of the search area instead. You can ram through, but a cruiser is heavy and tough, and the spikes do ${roadblock.spikeDamage} damage, make the car slide and leave it at ${percent(roadblock.flatSpeed)} of its top speed until a mechanic repairs it. Stop near one on foot and its officers come for you; get past it and they join the chase.`,
             `At ${helicopter.stars} stars a helicopter joins in. It flies over where the police think you are at up to ${mph(helicopter.speed)} and its spotlight, ${helicopter.beam} m across, sees you through anything but a roof: get indoors or outrun it.`,
-            `Officers see up to ${POLICE.sight} m by day and ${POLICE.nightSight} m at night, but not through buildings or vehicles. For ${duration(POLICE.tipSeconds)} after each crime, witnesses keep telling them where you are wherever you hide.`,
+            `Officers see up to ${POLICE.sight} m by day and ${POLICE.nightSight} m at night, but not through buildings or vehicles. For ${duration(POLICE.tipSeconds)} after each crime, or after the police respond if they had not yet, witnesses keep telling them where you are wherever you hide.`,
             `Once they do not know where you are, they search round the last place they did. The minimap shows that search area as a red circle, reaching ${POLICE.searchStart} m from that spot at first and ${POLICE.searchGrowth} m further every second after, up to ${POLICE.searchMax} m, so the longer you stay hidden the thinner they are spread. Half of them sweep it and the rest wait at the crossings round its edge, the way you were heading first. The safest place to lie low is outside it.`,
-            `Once no officer has seen you and no witness tip has run for the time in the table (${duration(loseAfter(1))} at one star, ${duration(loseAfter(WANTED_LEVELS))} at ${WANTED_LEVELS}), they have lost you. The stars read Searching, with a countdown, while they look, and Cooling off, with a countdown to the next star coming off, once they have lost you.`,
+            `Once no officer has seen you and no witness tip has run for long enough (${lose}, the same at every star count), they have lost you. The stars read Searching, with a countdown, while they look, and Cooling off, with a countdown to the next star coming off, once they have lost you.`,
+          ),
+        ],
+      },
+      {
+        title: 'Thieving',
+        blocks: [
+          text(
+            `Thieving is a skill from level ${MIN_THIEVING_LEVEL}, where everyone starts, to ${MAX_THIEVING_LEVEL}. The higher it is, the longer the police take to answer a crime that starts a chase and the sooner they lose you once you are out of sight. The pause menu's Stats tab shows your level and how far you are to the next; a toast says when it goes up.`,
+          ),
+          list(
+            'Fencing: every stolen item sold at the Sketchy Shop, and every stolen car sold there or handed to the getaway contact, earns XP: the square root of its value, rounded, so big jobs pay more without dwarfing small ones.',
+            `Losing the police: the first time they lose you in a chase earns ${ESCAPE_XP_PER_STAR} XP for each star you had. Lose them again later in the same chase with more stars than before and the extra stars earn it too.`,
+            'Nothing is earned for loot taken off you in an arrest, or for a stolen car you keep.',
+          ),
+          table(['Stolen', 'Value', 'Fencing XP'], fenced.map(([name, value]) => [name, formatMoney(value), fenceXp(value)])),
+          table(
+            ['Level', 'XP from', 'Police respond', 'Lost after'],
+            skill.map((level) => [level, (THIEVING_XP[level - 1] ?? 0).toLocaleString('en-US'), response(level), `${loseAfterSeconds(level)} s`]),
           ),
         ],
       },
@@ -90,7 +123,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         blocks: [
           text(`If you own a home, the quickest way to clear your stars is to get home undetected and call the fixer from the phone on the coffee table in your living room (press ${use} beside it). The call is free. Undetected means all of these:`),
           list(
-            `No officer has seen you and no witness tip has run for the time in the table above, ${duration(loseAfter(1))} to ${duration(loseAfter(WANTED_LEVELS))} by your stars.`,
+            `No officer has seen you and no witness tip has run for ${lose}.`,
             `The police did not see you go in. Go into a home while seen, or within ${duration(POLICE.seenGoingIn)} of being seen, and they watch it: you have to leave, lose them and come back.`,
           ),
           text('The stars are gone at once; the officers still out drive off.'),
@@ -132,6 +165,6 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         ],
       },
     ],
-    related: ['homes', 'money', 'city', 'driving', 'crashes', 'dealership'],
+    related: ['homes', 'money', 'city', 'driving', 'crashes', 'dealership', 'stats'],
   };
 }

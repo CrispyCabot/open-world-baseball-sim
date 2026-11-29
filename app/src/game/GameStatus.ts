@@ -28,4 +28,7 @@ export interface GameStatus {
   steal: boolean;
   /** The next booked game a few hours ahead or open now, as a line, or null. */
   gameReminder: string | null;
+  /** The last Thieving level up, shown as a toast each time thievingToastId changes. */
+  thievingToast: string;
+  thievingToastId: number;
 }

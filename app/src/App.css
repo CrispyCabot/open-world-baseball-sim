@@ -2234,6 +2234,10 @@ body {
   color: #8fe3a5;
 }
 
+.game__wanted--responding .game__wanted-label {
+  color: #f2c14e;
+}
+
 @keyframes wanted-fade {
   50% {
     opacity: 0.15;

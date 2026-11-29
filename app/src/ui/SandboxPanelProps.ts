@@ -4,7 +4,9 @@ import type { GameClock } from '../game/time/GameClock.js';
 
 export interface SandboxPanelProps {
   stats: PlayerStats;
+  thievingXp: number;
   onStatChange: (stat: Stat, value: number) => void;
+  onThievingChange: (level: number) => void;
   clock: GameClock;
   onAutomaticTimeChange: (automatic: boolean) => boolean;
   plotSale: () => PlotSale;

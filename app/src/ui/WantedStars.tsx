@@ -4,6 +4,7 @@ import type { WantedStarsProps } from './WantedStarsProps.js';
 const STAR = 'M12 2.5l2.9 6.1l6.6.8l-4.9 4.6l1.3 6.6L12 17.3l-5.9 3.3l1.3-6.6l-4.9-4.6l6.6-.8Z';
 
 const STATES = {
+  responding: 'Police on the way',
   spotted: 'Spotted',
   searching: 'Searching',
   watched: 'They saw you go in',
@@ -13,6 +14,7 @@ const STATES = {
 } as const;
 
 function describe(wanted: WantedStarsProps['wanted']): string {
+  if (wanted.state === 'responding' && wanted.respondIn > 0) return `${STATES.responding}, ${wanted.respondIn} s`;
   if (wanted.state === 'cooling' && wanted.coolIn > 0) return `Cooling off, ${wanted.coolIn} s`;
   if ((wanted.state === 'searching' || wanted.state === 'watched') && wanted.lieLow > 0) return `${STATES[wanted.state]}, ${wanted.lieLow} s`;
   return STATES[wanted.state];

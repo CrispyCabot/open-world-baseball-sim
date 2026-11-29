@@ -112,6 +112,7 @@ export function App() {
   const [training, setTraining] = useState<TrainingHud | null>(null);
   const [statToast, setStatToast] = useState('');
   const [statValues, setStatValues] = useState<PlayerStats | null>(null);
+  const [thievingXp, setThievingXp] = useState(0);
   const [manage, setManage] = useState<ManagementView | null>(null);
   const [manageNote, setManageNote] = useState('');
   const [storeId, setStoreId] = useState(0);
@@ -300,13 +301,33 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [statToastId]);
 
+  const thievingToastId = status?.thievingToastId ?? 0;
+  const pendingThieving = useRef('');
   useEffect(() => {
-    if (mode === 'paused' && (tab === 'stats' || tab === 'sandbox') && game) setStatValues(game.statValues());
+    if (thievingToastId && status) pendingThieving.current = status.thievingToast;
+  }, [thievingToastId]);
+  useEffect(() => {
+    if (mode !== 'playing' || !pendingThieving.current) return;
+    setStatToast(pendingThieving.current);
+    pendingThieving.current = '';
+    const timer = window.setTimeout(() => setStatToast(''), 3200);
+    return () => window.clearTimeout(timer);
+  }, [mode, thievingToastId]);
+
+  useEffect(() => {
+    if (mode !== 'paused' || (tab !== 'stats' && tab !== 'sandbox') || !game) return;
+    setStatValues(game.statValues());
+    setThievingXp(game.thievingXp);
   }, [mode, tab, game]);
 
   const changeStat = (stat: Stat, value: number) => {
     if (!game?.editStat(stat, value)) return;
     setStatValues(game.statValues());
+  };
+
+  const changeThieving = (level: number) => {
+    if (!game?.editThieving(level)) return;
+    setThievingXp(game.thievingXp);
   };
 
   const manageId = park?.manageId ?? 0;
@@ -690,7 +711,7 @@ export function App() {
     : ['game', 'profiles', 'controls', 'stats', 'schedule', 'sound', 'wiki'];
   const statsHint = rules.canEditStats
     ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
-    : 'In a Standard game stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
+    : 'In a Standard game the baseball stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
   const signedIn = account.status === 'signed-in';
 
   return (
@@ -952,9 +973,9 @@ export function App() {
               />
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
-            {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
+            {tab === 'stats' && statValues && <StatsPanel stats={statValues} thievingXp={thievingXp} editable={false} hint={statsHint} onChange={changeStat} onThievingChange={changeThieving} />}
             {tab === 'sandbox' && rules.sandboxSettings && statValues && (
-              <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)}
+              <SandboxPanel stats={statValues} thievingXp={thievingXp} onStatChange={changeStat} onThievingChange={changeThieving} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)}
                 plotSale={() => game.plotSale()}
                 onBuyAllPlots={() => {
                   const before = game.economy.money;

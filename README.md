@@ -161,9 +161,13 @@ station. Lose them and the stars cool off one at a time, with the search area a
 red circle on the minimap; to clear them at once for free, call the fixer from
 your living room phone or, with no home, meet the contact at the getaway spot
 that appears on the map. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
-that knocks officers down and shoots out police cars, for more heat. A new
+that knocks officers down and shoots out police cars, for more heat. The
+Thieving skill (level 1 to 10, shown in the Stats tab) grows with XP from fencing
+stolen goods and cars and from losing the police: at level 1 the police respond at
+once and take 120 s out of sight to lose, at level 10 they take 20 s to respond and
+only 30 s to lose. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
-Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
+Sandbox tab to the pause menu (set stats and Thieving there) and has the super car ready to drive
 (parked by the spawn, and free at the dealership);
 Standard starts with $15,000, earns from stores and the pizza job, raises stats only
 by training and sells the super car for $400,000 only at the dealership. Older saves load as Sandbox. Playing

@@ -7,7 +7,7 @@ import { StatsPanel } from './StatsPanel.js';
 import { TimeAccelerator } from './TimeAccelerator.js';
 
 /** The pause menu's Sandbox tab, shown only in a mode with `sandboxSettings`; each setting is its own section. */
-export function SandboxPanel({ stats, onStatChange, clock, onAutomaticTimeChange, plotSale, onBuyAllPlots, momentum, onMomentumChange }: SandboxPanelProps) {
+export function SandboxPanel({ stats, thievingXp, onStatChange, onThievingChange, clock, onAutomaticTimeChange, plotSale, onBuyAllPlots, momentum, onMomentumChange }: SandboxPanelProps) {
   const [automatic, setAutomatic] = useState(clock.automatic);
   const changeAutomatic = (on: boolean) => {
     if (onAutomaticTimeChange(on)) setAutomatic(clock.automatic);
@@ -16,7 +16,7 @@ export function SandboxPanel({ stats, onStatChange, clock, onAutomaticTimeChange
     <div className="menu__sections">
       <section className="menu__section">
         <h3 className="menu__section-title">Stats</h3>
-        <StatsPanel stats={stats} editable hint="Set a stat to try it out; training still raises it from there." onChange={onStatChange} />
+        <StatsPanel stats={stats} thievingXp={thievingXp} editable hint="Set a stat to try it out; training and crime still raise it from there." onChange={onStatChange} onThievingChange={onThievingChange} />
       </section>
       <section className="menu__section">
         <h3 className="menu__section-title">Day and night</h3>
