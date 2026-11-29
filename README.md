@@ -22,8 +22,10 @@ pitching, training or at the board); in the field a dive leaps and recovers
 fast enough to throw, and a jump reaches with the glove over your head. Use starts the next attempt. Pitching practice puts you
 on the mound against a bot batter: pick a 4-seam fastball, sinker, curveball,
 slider or changeup, hold left click to build power (the aim jumps off your spot
-when you press, so steer it back before you let go) and work the count through
-walks, strikeouts and hits on a small scoreboard. One Purchase
+when you press, so steer it back before you let go; the meter peaks and then
+falls, faster at higher difficulty, and the pitch goes by itself soon after) and work the count through
+walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
+batted ball playing out and goes straight to the next pitch). One Purchase
 practice time option buys minutes for any practice. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
