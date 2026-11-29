@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import type { Vehicle } from '../vehicles/Vehicle.js';
 import type { Officer } from './Officer.js';
 import { POLICE } from './tuning.js';
@@ -109,6 +110,8 @@ export class Gun {
     const ex = from.x + dx * end;
     const ez = from.z + dz * end;
     if (hit && !clear(from.x, from.z, ex, ez)) hit = null;
+    audio.play('police.gunshot', { at: from });
+    if (hit?.car) audio.play('police.bulletHit', { at: { x: ex, z: ez } });
     this.positions.set([from.x + dx * 0.4, from.y, from.z + dz * 0.4, ex, from.y - 0.2, ez]);
     this.tracer.geometry.getAttribute('position').needsUpdate = true;
     this.tracer.geometry.computeBoundingSphere();

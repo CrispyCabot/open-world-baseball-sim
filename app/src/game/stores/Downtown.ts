@@ -36,6 +36,7 @@ import {
   type LootItem,
 } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import { bake, collapse } from '../bake.js';
 import { hashString } from '../buildings/hash.js';
 import { Decor } from '../city/Decor.js';
@@ -1059,6 +1060,7 @@ export class Downtown {
     this.cars.push({ model, color: paint, look: { ...DEFAULT_CAR_LOOK } });
     this.carVehicles.push(vehicle);
     this.pending.enter = vehicle;
+    audio.play('vehicles.showroomRev');
     this.announce(`The ${CAR_STATS[model].name} is yours. Drive it out the door`);
     return { note: '', close: true };
   }
@@ -1079,6 +1081,7 @@ export class Downtown {
     this.fleet.summon(vehicle, spot.x, spot.z, front.plan.frame.heading + bay.heading);
     if (vehicle.wrecked || vehicle.damage > 0) vehicle.repair();
     this.pending.enter = vehicle;
+    audio.play('vehicles.showroomRev');
     this.announce(`The ${vehicle.spec.name} is ${free ? 'all yours' : 'yours'}. Drive it out the door`);
     return { note: '', close: true };
   }
@@ -1106,6 +1109,7 @@ export class Downtown {
     this.fleet.wake(vehicle);
     vehicle.setPose(spot.x, spot.z, loaded.plan.frame.heading + bay.heading);
     vehicle.repair();
+    audio.play('vehicles.wrench');
     this.announce(`The ${vehicle.spec.name} is rebuilt and waiting in the bay`);
     return { note: '', close: true };
   }
@@ -1118,6 +1122,7 @@ export class Downtown {
     if (price <= 0) return { note: 'Nothing to fix', close: false };
     if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for the repair`, close: false };
     vehicle.repair();
+    audio.play('vehicles.wrench');
     this.announce(`The ${vehicle.spec.name} is good as new`);
     return { note: `Fixed for ${formatMoney(price)}`, close: true };
   }

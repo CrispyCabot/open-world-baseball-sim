@@ -338,6 +338,66 @@ distance and the buses do the rest; the limiter is a safety net, not a mixer.
   as "You need", "Not enough", "... first", "already"). Game code that refuses
   something without a note can call `audio.play('ui.denied')` itself.
 
+### Vehicle, crash and police sounds (`sounds/vehicles.ts`)
+
+`sounds/vehicles.ts` holds every sound with wheels (`vehicles.*`) and the
+police and crime cues (`police.*`). Most are driven by
+`vehicles/VehicleSounds.ts`, which `Game.step` updates once a frame (after the
+listener is set) with a `VehicleSoundFrame`: the driven vehicle and its
+`Drive`, the ears' position, `everyone`, and the chasing police (`Crime.pilots()`
+while `Crime.status()` is set and not jail). It only listens and never changes
+a vehicle, so driving and crashes behave exactly as without sound.
+
+- Getting in (a change of `Game.driving`): `vehicles.doorOpen`, then
+  `vehicles.doorClose` and `vehicles.start` after short delays, and the engine
+  loop 1.05 s later. A car the game loads into is already running and silent.
+  Getting out: `vehicles.stop` and the doors, skipped when the vehicle blew up.
+  Door and starter pitch drop for heavy vehicles (`sqrt(1500 / mass)`).
+- Engine: one loop per character, `vehicles.engine.<sedan|suv|pickup|boxTruck|bus|semi|superCar>`
+  (`engineLoop`: a main wave at the firing note, a triangle sub an octave down,
+  a throb at the sub rate on the amplitude, band-passed noise rasp for the
+  diesels and the super car). `ENGINES` maps every `VehicleKind` to its loop,
+  how far the pitch climbs over a gear (`revs`) and how many gears it pretends
+  to have: the vehicles have no gears, so `VehicleSounds.revs` makes them up
+  from speed over top speed (gear starts at `(n / gears) ** 1.3`, revs fall to
+  0.4 after an upshift, reverse revs to 0.75 at 8 m/s) and adds a little under
+  throttle. Pitch is `1 + rpm * revs`; volume follows throttle and rpm. Each
+  upshift under throttle plays `vehicles.shift`.
+- `vehicles.squeal` (loop, made on the first slide and then kept at 0 volume
+  when quiet, which frees its nodes): the most of sideways slip over 1.2 m/s,
+  hard braking over 9 m/s and handbrake looseness. `vehicles.boost` runs while
+  `Vehicle.boosting`. `vehicles.reverseBeep` every second while a box truck,
+  bus or semi reverses. `vehicles.lights` when the headlights key is pressed
+  while driving (`Game.lightUp`). There is no horn: every key is taken.
+- Traffic: one `vehicles.traffic` loop (ambience bus) for every moving vehicle
+  within 45 m but the driven one, weighted by closeness, speed and mass, placed
+  at their weighted middle and pitched by their pace. Parked cars are silent.
+- Fire: one `vehicles.fire` loop on the nearest burning vehicle or hulk still
+  in flames (`HULK_FIRE`, exported from `Crashes.ts`) within 60 m.
+- Sirens: `police.siren` (a sawtooth wail swinging 950 +/- 330 Hz at a random
+  0.19 to 0.25 Hz per car) on the two nearest chasing cars within 170 m; a car
+  that drops out of that set has its loop stopped.
+- Crashes (`crash/impactSounds.ts`, called at the end of `Crashes.react`): one
+  sound a frame for the hardest impact over 1.2 m/s, `vehicles.bump` up to 4,
+  `vehicles.crash` up to 9 and `vehicles.crashHeavy` (more glass and debris)
+  beyond, louder with dv and lower for heavier vehicles; with no such hit, the
+  fastest scrape over 4 m/s plays `vehicles.scrape`. `Crashes.explode` plays
+  `vehicles.explosion` (range 240 m) scaled by the blast size.
+- Police and crime call sites: `Gun.fire` plays `police.gunshot` at the muzzle
+  and `police.bulletHit` where a shot hits a police car. `Crime` plays
+  `police.taser` when an officer tases the player, `police.coolOff` when a star
+  cools off, `police.getaway` when the getaway spot opens, `police.clear` when
+  the heat is gone (the last star cooling off, the fixer, the getaway contact),
+  `police.cuffs` and `police.cellDoor` (0.9 s later) on arrest and
+  `police.cellOpen` when bail is paid.
+- `Downtown` plays `vehicles.showroomRev` when a showroom or special car is
+  bought and `vehicles.wrench` on a mechanic repair or rebuild.
+- The crime cues, the cell, the showroom rev and the wrench are on the ui bus:
+  they fire as a screen opens or while one is open, when the world buses are
+  silent. Everything else is effects, but the traffic bed, which is ambience.
+- Loop budget: at most the engine, squeal, boost, traffic, fire and two sirens,
+  so a chase at its worst holds 7 of the 10 loop slots; usually 2 or 3.
+
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
 - `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,

@@ -14,6 +14,7 @@ import {
   type StreetVehicle,
 } from '@owbs/shared';
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import { bake } from '../bake.js';
 import type { BuildingRecord } from '../buildings/BuildingRecord.js';
 import { hashString } from '../buildings/hash.js';
@@ -250,6 +251,7 @@ export class Crime {
       const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live };
       if (police.update(dt, target, this.search(), this.world) && !me.vehicle) {
         this.tasing = 0;
+        audio.play('police.taser');
         this.announce('Tased!');
       }
     }
@@ -282,11 +284,13 @@ export class Crime {
     this.cooling = 0;
     this.heat = cooledHeat(this.heat);
     if (this.level > 0) {
+      audio.play('police.coolOff');
       this.announce(`The heat is cooling off: down to ${stars(this.level)}`);
       return;
     }
     this.clearHeat();
     this.police?.standDown(x, z);
+    audio.play('police.clear');
     this.announce('The heat is off. Nobody is looking for you now');
   }
 
@@ -295,6 +299,7 @@ export class Crime {
     const wanted = this.level > 0 && this.lost && !this.ownsHome();
     if (wanted && this.getaway.open(x, z)) {
       this.onPins();
+      audio.play('police.getaway');
       this.announce('You lost them. A contact can make this go away: the getaway spot is on your map');
     } else if (!wanted && this.getaway.close()) this.onPins();
   }
@@ -345,6 +350,8 @@ export class Crime {
     this.clearHeat();
     this.police?.clear();
     this.loot = [];
+    audio.play('police.cuffs');
+    audio.play('police.cellDoor', { delay: 0.9 });
     this.open('jail');
     return this.cell();
   }
@@ -372,6 +379,7 @@ export class Crime {
   private vanish(x: number, z: number, text: string) {
     this.clearHeat();
     this.police?.standDown(x, z);
+    audio.play('police.clear');
     this.announce(text);
   }
 
@@ -539,6 +547,7 @@ export class Crime {
         if (!jail) return note('You are not in jail');
         this.economy.money -= Math.min(jail.bail, Math.max(0, this.economy.money));
         this.jail = null;
+        audio.play('police.cellOpen');
         this.announce(`Paid ${formatMoney(jail.bail)} bail. You are free to go`);
         return note('', true);
       }
