@@ -24,6 +24,7 @@ import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { BarberPanel } from './ui/BarberPanel.js';
 import { CarPanel } from './ui/CarPanel.js';
+import { SaleFeed } from './ui/SaleFeed.js';
 import { StorePanel } from './ui/StorePanel.js';
 import type { StoreAction } from './game/stores/StoreAction.js';
 import type { StoreView } from './game/stores/StoreView.js';
@@ -597,6 +598,7 @@ export function App() {
       {game && touchDevice && playing && (
         <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} />
       )}
+      {playing && game && <SaleFeed listen={game.listenSales} />}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}
       {playing && call && <div className="game__call">{call}</div>}
       {playing && notice && <div className="game__notice">{notice}</div>}

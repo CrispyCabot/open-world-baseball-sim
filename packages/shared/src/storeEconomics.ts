@@ -2,11 +2,11 @@ import type { StoreEconomy } from './StoreEconomy.js';
 import { STORE_ITEMS, type StoreKind } from './stores.js';
 
 export const STORE_ECONOMY: Record<StoreKind, StoreEconomy> = {
-  grocery: { price: 12_000, slotUnits: 24, saleSeconds: 5, wholesale: 0.4 },
-  pizza: { price: 35_000, slotUnits: 12, saleSeconds: 7, wholesale: 0.35 },
-  mechanic: { price: 90_000, slotUnits: 6, saleSeconds: 30, wholesale: 0.5 },
-  bat: { price: 40_000, slotUnits: 4, saleSeconds: 38, wholesale: 0.5 },
-  glove: { price: 45_000, slotUnits: 4, saleSeconds: 40, wholesale: 0.5 },
+  grocery: { price: 12_000, slotUnits: 2, saleSeconds: 5, wholesale: 0.4 },
+  pizza: { price: 35_000, slotUnits: 2, saleSeconds: 7, wholesale: 0.35 },
+  mechanic: { price: 90_000, slotUnits: 2, saleSeconds: 30, wholesale: 0.5 },
+  bat: { price: 40_000, slotUnits: 3, saleSeconds: 38, wholesale: 0.5 },
+  glove: { price: 45_000, slotUnits: 3, saleSeconds: 40, wholesale: 0.5 },
   jewelry: { price: 240_000, slotUnits: 1, saleSeconds: 140, wholesale: 0.55 },
   car: { price: 550_000, slotUnits: 1, saleSeconds: 720, wholesale: 0.82 },
   barber: { price: 0, slotUnits: 0, saleSeconds: 60, wholesale: 0 },
@@ -32,7 +32,7 @@ export const MARKETING_SHARE = 0.03;
 export const MARKETING_SECONDS = 600;
 export const MARKETING_SPEED = 2.5;
 
-/** Stores keep trading while the game is closed, for at most this long. */
+/** Stores keep trading while the game is closed, for at most this many real seconds, at the 1x pace. */
 export const OFFLINE_CAP_SECONDS = 8 * 3600;
 
 export const PIZZA_JOB = {

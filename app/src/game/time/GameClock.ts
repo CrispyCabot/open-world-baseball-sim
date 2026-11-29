@@ -15,7 +15,7 @@ export const NIGHTFALL = 19 * 3600;
 export const START_TIME = 8 * 3600;
 
 /**
- * The one game clock. Only the clock is sped up by the time scale; physics and practice timers keep real time.
+ * The one game clock. Only the clock, and the owned stores that trade on it, are sped up by the time scale; physics and practice timers keep real time.
  * Anything that needs game time reads it here or listens for ticks.
  */
 export class GameClock {

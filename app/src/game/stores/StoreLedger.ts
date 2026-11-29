@@ -19,6 +19,7 @@ import { hashString } from '../buildings/hash.js';
 import type { StoreFrontPlan } from '../buildings/StoreFrontPlan.js';
 import type { Economy } from '../Economy.js';
 import { dealerSpec } from './carSpecs.js';
+import type { SaleListener } from './SaleListener.js';
 
 /** Stores nobody owns put out new stock about this often, each slot on its own clock. */
 const ROTATE_SECONDS = 600;
@@ -34,8 +35,9 @@ function now(): number {
 export class StoreLedger {
   readonly owned = new Map<string, OwnedStore>();
   bag: Record<string, number> = {};
-  /** Money made by sales since this was last read. */
-  earned = 0;
+  onSale: SaleListener = () => {};
+  /** The game day sales count towards; null until the clock first ticks, so a restore's catch-up keeps each store's own day. */
+  private day: number | null = null;
   private readonly fronts = new Map<string, StoreFrontPlan>();
   private readonly timers = new Map<string, number>();
   private readonly versions = new Map<string, number>();
@@ -132,9 +134,8 @@ export class StoreLedger {
   private fill(owned: OwnedStore, front: StoreFrontPlan) {
     const units = STORE_ECONOMY[front.kind].slotUnits;
     front.slots.forEach((_, slot) => {
-      if ((owned.stock[slot] ?? 0) > 0) return;
+      if ((owned.stock[slot] ?? 0) <= 0) owned.items[slot] = this.pick(front, slot, owned.restocks * 101 + slot);
       owned.stock[slot] = units;
-      owned.items[slot] = this.pick(front, slot, owned.restocks * 101 + slot);
     });
   }
 
@@ -145,7 +146,25 @@ export class StoreLedger {
     if (!ownable(front.kind)) return `${front.name} is not for sale`;
     const price = STORE_ECONOMY[front.kind].price;
     if (!this.economy.spend(price)) return `You need ${formatMoney(price)} to buy ${front.name}`;
-    const owned: OwnedStore = { id, kind: front.kind, name: front.name, tier: 0, spent: price, stock: [], items: [], restocks: 0, marketingLeft: 0, restocking: false };
+    const owned: OwnedStore = {
+      id,
+      kind: front.kind,
+      name: front.name,
+      tier: 0,
+      spent: price,
+      stock: [],
+      items: [],
+      restocks: 0,
+      marketingLeft: 0,
+      restocking: false,
+      cash: 0,
+      revenue: 0,
+      restockSpent: 0,
+      sold: 0,
+      day: this.day ?? 0,
+      dayRevenue: 0,
+      daySold: 0,
+    };
     this.fill(owned, front);
     this.owned.set(id, owned);
     this.taken.delete(id);
@@ -157,11 +176,11 @@ export class StoreLedger {
     const owned = this.owned.get(id);
     if (!owned) return 'You do not own this store';
     if (owned.restocking) return 'Wait for the delivery truck before you sell';
-    this.economy.money += owned.spent;
+    this.economy.money += owned.spent + owned.cash;
     this.owned.delete(id);
     this.timers.delete(id);
     this.touch(id);
-    return `Sold ${owned.name} for ${formatMoney(owned.spent)}`;
+    return `Sold ${owned.name} for ${formatMoney(owned.spent)}${owned.cash > 0 ? `, plus the ${formatMoney(owned.cash)} it held` : ''}`;
   }
 
   upgradePrice(id: string): number | null {
@@ -190,19 +209,33 @@ export class StoreLedger {
     return `Campaign running for ${Math.round(owned.marketingLeft / 60)} minutes`;
   }
 
-  /** Pays for a restock and marks the store as waiting for its truck. */
+  /** Pays for a restock, from the store's cash first and the rest from the player, and marks the store as waiting for its truck. */
   orderRestock(id: string): string {
     const owned = this.owned.get(id);
     if (!owned) return 'You do not own this store';
     if (owned.restocking) return 'A truck is already on its way';
     const price = this.restockPrice(id);
     if (price <= 0) return 'The shelves are already full';
-    if (!this.economy.spend(price)) return `You need ${formatMoney(price)} to restock`;
+    const fromStore = Math.min(owned.cash, price);
+    if (!this.economy.spend(price - fromStore)) return `You need ${formatMoney(price - fromStore)} more to restock`;
+    owned.cash -= fromStore;
+    owned.restockSpent += price;
     owned.restocking = true;
     return `Restock ordered for ${formatMoney(price)}. Watch for the truck out front`;
   }
 
-  /** The truck has unloaded: every empty slot fills with new stock. */
+  /** Moves the cash a store holds into the player's money. */
+  takeProfits(id: string): string {
+    const owned = this.owned.get(id);
+    if (!owned) return 'You do not own this store';
+    if (owned.cash <= 0) return 'No profits to take yet';
+    const cash = owned.cash;
+    this.economy.money += cash;
+    owned.cash = 0;
+    return `Took ${formatMoney(cash)} from ${owned.name}`;
+  }
+
+  /** The truck has unloaded: every slot is topped up, and an empty one takes new stock. */
   delivered(id: string) {
     const owned = this.owned.get(id);
     const front = this.fronts.get(id);
@@ -232,21 +265,37 @@ export class StoreLedger {
     return { item, note: `Bought the ${item.name.toLowerCase()} for ${formatMoney(price)}` };
   }
 
-  /** Sells one unit from a random filled slot of an owned store and banks the takings. */
-  private sellOne(owned: OwnedStore): boolean {
+  /** Sells one unit from a random filled slot of an owned store into the store's cash. */
+  private sellOne(owned: OwnedStore, quiet = false): boolean {
     const filled = owned.stock.map((units, slot) => (units > 0 ? slot : -1)).filter((slot) => slot >= 0);
     const slot = filled[Math.floor(Math.random() * filled.length)];
     if (slot === undefined) return false;
     const item = STORE_ITEMS[owned.kind][owned.items[slot] ?? 0];
     owned.stock[slot] = (owned.stock[slot] ?? 1) - 1;
     const takings = salePrice(item?.price ?? 0, owned.tier);
-    this.economy.money += takings;
-    this.earned += takings;
-    if (owned.stock[slot] === 0) this.touch(owned.id);
+    if (this.day !== null && owned.day !== this.day) {
+      owned.day = this.day;
+      owned.dayRevenue = 0;
+      owned.daySold = 0;
+    }
+    owned.cash += takings;
+    owned.revenue += takings;
+    owned.dayRevenue += takings;
+    owned.sold++;
+    owned.daySold++;
+    this.touch(owned.id);
+    if (!quiet) this.onSale({ storeId: owned.id, store: owned.name, item: item?.name ?? 'Item', amount: takings });
     return true;
   }
 
-  tick(dt: number) {
+  /** What a store took on the current game day. */
+  today(owned: OwnedStore): { revenue: number; sold: number } {
+    return this.day === null || owned.day === this.day ? { revenue: owned.dayRevenue, sold: owned.daySold } : { revenue: 0, sold: 0 };
+  }
+
+  /** Runs every owned store on by dt seconds of store time: real seconds times the clock's scale. */
+  tick(dt: number, day: number) {
+    this.day = day;
     for (const owned of this.owned.values()) {
       const marketing = owned.marketingLeft > 0;
       owned.marketingLeft = Math.max(0, owned.marketingLeft - dt);
@@ -260,18 +309,18 @@ export class StoreLedger {
     }
   }
 
-  /** Trades for time spent away from the game, campaigns first; returns what it made. */
+  /** Trades for time spent away from the game, campaigns first, without a sale feed; returns what it made. */
   catchUp(seconds: number): number {
-    const before = this.earned;
+    let made = 0;
     for (const owned of this.owned.values()) {
+      const before = owned.revenue;
       const boosted = Math.min(owned.marketingLeft, seconds);
       owned.marketingLeft -= boosted;
       const sales = Math.floor(boosted / saleInterval(owned.kind, owned.tier, true) + (seconds - boosted) / saleInterval(owned.kind, owned.tier, false));
-      for (let n = 0; n < sales && this.sellOne(owned); n++);
+      for (let n = 0; n < sales && this.sellOne(owned, true); n++);
+      made += owned.revenue - before;
       this.touch(owned.id);
     }
-    const made = this.earned - before;
-    this.earned = before;
     return made;
   }
 
@@ -290,8 +339,8 @@ export class StoreLedger {
   }
 
   /**
-   * Brings back saved stores. One the city has rebuilt keeps going where it can: a one-of-a-kind store moves to its new
-   * front; any other is sold back for everything spent on it. Returns that refund.
+   * Brings back saved stores, each slot's stock cut to what its shelf shows. One the city has rebuilt keeps going where
+   * it can: a one-of-a-kind store moves to its new front; any other is sold back for everything spent on it and its cash, which this returns.
    */
   restore(saved: readonly OwnedStore[], bag: Record<string, number>): number {
     let refund = 0;
@@ -299,10 +348,12 @@ export class StoreLedger {
       const id = this.successor(store);
       const front = id ? this.fronts.get(id) : undefined;
       if (!id || !front || this.owned.has(id)) {
-        refund += store.spent;
+        refund += store.spent + store.cash;
         continue;
       }
-      const owned: OwnedStore = { ...store, id, name: front.name, stock: front.slots.map((_, slot) => store.stock[slot] ?? 0), items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)) };
+      const full = STORE_ECONOMY[front.kind].slotUnits;
+      const stock = front.slots.map((_, slot) => Math.min(full, store.stock[slot] ?? 0));
+      const owned: OwnedStore = { ...store, id, name: front.name, stock, items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)) };
       this.owned.set(id, owned);
       if (owned.restocking) this.delivered(id);
     }

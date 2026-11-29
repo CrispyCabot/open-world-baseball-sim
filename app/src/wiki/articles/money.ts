@@ -48,9 +48,9 @@ export function moneyArticle(): WikiArticle {
         title: 'Earning',
         blocks: [
           list(
-            `Owning stores: each one sells off its walls on its own, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}).`,
+            `Owning stores: each one sells off its walls on its own, faster when time is sped up, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}). The takings stay in the store's cash until you take the profits at its counter.`,
             `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
-            'Selling a store back refunds everything you spent on it.',
+            'Selling a store back refunds everything you spent on it, plus the cash it holds.',
           ),
           text('Practice, the practice game and training pay nothing.'),
         ],

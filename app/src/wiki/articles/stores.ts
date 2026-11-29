@@ -54,6 +54,7 @@ export function storesArticle({ controls, touch }: WikiContext): WikiArticle {
           list(
             `Walk up to an item on the wall and press ${use} to buy it at the price shown.`,
             `Press ${use} at the counter to open the store's screen: its wall stock, and the offer to buy the store.`,
+            'What the screen counts as stock is exactly what stands on the walls, one item each.',
             'A store you do not own is always full, and its stock changes every so often; a car or jewel bought there stays gone until the stock changes.',
             'In a store you own you buy your own stock at the wholesale price.',
           ),
