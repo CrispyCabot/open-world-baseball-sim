@@ -316,9 +316,11 @@ signed in, as long as the `ANDROID_DEBUG_KEYSTORE` secret is set.
 
 ### The signing key
 
-Android only updates an app with an APK signed by the same key. CI signs with
-the debug keystore saved in the `ANDROID_DEBUG_KEYSTORE` repo secret, the same
-one the other apps use. To make one, run this in Git Bash:
+Android only updates an app with an APK signed by the same key, and never to
+a lower version code. CI signs with the keystore saved in the
+`ANDROID_DEBUG_KEYSTORE` repo secret, the same one the other apps use, and sets
+the version code to the workflow run number. The Android job fails if the APK
+isn't signed with that key. To make the keystore once, run this in Git Bash:
 
 ```sh
 mkdir -p ~/.android && cd ~/.android && \
@@ -328,8 +330,7 @@ rm key.pem cert.pem && base64 -w0 debug.keystore | clip
 ```
 
 In the repo's **Settings > Secrets and variables > Actions**, add
-`ANDROID_DEBUG_KEYSTORE` and paste. Without it the signing step is skipped and
-each APK gets a new key, so the old app must be uninstalled first.
+`ANDROID_DEBUG_KEYSTORE` and paste.
 
 ### Building locally
 

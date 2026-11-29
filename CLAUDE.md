@@ -3258,10 +3258,14 @@ background.
   `cap run android` or `cap open android`.
 - CI: `ci.yml`'s `android` job builds the APK on every pull request with
   placeholder settings, to prove it still builds. `deploy.yml`'s `android`
-  job runs after a deploy, restores `~/.android/debug.keystore` from the
-  `ANDROID_DEBUG_KEYSTORE` secret (base64; the step is skipped without it,
-  and the APK is then signed with a throwaway key) and uploads
-  `app-debug.apk` as the `open-world-baseball-sim-android` artifact.
+  job runs after a deploy, decodes the shared `ANDROID_DEBUG_KEYSTORE` secret
+  (base64) to the file named by `ANDROID_KEYSTORE_PATH`, which
+  `app/android/app/build.gradle` signs debug builds with, sets
+  `ANDROID_VERSION_CODE` (the `versionCode`) to the run number, uploads
+  `app-debug.apk` as the `open-world-baseball-sim-android` artifact, then
+  fails if `scripts/verify-apk-signing.sh` finds the APK signed by any other
+  key. A key file at `~/.android/debug.keystore` is not enough: the build
+  ignored it.
 
 ## Local dev
 
