@@ -20,6 +20,7 @@ import {
 } from './layout.js';
 import type { Area } from './Area.js';
 import { bake, collapse } from './bake.js';
+import { Trees } from './city/trees.js';
 import type { BakedRange } from './BakedRange.js';
 import type { CityBuilding } from './CityBuilding.js';
 import type { BuildingFrame } from './buildings/BuildingFrame.js';
@@ -44,6 +45,7 @@ const CORE_SEED = 20271;
 const OUTER_SEED = 40543;
 const BIG_LOT_SEED = 77003;
 const BOUNDARY_TREE_SPACING = 8;
+const TREE_SEED = 61027;
 
 export function blockTag(i: number, j: number): string {
   return `block:${i},${j}`;
@@ -58,6 +60,20 @@ function inside(area: Area, x: number, z: number): boolean {
 }
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Instanced things that can be taken out of view one at a time by index. */
+type Hideable = { hide(index: number): void; commit(): void };
+
+function instances(meshes: THREE.InstancedMesh[]): Hideable {
+  return {
+    hide: (index) => {
+      for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+    },
+    commit: () => {
+      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
 
 function standard(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -113,13 +129,13 @@ export class City {
   private readonly lamps: THREE.Vector3[] = [];
   private readonly treeBoxes: THREE.Box3[] = [];
   private readonly lampBoxes: THREE.Box3[] = [];
-  private readonly street: { trees: THREE.InstancedMesh[]; lamps: THREE.InstancedMesh[] } = { trees: [], lamps: [] };
+  private readonly street: { trees: Hideable | null; lamps: Hideable | null } = { trees: null, lamps: null };
   /** Which block each tree and lamp, and the meshes and colliders built while it was set, belong to. */
   private tag: string | null = null;
   private readonly treeTags: (string | null)[] = [];
   private readonly lampTags: (string | null)[] = [];
   private readonly taggedColliders = new Map<string, THREE.Box3[]>();
-  private readonly instanced: { meshes: THREE.InstancedMesh[]; tags: (string | null)[] }[] = [];
+  private readonly instanced: { items: Hideable; tags: (string | null)[] }[] = [];
   private readonly paint: { mesh: THREE.InstancedMesh; spots: THREE.Vector3[] }[] = [];
   private baked = new Map<string, BakedRange[]>();
 
@@ -145,11 +161,11 @@ export class City {
   clearArea(area: Area, blocks: readonly string[]): THREE.Box3[] {
     const gone = new Set(blocks);
     for (const tag of blocks) collapse(this.baked.get(tag) ?? []);
-    for (const { meshes, tags } of this.instanced) {
+    for (const { items, tags } of this.instanced) {
       tags.forEach((tag, index) => {
-        if (tag && gone.has(tag)) for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+        if (tag && gone.has(tag)) items.hide(index);
       });
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+      items.commit();
     }
     for (const { mesh, spots } of this.paint) {
       spots.forEach((spot, index) => {
@@ -172,14 +188,14 @@ export class City {
   /** Takes the street lamps and trees out of the way of a drive-in door; returns their colliders. */
   clearDoorway(frame: BuildingFrame, width: number, reach = 7): THREE.Box3[] {
     const removed: THREE.Box3[] = [];
-    const clear = (spots: THREE.Vector3[], boxes: THREE.Box3[], meshes: THREE.InstancedMesh[]) => {
+    const clear = (spots: THREE.Vector3[], boxes: THREE.Box3[], items: Hideable | null) => {
       spots.forEach((spot, index) => {
         const { s, v } = toLocal(frame, spot.x, spot.z);
         if (Math.abs(s) > width / 2 + 1 || v > 0.5 || v < -reach) return;
-        for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+        items?.hide(index);
         if (boxes[index]) removed.push(boxes[index]);
       });
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+      items?.commit();
     };
     clear(this.lamps, this.lampBoxes, this.street.lamps);
     clear(this.trees, this.treeBoxes, this.street.trees);
@@ -674,25 +690,15 @@ export class City {
   }
 
   private buildTrees() {
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 2.6, 8), standard('#5b4430'), this.trees.length);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 1), standard('#ffffff', { flatShading: true }), this.trees.length);
-    const matrix = new THREE.Matrix4();
-    const scale = new THREE.Vector3();
-    const rotation = new THREE.Quaternion();
-    const color = new THREE.Color();
-    this.trees.forEach((spot, index) => {
-      const size = between(this.random, 0.85, 1.25);
-      rotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.random() * Math.PI * 2);
-      matrix.compose(new THREE.Vector3(spot.x, spot.y + 1.3 * size, spot.z), rotation, scale.set(size, size, size));
-      trunk.setMatrixAt(index, matrix);
-      matrix.compose(new THREE.Vector3(spot.x, spot.y + 3.4 * size, spot.z), rotation, scale.set(size, size * 1.15, size));
-      crown.setMatrixAt(index, matrix);
-      crown.setColorAt(index, color.setHSL(between(this.random, 0.24, 0.32), 0.45, between(this.random, 0.28, 0.38)));
-    });
-    this.add(trunk);
-    this.add(crown);
-    this.instanced.push({ meshes: [trunk, crown], tags: this.treeTags });
-    this.street.trees = [trunk, crown];
+    const park = blockTag(PARK_BLOCK.i, PARK_BLOCK.j);
+    const trees = new Trees(
+      this.trees,
+      this.treeTags.map((tag) => (tag === null ? 'forest' : tag === park ? 'park' : 'street')),
+      TREE_SEED,
+    );
+    for (const mesh of trees.meshes) this.add(mesh);
+    this.instanced.push({ items: trees, tags: this.treeTags });
+    this.street.trees = trees;
   }
 
   private buildLamps() {
@@ -705,7 +711,8 @@ export class City {
     });
     this.add(pole);
     this.add(head, false);
-    this.instanced.push({ meshes: [pole, head], tags: this.lampTags });
-    this.street.lamps = [pole, head];
+    const lamps = instances([pole, head]);
+    this.instanced.push({ items: lamps, tags: this.lampTags });
+    this.street.lamps = lamps;
   }
 }
