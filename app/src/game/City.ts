@@ -5,6 +5,7 @@ import {
   CITY_HALF,
   CURB_HEIGHT,
   BALLPARK_LOT,
+  BIG_LOTS,
   FIRST_BLOCK,
   LAST_BLOCK,
   PARK_BLOCK,
@@ -39,6 +40,7 @@ export const BAY_WIDTH = 3.2;
 export const FLOOR_HEIGHT = 3.4;
 const CORE_SEED = 20271;
 const OUTER_SEED = 40543;
+const BIG_LOT_SEED = 77003;
 const BOUNDARY_TREE_SPACING = 8;
 
 export function blockTag(i: number, j: number): string {
@@ -300,7 +302,12 @@ export class City {
     const isPark = i === PARK_BLOCK.i && j === PARK_BLOCK.j;
     if (isPark) this.buildPark(cx, cz);
     else if (i === PLAZA_BLOCK.i && j === PLAZA_BLOCK.j) this.buildPlaza(cx, cz);
-    else this.buildBuildings(i, j, Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j)));
+    else {
+      const ring = Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j));
+      const big = BIG_LOTS.find((lot) => lot.i === i && lot.j === j);
+      if (big) this.buildBigLots(i, j, ring, big.widths, big.depths);
+      else this.buildBuildings(i, j, ring);
+    }
 
     const edge = BLOCK_SIZE / 2 - 1.2;
     for (const t of [-16, -8, 0, 8, 16]) {
@@ -350,6 +357,45 @@ export class City {
       });
       x0 += lotWidth;
     });
+  }
+
+  /**
+   * Builds the block as a few even lots. The usual buildings are built and taken down first, so the shared random
+   * stream, and every block built after this one, stays as it was.
+   */
+  private buildBigLots(i: number, j: number, ring: number, across: number, deep: number) {
+    const children = this.group.children.length;
+    const colliders = this.colliders.length;
+    const tagged = this.tag ? [...(this.taggedColliders.get(this.tag) ?? [])] : [];
+    const buildings = this.buildings.length;
+    const trees = this.trees.length;
+    this.buildBuildings(i, j, ring);
+    for (const child of this.group.children.slice(children)) {
+      this.group.remove(child);
+      child.traverse((part) => {
+        if (part instanceof THREE.Mesh) part.geometry.dispose();
+      });
+    }
+    this.colliders.length = colliders;
+    if (this.tag) this.taggedColliders.set(this.tag, tagged);
+    this.buildings.length = buildings;
+    this.trees.length = trees;
+    this.treeTags.length = trees;
+
+    const shared = this.random;
+    this.random = createRandom(BIG_LOT_SEED + i * 97 + j);
+    const inner = BLOCK_SIZE - 6;
+    const width = inner / across;
+    const depth = inner / deep;
+    for (let xi = 0; xi < across; xi++) {
+      for (let zi = 0; zi < deep; zi++) {
+        const x = blockCenter(i) - inner / 2 + width * (xi + 0.5);
+        const z = blockCenter(j) - inner / 2 + depth * (zi + 0.5);
+        const sides = { west: xi === 0, east: xi === across - 1, north: zi === 0, south: zi === deep - 1 };
+        this.addBuilding(i, j, x, z, width - 1.6, depth - 1.6, ring, sides);
+      }
+    }
+    this.random = shared;
   }
 
   private split(length: number, parts: number): number[] {

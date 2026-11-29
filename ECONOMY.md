@@ -58,9 +58,10 @@ ballpark's weight room and batting cages). The rules for each mode live in
 stores and the Misters Pizza delivery job below.
 
 Standard's early game: the grocery ($12,000) is the one store the starting
-money buys, leaving $3,000 for restocks (a full grocery wall refills for a few
-hundred). It nets about $3,200 an hour after restocks, so it pays for itself in
-about four hours. The pizza job needs no money and pays $130 to $400 a delivery
+money buys, leaving $3,000 for restocks (an emptied grocery wall, a whole
+floor of 40 slots, refills for about $2,900, so restock before it runs dry).
+It nets about $3,200 an hour after restocks, so it pays for itself in about
+four hours. The pizza job needs no money and pays $130 to $400 a delivery
 (one to three minutes each), roughly $6,000 to $9,000 an hour, so delivering
 while the grocery sells reaches Misters Pizza ($35,000, which adds $120 a pizza
 to the job) in about three hours, and the bat and glove stores after that.
