@@ -663,6 +663,11 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
   it there with the place's name, elsewhere sets a plain Waypoint inside the
   wall. Legend toggles each kind on and off for this opening.
+- `placePoints` gives each shown point its icon spot: points within half a
+  metre of each other, such as the floors of one building (`PointOfInterest.floor`),
+  stack in a column centred on the spot, top floor first, with labels to the
+  right of the icons; a lone point keeps its label under the icon. Drawing and
+  `pointAt` both use it, so a tap hits the icon that is drawn.
 - Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
   legend name, colour, icon (an SVG path in a 24 box, filled even-odd) and the
   zoom at which its icon and label show. `Game.mapPoints()` gathers

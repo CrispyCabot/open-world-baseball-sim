@@ -3,6 +3,7 @@ import { MAP_COLOURS, paintCity } from '../Minimap.js';
 import type { GroundPoint } from '../navigation/GroundPoint.js';
 import { drawPin, traceRoute } from './marks.js';
 import type { MapView } from './MapView.js';
+import type { PlacedPoint } from './PlacedPoint.js';
 import { POI_KINDS, type PoiKind } from './poiKinds.js';
 import type { PointOfInterest } from './PointOfInterest.js';
 import type { WorldMapState } from './WorldMapState.js';
@@ -10,6 +11,7 @@ import type { WorldMapState } from './WorldMapState.js';
 const ICON_RADIUS = 13;
 const PIN_SIZE = 9;
 const ARROW = 11;
+const STACK_GAP = ICON_RADIUS * 2 + 6;
 const icons = new Map<PoiKind, Path2D>();
 
 function icon(kind: PoiKind): Path2D {
@@ -34,13 +36,33 @@ export function shownPoints(view: MapView, state: WorldMapState, hidden: Readonl
   return state.points.filter((point) => !hidden.has(point.kind) && view.scale >= POI_KINDS[point.kind].iconScale);
 }
 
+/** The shown points with their icon spots; places at the same spot, such as the floors of one building, stack in a column. */
+export function placePoints(view: MapView, state: WorldMapState, hidden: ReadonlySet<PoiKind>): PlacedPoint[] {
+  const groups = new Map<string, PointOfInterest[]>();
+  for (const point of shownPoints(view, state, hidden)) {
+    const key = `${Math.round(point.x * 2)},${Math.round(point.z * 2)}`;
+    const group = groups.get(key);
+    if (group) group.push(point);
+    else groups.set(key, [point]);
+  }
+  const placed: PlacedPoint[] = [];
+  for (const group of groups.values()) {
+    group.sort((a, b) => (b.floor ?? 0) - (a.floor ?? 0));
+    const first = group[0];
+    if (!first) continue;
+    const at = toScreen(view, first.x, first.z);
+    const top = at.z - ((group.length - 1) * STACK_GAP) / 2;
+    group.forEach((point, n) => placed.push({ point, x: at.x, y: top + n * STACK_GAP, stacked: group.length > 1 }));
+  }
+  return placed;
+}
+
 /** The shown point whose icon is under (sx, sy) in CSS pixels, if any. */
 export function pointAt(view: MapView, state: WorldMapState, hidden: ReadonlySet<PoiKind>, sx: number, sy: number): PointOfInterest | null {
   let best: PointOfInterest | null = null;
   let bestGap = ICON_RADIUS + 6;
-  for (const point of shownPoints(view, state, hidden)) {
-    const at = toScreen(view, point.x, point.z);
-    const gap = Math.hypot(at.x - sx, at.z - sy);
+  for (const { point, x, y } of placePoints(view, state, hidden)) {
+    const gap = Math.hypot(x - sx, y - sy);
     if (gap < bestGap) {
       bestGap = gap;
       best = point;
@@ -57,9 +79,9 @@ export function onPin(view: MapView, state: WorldMapState, sx: number, sy: numbe
   return Math.hypot(at.x - sx, at.z - 1.7 * PIN_SIZE - sy) < PIN_SIZE * 2.2;
 }
 
-function label(ctx: CanvasRenderingContext2D, text: string, detail: string | undefined, x: number, y: number) {
+function label(ctx: CanvasRenderingContext2D, text: string, detail: string | undefined, x: number, y: number, align: CanvasTextAlign) {
   ctx.font = '600 12px system-ui, sans-serif';
-  ctx.textAlign = 'center';
+  ctx.textAlign = align;
   ctx.textBaseline = 'top';
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgb(21 22 20 / 0.85)';
@@ -101,10 +123,10 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, view: MapView, ratio
   }
   ctx.restore();
 
-  const shown = shownPoints(view, state, hidden);
-  for (const point of shown) {
+  const placed = placePoints(view, state, hidden);
+  for (const { point, x, y } of placed) {
     const style = POI_KINDS[point.kind];
-    const at = toScreen(view, point.x, point.z);
+    const at = { x, z: y };
     if (at.x < -40 || at.x > width + 40 || at.z < -40 || at.z > height + 40) continue;
     ctx.fillStyle = style.colour;
     ctx.strokeStyle = '#151614';
@@ -129,10 +151,11 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, view: MapView, ratio
       ctx.stroke();
     }
   }
-  for (const point of shown) {
+  for (const { point, x, y, stacked } of placed) {
     if (scale < POI_KINDS[point.kind].labelScale) continue;
-    const at = toScreen(view, point.x, point.z);
-    label(ctx, point.label, scale >= POI_KINDS[point.kind].labelScale * 1.6 ? point.detail : undefined, at.x, at.z + ICON_RADIUS + 3);
+    const detail = scale >= POI_KINDS[point.kind].labelScale * 1.6 ? point.detail : undefined;
+    if (stacked) label(ctx, point.label, detail, x + ICON_RADIUS + 5, y - (detail ? 13 : 7), 'left');
+    else label(ctx, point.label, detail, x, y + ICON_RADIUS + 3, 'center');
   }
 
   const goal = state.destination;
