@@ -38,14 +38,8 @@ import type { PoliceTarget } from './PoliceTarget.js';
 import type { PoliceWorld } from './PoliceWorld.js';
 import type { StationSpot } from './StationSpot.js';
 import type { WantedStatus } from './WantedStatus.js';
+import { POLICE } from './tuning.js';
 
-/** Seconds after a crime that witnesses keep telling the police where the player is. */
-const TIP_SECONDS = 15;
-/** Seconds without being seen before the police have lost the player. */
-const LOSE_AFTER = 8;
-/** Going into a home this soon after being seen gives it away. */
-const SEEN_GOING_IN = 3;
-const TASE_FREEZE = 1.2;
 const DOOR_REACH = 2.2;
 const SELL_REACH = 9;
 const SELL_SPEED = 3;
@@ -177,7 +171,7 @@ export class Crime {
   private commit(heat: number) {
     const before = this.level;
     this.heat += heat;
-    this.tip = TIP_SECONDS;
+    this.tip = POLICE.tipSeconds;
     if (this.level > before) this.announce(`Wanted: ${stars(this.level)}. ${officersFor(this.level) === 1 ? 'An officer is' : `${officersFor(this.level)} officers are`} on the way`);
   }
 
@@ -209,7 +203,7 @@ export class Crime {
     if (!police || this.jail) return false;
     if (this.tasing >= 0) {
       this.tasing += dt;
-      return this.tasing >= TASE_FREEZE;
+      return this.tasing >= POLICE.taseFreeze;
     }
     this.tip = Math.max(0, this.tip - dt);
     this.sinceSeen = police.seeing ? 0 : this.sinceSeen + dt;
@@ -218,7 +212,7 @@ export class Crime {
       this.known.x = me.x;
       this.known.z = me.z;
     }
-    if (me.home && me.home !== this.wasHome && this.level > 0 && (this.sinceSeen < SEEN_GOING_IN || this.tip > 0)) this.watched = me.home;
+    if (me.home && me.home !== this.wasHome && this.level > 0 && (this.sinceSeen < POLICE.seenGoingIn || this.tip > 0)) this.watched = me.home;
     if (this.watched && me.home !== this.watched && this.lost) this.watched = null;
     this.wasHome = me.home;
     if (this.level > 0) police.call(officersFor(this.level));
@@ -238,7 +232,7 @@ export class Crime {
   }
 
   private get lost(): boolean {
-    return this.tip <= 0 && this.sinceSeen >= LOSE_AFTER;
+    return this.tip <= 0 && this.sinceSeen >= POLICE.loseAfter;
   }
 
   status(): WantedStatus | null {
@@ -248,7 +242,7 @@ export class Crime {
     if (this.tasing >= 0) return { level, state: 'tased', lieLow: 0 };
     const seen = this.police?.seeing || this.tip > 0;
     const state = seen ? 'spotted' : this.watched ? 'watched' : this.lost ? 'lost' : 'searching';
-    return { level, state, lieLow: seen || this.lost ? 0 : Math.ceil(LOSE_AFTER - this.sinceSeen) };
+    return { level, state, lieLow: seen || this.lost ? 0 : Math.ceil(POLICE.loseAfter - this.sinceSeen) };
   }
 
   /** Fires the gun from the player along a ground direction; a hit knocks an officer down or damages their car. */
@@ -259,7 +253,7 @@ export class Crime {
     if (!hit) return;
     if (hit.car) {
       hit.officer.hits++;
-      hit.officer.car.damage = Math.min(95, hit.officer.car.damage + 25);
+      hit.officer.car.damage = Math.min(95, hit.officer.car.damage + POLICE.carDamagePerShot);
       if (hit.officer.carDisabled) this.announce('Police car disabled');
     } else hit.officer.knockDown();
     this.commit(SHOT_HEAT);
@@ -364,7 +358,7 @@ export class Crime {
     if (this.watched) return 'The police saw you come in here. Get out and lose them before you call';
     if (this.police?.seeing) return 'An officer can see you. Lose them first';
     if (this.tip > 0) return 'Witnesses are still telling the police where you are. Lie low first';
-    if (!this.lost) return `Lie low a little longer: ${Math.ceil(LOSE_AFTER - this.sinceSeen)} more seconds out of sight`;
+    if (!this.lost) return `Lie low a little longer: ${Math.ceil(POLICE.loseAfter - this.sinceSeen)} more seconds out of sight`;
     return '';
   }
 
@@ -461,7 +455,7 @@ export class Crime {
     this.loot = saved.loot.map((item) => ({ ...item }));
     this.ownsGun = saved.gun;
     this.jail = saved.jail ? { ...saved.jail } : null;
-    if (this.heat > 0) this.tip = TIP_SECONDS;
+    if (this.heat > 0) this.tip = POLICE.tipSeconds;
     if (this.jail) this.screen = 'jail';
   }
 

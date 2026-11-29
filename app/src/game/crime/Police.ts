@@ -6,10 +6,9 @@ import { Officer } from './Officer.js';
 import type { PoliceTarget } from './PoliceTarget.js';
 import type { PoliceWorld } from './PoliceWorld.js';
 import type { StationSpot } from './StationSpot.js';
+import { POLICE } from './tuning.js';
 
-const SIGHT = 60;
 const LOOK_EVERY = 0.25;
-const DISPATCH_GAP = 1.6;
 const SEARCH_RADIUS = 70;
 const LEAVE_DISTANCE = 80;
 const LEAVE_LIMIT = 25;
@@ -66,7 +65,7 @@ export class Police {
       this.sinceLook = 0;
       for (const officer of this.officers) {
         const distance = Math.hypot(target.x - officer.x, target.z - officer.z);
-        officer.sees = !officer.leaving && !officer.knockedDown && distance < SIGHT && world.clear(officer.x, officer.z, target.x, target.z);
+        officer.sees = !officer.leaving && !officer.knockedDown && distance < POLICE.sight && world.clear(officer.x, officer.z, target.x, target.z);
       }
     }
     let tased = false;
@@ -109,7 +108,7 @@ export class Police {
     if (this.queued <= 0) return;
     this.untilNext -= dt;
     if (this.untilNext > 0) return;
-    this.untilNext = DISPATCH_GAP;
+    this.untilNext = POLICE.dispatchGap;
     this.queued--;
     const { door, heading, curb } = this.station;
     const lane = this.officers.filter((officer) => Math.hypot(officer.car.x - curb.x, officer.car.z - curb.z) < 6).length;

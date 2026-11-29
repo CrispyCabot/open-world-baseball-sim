@@ -7,13 +7,11 @@ import { LightBar, POLICE_CAR } from './policeCar.js';
 import { PoliceDriver } from './PoliceDriver.js';
 import type { PoliceTarget } from './PoliceTarget.js';
 import type { PoliceWorld } from './PoliceWorld.js';
+import { POLICE } from './tuning.js';
 
 const OFFICER_SPEED = 38;
 const BOARD_REACH = 2.4;
 const GET_OUT = 14;
-const TASE_REACH = 1.0;
-const KNOCKED_DOWN = 6;
-const HITS_TO_DISABLE = 3;
 const OFFICER_LOOK = { skin: '#c98d63', hair: '#2a1e17', hairStyle: 'short', facialHair: 'none', shirt: '#1d2d52', pants: '#141c33', shoes: '#0f1012', cap: true, capColor: '#141c33' } as const;
 
 export type OfficerState = 'boarding' | 'driving' | 'onFoot' | 'down';
@@ -69,13 +67,13 @@ export class Officer {
 
   /** The car can no longer chase: burning, wrecked or shot out. */
   get carDisabled(): boolean {
-    return this.car.wrecked || this.car.burning || this.hits >= HITS_TO_DISABLE;
+    return this.car.wrecked || this.car.burning || this.hits >= POLICE.hitsToDisable;
   }
 
   knockDown() {
     if (this.inCar) this.getOut([]);
     this.state = 'down';
-    this.down = KNOCKED_DOWN;
+    this.down = POLICE.knockedDown;
     this.body.velocity.set(0, 0, 0);
   }
 
@@ -128,7 +126,7 @@ export class Officer {
       else this.getIn();
       return false;
     }
-    return !this.leaving && target.live && !target.vehicle && Math.hypot(target.x - position.x, target.z - position.z) < TASE_REACH;
+    return !this.leaving && target.live && !target.vehicle && Math.hypot(target.x - position.x, target.z - position.z) < POLICE.taseReach;
   }
 
   private door(): GroundPoint {

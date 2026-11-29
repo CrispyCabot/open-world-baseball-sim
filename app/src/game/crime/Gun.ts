@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../vehicles/Vehicle.js';
 import type { Officer } from './Officer.js';
+import { POLICE } from './tuning.js';
 
-const RANGE = 45;
-const COOLDOWN = 0.45;
 const OFFICER_RADIUS = 0.75;
 const TRACER_TIME = 0.08;
 
@@ -15,7 +14,7 @@ function rayIntoCar(x: number, z: number, dx: number, dz: number, car: Vehicle):
   const ox = x - rect.x;
   const oz = z - rect.z;
   let near = 0;
-  let far = RANGE;
+  let far: number = POLICE.gunRange;
   for (const [ax, az, half] of [
     [fx, fz, rect.hz],
     [-fz, fx, rect.hx],
@@ -84,8 +83,8 @@ export class Gun {
 
   /** Fires from a point along a ground direction; returns the officer hit and whether it was their car, or null for a miss. */
   fire(from: THREE.Vector3, dx: number, dz: number, officers: readonly Officer[], clear: (ax: number, az: number, bx: number, bz: number) => boolean): { officer: Officer; car: boolean } | null {
-    this.wait = COOLDOWN;
-    let best = RANGE;
+    this.wait = POLICE.gunCooldown;
+    let best: number = POLICE.gunRange;
     let hit: { officer: Officer; car: boolean } | null = null;
     for (const officer of officers) {
       if (officer.leaving) continue;
@@ -106,7 +105,7 @@ export class Gun {
         }
       }
     }
-    const end = Math.min(best, RANGE);
+    const end = Math.min(best, POLICE.gunRange);
     const ex = from.x + dx * end;
     const ez = from.z + dz * end;
     if (hit && !clear(from.x, from.z, ex, ez)) hit = null;
