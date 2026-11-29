@@ -52,6 +52,7 @@ import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
 import { BALLPARK_LOT, PARK_BLOCK, PLAZA_BLOCK, blockCenter } from './layout.js';
+import { RAMP } from './garages/layout.js';
 import type { CityLayout } from './CityLayout.js';
 import { Minimap } from './Minimap.js';
 import type { Destination } from './navigation/Destination.js';
@@ -81,6 +82,7 @@ import { Downtown } from './stores/Downtown.js';
 import type { PlaceOfInterest } from './stores/PlaceOfInterest.js';
 import type { SaleListener } from './stores/SaleListener.js';
 import { STORE_POI_KINDS } from './stores/storePoiKinds.js';
+import { POI_KINDS } from './worldmap/poiKinds.js';
 import type { TrainingSpot } from './training/TrainingSpot.js';
 import type { StoreAction } from './stores/StoreAction.js';
 import type { StoreView } from './stores/StoreView.js';
@@ -107,6 +109,8 @@ const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
 const THROWN_SPEED = 11;
 const THROWN_LIFT = 5.5;
+/** Above this, on foot, the player is up a garage or on a roof, out of reach of cars in the street below. */
+const STREET_LEVEL = 1.6;
 const FOV = 62;
 const BOOST_FOV = 11;
 const CRIME_ACTIONS: readonly string[] = ['sellLoot', 'sellAllLoot', 'buyGun', 'callFixer', 'payBail'] satisfies readonly CrimeAction['kind'][];
@@ -154,13 +158,13 @@ export class Game extends CityHost {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 900);
   private readonly rig = new CameraRig(this.camera);
-  private readonly fleet = new Fleet(this.city.design.fleetSeed);
+  private readonly fleet = new Fleet(this.city.design.fleetSeed, this.city.garages.bays);
   private readonly traffic = new Traffic(this.fleet);
   private readonly tows = new TowTrucks(new RoadGraph());
   private claimCheck = 0;
   private readonly ballpark = new Ballpark(this.economy);
-  private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
-  private readonly minimap = new Minimap(this.city.colliders);
+  private readonly grid = new ColliderGrid([...this.city.colliders, ...this.city.garages.colliders, ...this.ballpark.colliders]);
+  private readonly minimap = new Minimap(this.city.colliders, this.city.garages.outlines);
   private readonly schedule = new Schedule(this.clock, () => this.stadium.lit);
   private readonly scoutNpc = new ScoutNpc(this.grid);
   private readonly scouting = new Scouting(this.schedule, this.playerStats, this.scoutNpc, () => this.clock.elapsed);
@@ -284,6 +288,7 @@ export class Game extends CityHost {
     });
 
     this.player = new Player(this.city.spawn);
+    this.player.surface = (x, z, limit) => this.city.garages.surface(x, z, limit);
     this.player.heading = 0;
     this.rig.yaw = Math.PI;
     const { daylight } = this;
@@ -302,6 +307,7 @@ export class Game extends CityHost {
     if (starter) this.ballpark.announce(`Your own car, the ${starter.spec.name}, is parked across the street. Any other parked car you take is stolen`);
     this.downtown.placeSpecialCars();
     this.downtown.clearDriveways();
+    for (const garage of this.city.garages.list) this.fleet.clearArea(garage.area(RAMP.s0 - 2, RAMP.s1 + 2, -7, -0.05));
     this.applyTime();
     this.economy.onChange = (delta) => audio.play(delta > 0 ? 'ui.earn' : 'ui.purchase');
 
@@ -617,6 +623,14 @@ export class Game extends CityHost {
       ...this.downtown.homePoints(),
       ...this.crime.points(),
       ...this.tows.mapPoints(),
+      ...this.city.garages.list.map((garage) => ({
+        id: `garage:${garage.site.i},${garage.site.j}`,
+        kind: 'parkingGarage' as const,
+        label: 'Parking garage',
+        detail: `${garage.decks + 1} levels, jump on the roof`,
+        x: garage.entrance.x,
+        z: garage.entrance.z,
+      })),
       ...this.downtown.places().map((place) => ({
         id: `store:${place.id}`,
         kind: STORE_POI_KINDS[place.kind],
@@ -640,7 +654,8 @@ export class Game extends CityHost {
   }
 
   private refreshPins() {
-    this.minimap.pins = [...this.downtown.pins(), ...this.crime.pins()];
+    const garages = this.city.garages.list.map(({ entrance }) => ({ x: entrance.x, z: entrance.z, color: POI_KINDS.parkingGarage.colour }));
+    this.minimap.pins = [...this.downtown.pins(), ...this.crime.pins(), ...garages];
   }
 
   /** Where to draw the minimap, or null while it is hidden. */
@@ -1129,14 +1144,14 @@ export class Game extends CityHost {
     }
     const den = !taken && !shop.prompt && !shop.used && !walkTo ? this.crime.offer(position, null, interact) : null;
     const free = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt;
-    const nearest = free && this.player.onGround ? (this.fleet.nearest(position.x, position.z) ?? this.crime.nearestLoose(position.x, position.z)) : null;
+    const nearest = free && this.player.onGround ? (this.fleet.nearest(position.x, position.z, position.y) ?? this.crime.nearestLoose(position.x, position.z, position.y)) : null;
     const locked = nearest && !this.crime.isStolen(nearest) ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used && !locked) {
       if (!this.ownCar(nearest) && !this.crime.isStolen(nearest)) this.crime.takeParked(nearest, this.crime.streetValue(nearest));
       this.enter(nearest);
       return;
     }
-    const jack = free && !nearest && this.player.onGround ? (this.traffic.nearest(position.x, position.z) ?? this.tows.nearest(position.x, position.z)) : null;
+    const jack = free && !nearest && this.player.onGround && position.y < STREET_LEVEL ? (this.traffic.nearest(position.x, position.z) ?? this.tows.nearest(position.x, position.z)) : null;
     if (jack && interact && !park.used && (this.traffic.hijack(jack) || this.tows.hijack(jack))) {
       this.crime.stealCar(jack, this.crime.streetValue(jack));
       this.enter(jack);
@@ -1200,6 +1215,7 @@ export class Game extends CityHost {
       !vehicle.burning &&
       (!vehicle.wrecked || vehicle.wreckTime >= HULK_FIRE) &&
       !this.downtown.homes.garaged(vehicle) &&
+      !this.city.garages.at(vehicle.x, vehicle.z, 2) &&
       !this.downtown.indoors(this.towAt.set(vehicle.x, 0, vehicle.z));
     for (const vehicle of this.fleet.all) {
       if (vehicle.baked || !fair(vehicle)) continue;
@@ -1393,6 +1409,7 @@ export class Game extends CityHost {
     this.crime.night = this.daylight.night;
     const arrested = this.crime.update(dt, {
       x: driving ? driving.x : position.x,
+      y: driving ? driving.y : position.y,
       z: driving ? driving.z : position.z,
       vx: driving ? Math.sin(driving.heading) * driving.speed : velocity.x,
       vz: driving ? Math.cos(driving.heading) * driving.speed : velocity.z,
@@ -1414,7 +1431,7 @@ export class Game extends CityHost {
     const dz = position.z - z;
     const distance = Math.hypot(dx, dz);
     this.crashes.shake = Math.max(this.crashes.shake, THREE.MathUtils.clamp(1.2 - distance / 40, 0, 1.1));
-    if (distance >= radius) return;
+    if (distance >= radius || Math.abs(position.y - vehicle.y) > 3) return;
     const force = 1 - distance / radius;
     const away = distance > 0.01 ? 1 / distance : 0;
     velocity.x += (away ? dx * away : 1) * THROWN_SPEED * force;
@@ -1433,7 +1450,7 @@ export class Game extends CityHost {
 
   /** The top of whatever low surface (road, curb, ramp) is under a point, ignoring anything too tall to drive up. */
   private groundAt(x: number, z: number, y: number): number {
-    let ground = 0;
+    let ground = Math.max(0, this.city.garages.surface(x, z, y + 0.4));
     for (const box of this.grid.query(x, z, x, z)) {
       if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue;
       if (box.max.y <= y + 0.4 && box.max.y > ground) ground = box.max.y;

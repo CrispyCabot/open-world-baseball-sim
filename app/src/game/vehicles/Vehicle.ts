@@ -43,6 +43,12 @@ const REST = 0.03;
 const BOOST_READY = 0.25;
 /** How fast speed above the top speed bleeds away once a boost ends, in m/s^2. */
 const OVERSPEED_EASE = 6;
+/** A drop deeper than this under the wheels in one step is a ledge the vehicle flies off rather than rolls down. */
+const STICK = 0.35;
+const AIR_GRAVITY = 12;
+/** Landing slower than this, in m/s straight down, is taken by the suspension. */
+const LAND_SOFT = 4;
+const MAX_PITCH = 0.6;
 
 interface Slice {
   z0: number;
@@ -141,6 +147,13 @@ export class Vehicle {
   private sink = 0;
   private tiltX = 0;
   private tiltZ = 0;
+  /** Vertical speed in m/s: how fast the wheels climb or fall, kept through the air after a ledge or a jump. */
+  lift = 0;
+  airborne = false;
+  /** How hard the last landing came down past what the suspension takes, in m/s; Crashes reads and clears it. */
+  touchdown = 0;
+  /** Nose up, in radians, following the slope underneath or the arc through the air. */
+  private pitch = 0;
   private readonly hitch = new THREE.Vector2();
   private readonly center = new THREE.Vector2();
 
@@ -168,6 +181,9 @@ export class Vehicle {
     this.y = y;
     this.heading = heading;
     this.trailerHeading = heading;
+    this.airborne = false;
+    this.lift = 0;
+    this.pitch = 0;
     this.refresh();
   }
 
@@ -193,7 +209,7 @@ export class Vehicle {
   }
 
   get moving(): boolean {
-    return Math.abs(this.speed) > REST || Math.abs(this.slip) > REST || Math.abs(this.spin) > REST;
+    return this.airborne || Math.abs(this.speed) > REST || Math.abs(this.slip) > REST || Math.abs(this.spin) > REST;
   }
 
   /** Points along the center line of every part of the rig, for traffic to stop short of. */
@@ -329,6 +345,12 @@ export class Vehicle {
   }
 
   drive(dt: number, control: Drive, world: VehicleWorld) {
+    if (this.airborne) {
+      this.boosting = false;
+      this.easeGlow(dt);
+      this.fly(dt, world);
+      return;
+    }
     const { spec } = this;
     const tuning = spec.tuning;
     const assist = tuning?.stability ?? 0;
@@ -388,7 +410,7 @@ export class Vehicle {
     this.spin *= Math.exp(-(1.5 + 3 * this.traction) * (1 + assist) * dt);
 
     this.followTrailer();
-    this.y = approach(this.y, world.ground(this.x, this.z, this.y), 2.5 * dt);
+    this.settle(dt, world);
     for (const wheel of this.spinning) wheel.rotation.x += (this.speed * dt) / spec.wheelRadius;
     for (const pivot of this.steering) pivot.rotation.y = this.steer;
     this.refresh();
@@ -398,6 +420,10 @@ export class Vehicle {
   coast(dt: number, world: VehicleWorld) {
     this.boosting = false;
     this.easeGlow(dt);
+    if (this.airborne) {
+      this.fly(dt, world);
+      return;
+    }
     if (!this.moving) {
       this.speed = 0;
       this.slip = 0;
@@ -421,9 +447,63 @@ export class Vehicle {
     this.x += (fx * this.speed + fz * this.slip) * dt;
     this.z += (fz * this.speed - fx * this.slip) * dt;
     this.followTrailer();
-    this.y = approach(this.y, world.ground(this.x, this.z, this.y), 2.5 * dt);
+    this.settle(dt, world);
     for (const wheel of this.spinning) wheel.rotation.x += (this.speed * dt) / this.spec.wheelRadius;
     this.refresh();
+  }
+
+  /** Through the air nobody steers or brakes: the body keeps its speed and spin and falls until it lands. */
+  private fly(dt: number, world: VehicleWorld) {
+    this.storeHitch();
+    const turn = this.spin * dt;
+    this.heading += turn;
+    this.keepMomentum(turn);
+    this.yawRate = this.spin;
+    const fx = Math.sin(this.heading);
+    const fz = Math.cos(this.heading);
+    this.x += (fx * this.speed + fz * this.slip) * dt;
+    this.z += (fz * this.speed - fx * this.slip) * dt;
+    this.speed -= this.speed * Math.abs(this.speed) * 0.0009 * dt;
+    this.followTrailer();
+    this.settle(dt, world);
+    for (const wheel of this.spinning) wheel.rotation.x += (this.speed * dt) / this.spec.wheelRadius;
+    this.refresh();
+  }
+
+  /**
+   * Follows the ground up and down slopes and curbs, takes off when it drops away by more than STICK and comes back
+   * down under gravity, scrubbing speed and keeping how hard it landed in touchdown.
+   */
+  private settle(dt: number, world: VehicleWorld) {
+    const ground = world.ground(this.x, this.z, this.y);
+    const before = this.y;
+    if (this.airborne) {
+      this.lift -= AIR_GRAVITY * dt;
+      this.y += this.lift * dt;
+      const pitch = Math.atan2(this.lift, Math.max(4, Math.abs(this.speed))) * Math.sign(this.speed || 1);
+      this.pitch = approach(this.pitch, THREE.MathUtils.clamp(pitch, -MAX_PITCH, MAX_PITCH), 0.8 * dt);
+      if (this.y > ground) return;
+      const hit = -this.lift;
+      this.y = ground;
+      this.airborne = false;
+      this.lift = 0;
+      if (hit > LAND_SOFT) {
+        this.touchdown = Math.max(this.touchdown, hit - LAND_SOFT);
+        this.speed *= Math.max(0.45, 1 - 0.035 * (hit - LAND_SOFT));
+        this.slip *= 0.6;
+      }
+      return;
+    }
+    if (ground < this.y - STICK) {
+      this.airborne = true;
+      this.lift = Math.min(this.lift, Math.abs(this.speed) * 0.5);
+      return;
+    }
+    this.y = approach(this.y, ground, (2.5 + 0.6 * Math.abs(this.speed)) * dt);
+    this.lift = dt > 0 ? THREE.MathUtils.clamp((this.y - before) / dt, -Math.abs(this.speed), Math.abs(this.speed) * 0.5) : 0;
+    const along = this.speed * dt;
+    const grade = Math.abs(along) > 1e-3 ? THREE.MathUtils.clamp((this.y - before) / along, -0.3, 0.3) : 0;
+    this.pitch = approach(this.pitch, Math.atan(grade), 2.5 * dt);
   }
 
   /** Velocity of a point offset (rx, rz) from the cab's center. */
@@ -666,7 +746,7 @@ export class Vehicle {
     const lift = this.hop - this.sink;
     if (this.cab) {
       this.cab.position.set(this.x, this.y + lift, this.z);
-      this.cab.rotation.set(this.tiltX, this.heading, this.tiltZ);
+      this.cab.rotation.set(this.tiltX - this.pitch, this.heading, this.tiltZ, 'YXZ');
     }
     const cab = this.cabShape;
     cab.x = this.x;
@@ -681,7 +761,7 @@ export class Vehicle {
       trailer.heading = this.trailerHeading;
       if (this.trailer) {
         this.trailer.position.set(center.x, this.y + lift, center.y);
-        this.trailer.rotation.set(-this.tiltX, this.trailerHeading, -this.tiltZ);
+        this.trailer.rotation.set(-this.tiltX - this.pitch, this.trailerHeading, -this.tiltZ, 'YXZ');
       }
       used = this.addSlices(this.trailerSlices, center.x, center.y, this.trailerHeading, this.spec.trailer.width, used);
     }

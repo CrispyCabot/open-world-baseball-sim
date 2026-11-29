@@ -58,6 +58,7 @@ export class Collisions {
       if (!a.cruising) this.walls(a);
       for (const b of vehicles.near(a.x, a.z, a.reach + pad, this.nearby)) {
         if (b === a || (b.stamp === this.stamp && b.order < index)) continue;
+        if (b.y >= a.y + a.height || a.y >= b.y + b.height) continue;
         const reach = a.reach + b.reach;
         if (Math.abs(b.x - a.x) > reach || Math.abs(b.z - a.z) > reach) continue;
         for (const ra of a.rects) {
@@ -67,6 +68,14 @@ export class Collisions {
         }
       }
     }
+  }
+
+  /** A landing that came down harder than the suspension takes, reported as a blow under the front of the car. */
+  land(vehicle: Vehicle, dv: number) {
+    const fx = Math.sin(vehicle.heading);
+    const fz = Math.cos(vehicle.heading);
+    const reach = vehicle.spec.length / 2 - 0.3;
+    this.report(vehicle, null, vehicle.x + fx * reach, vehicle.z + fz * reach, 0.35, -fx, -fz, dv, 0);
   }
 
   private walls(vehicle: Vehicle) {

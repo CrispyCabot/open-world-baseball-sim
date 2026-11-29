@@ -100,6 +100,11 @@ export class Crashes {
         else if (!vehicle.cruising) vehicle.coast(h, world);
       }
       collisions.resolve(movers, this.grid, pad);
+      for (const vehicle of movers) {
+        if (vehicle.touchdown <= 0) continue;
+        collisions.land(vehicle, vehicle.touchdown);
+        vehicle.touchdown = 0;
+      }
       for (; seen < collisions.count; seen++) {
         const hit = collisions.impacts[seen]?.vehicle;
         if (hit && !movers.includes(hit)) movers.push(hit);
@@ -246,7 +251,7 @@ export class Crashes {
     audio.play('vehicles.explosion', { at: vehicle, volume: 0.7 + 0.25 * size, pitch: 1 / Math.sqrt(size) });
     const radius = BLAST_RADIUS * size;
     for (const other of everyone) {
-      if (other === vehicle || Math.abs(other.x - x) > radius + other.reach || Math.abs(other.z - z) > radius + other.reach) continue;
+      if (other === vehicle || Math.abs(other.x - x) > radius + other.reach || Math.abs(other.z - z) > radius + other.reach || Math.abs(other.y - vehicle.y) > 2.5) continue;
       const rect = other.cabRect;
       const c = Math.cos(rect.heading);
       const s = Math.sin(rect.heading);

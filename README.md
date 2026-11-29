@@ -147,7 +147,11 @@ and a car left there stays there and becomes yours; the elevator goes up to a li
 kitchen, bed, sofa and TV, and the bed sleeps you through to morning while
 day and night is automatic. The keypad by the garage door upgrades it from
 Starter to Comfortable to Luxury, with nicer finishes, lights and furniture and
-more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map. Crime pays,
+more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map.
+Every city has 2 to 4 open concrete parking garages (`app/src/game/garages/`):
+a ramp climbs level by level to the roof, where a kicker in the corner throws
+your car off the building, and the cars parked on the decks can be stolen like
+any curb car (they are not saved, so a reload puts them back). Crime pays,
 for a while: T shoplifts a wall item or drives off a showroom car in any store
 you don't own, stopping a car in traffic and pressing E steals it, and so does
 driving off any parked car that is not yours (you start with your own beat-up

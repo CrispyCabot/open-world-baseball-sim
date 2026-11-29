@@ -65,8 +65,8 @@ export class PoliceDriver {
     this.reversing = 0;
   }
 
-  /** side, -1 to 1, is which side of the player a car in sight comes up on, so two cars in pursuit do not pile into each other. */
-  update(dt: number, car: Vehicle, goal: GroundPoint, lead: GroundPoint, direct: boolean, graph: RoadGraph, others: readonly Vehicle[], side = 0) {
+  /** side, -1 to 1, is which side of the player a car in sight comes up on, so two cars in pursuit do not pile into each other; pace caps the speed. */
+  update(dt: number, car: Vehicle, goal: GroundPoint, lead: GroundPoint, direct: boolean, graph: RoadGraph, others: readonly Vehicle[], side = 0, pace = Infinity) {
     const { control } = this;
     control.handbrake = false;
     if (this.reversing > 0) {
@@ -104,6 +104,7 @@ export class PoliceDriver {
     }
     control.steer = THREE.MathUtils.clamp(-error * (speed < 0 ? -2 : 2.4), -1, 1);
     if (Math.abs(error) > 1.1) target = Math.min(target, 9);
+    target = Math.min(target, pace);
     control.throttle = speed < target - 1 ? 1 : speed > target + 1.5 ? -1 : 0.3;
 
     this.stuck = control.throttle > 0.5 && Math.abs(speed) < 1 ? this.stuck + dt : 0;

@@ -28,10 +28,15 @@ import type { BakedRange } from './BakedRange.js';
 import type { CityBuilding } from './CityBuilding.js';
 import type { CityDesign } from './CityDesign.js';
 import type { BuildingFrame } from './buildings/BuildingFrame.js';
-import { toLocal } from './buildings/frame.js';
+import { toLocal, toWorld } from './buildings/frame.js';
 import { between, createRandom, pick, type Random } from './random.js';
 import { FACADE_BAYS, asphaltTexture, crateTexture, grassTexture, pavementTexture } from './textures.js';
 import { setVehicleDarkness } from './vehicles/model.js';
+import { dressGarage } from './garages/build.js';
+import type { Garage } from './garages/Garage.js';
+import { Garages } from './garages/Garages.js';
+import { RAMP, RAMP_LANE } from './garages/layout.js';
+import { setGarageDarkness } from './garages/sign.js';
 
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
 export const BAY_WIDTH = 3.2;
@@ -106,6 +111,8 @@ export class City {
   readonly colliders: THREE.Box3[] = [];
   /** Every building in build order; ids stay the same on every load. */
   readonly buildings: CityBuilding[] = [];
+  /** The parking garages; their colliders are kept apart from the buildings', which the maps draw as solid blocks. */
+  readonly garages: Garages;
   readonly spawn = new THREE.Vector3(blockCenter(PARK_BLOCK.i), CURB_HEIGHT, blockCenter(PARK_BLOCK.j) + 15);
 
   private random: Random;
@@ -138,6 +145,7 @@ export class City {
   private readonly awned = new Set<string>();
 
   constructor(readonly design: CityDesign) {
+    this.garages = new Garages(design.garages);
     this.random = createRandom(design.coreSeed);
     this.pavementMaterial.map?.repeat.set(BLOCK_SIZE / 2, BLOCK_SIZE / 2);
     this.buildGround();
@@ -150,6 +158,10 @@ export class City {
     this.buildBoundary();
     this.buildTrees();
     this.buildLamps();
+    for (const garage of this.garages.list) {
+      const entrance = toWorld(garage.frame, RAMP_LANE, 0);
+      this.clearDoorway({ ...garage.frame, x: entrance.x, z: entrance.z }, RAMP.s1 - RAMP.s0);
+    }
     this.baked = bake(this.group);
   }
 
@@ -249,6 +261,7 @@ export class City {
   setDarkness(darkness: number) {
     for (const { material } of this.facades) material.emissiveIntensity = 0.9 * darkness;
     this.lampMaterial.emissiveIntensity = 0.15 + 2.85 * darkness;
+    setGarageDarkness(darkness);
     setVehicleDarkness(darkness);
   }
 
@@ -378,7 +391,11 @@ export class City {
     else {
       const ring = Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j));
       const big = this.design.bigLots.find((lot) => lot.i === i && lot.j === j);
-      if (big) this.buildBigLots(i, j, ring, big.widths, big.depths);
+      const garage = this.garages.list.find(({ site }) => site.i === i && site.j === j);
+      if (garage) {
+        this.discard(() => this.buildBuildings(i, j, ring));
+        this.buildGarage(garage);
+      } else if (big) this.buildBigLots(i, j, ring, big.widths, big.depths);
       else this.buildBuildings(i, j, ring);
     }
 
@@ -438,25 +455,7 @@ export class City {
    * stream, and every block built after this one, stays as it was.
    */
   private buildBigLots(i: number, j: number, ring: number, across: number, deep: number) {
-    const children = this.group.children.length;
-    const colliders = this.colliders.length;
-    const tagged = this.tag ? [...(this.taggedColliders.get(this.tag) ?? [])] : [];
-    const buildings = this.buildings.length;
-    const trees = this.trees.length;
-    this.buildBuildings(i, j, ring);
-    for (const child of this.group.children.slice(children)) {
-      this.group.remove(child);
-      child.traverse((part) => {
-        if (part instanceof THREE.Mesh) part.geometry.dispose();
-      });
-    }
-    this.colliders.length = colliders;
-    if (this.tag) this.taggedColliders.set(this.tag, tagged);
-    this.buildings.length = buildings;
-    this.trees.length = trees;
-    this.treeTags.length = trees;
-    this.treeBoxes.length = trees;
-
+    this.discard(() => this.buildBuildings(i, j, ring));
     const shared = this.random;
     this.random = createRandom(this.design.bigLotSeed + i * 97 + j);
     const inner = BLOCK_SIZE - 6;
@@ -471,6 +470,34 @@ export class City {
       }
     }
     this.random = shared;
+  }
+
+  /** Runs build and takes away everything it added, keeping only what it drew from the shared random stream. */
+  private discard(build: () => void) {
+    const children = this.group.children.length;
+    const colliders = this.colliders.length;
+    const tagged = this.tag ? [...(this.taggedColliders.get(this.tag) ?? [])] : [];
+    const buildings = this.buildings.length;
+    const trees = this.trees.length;
+    build();
+    for (const child of this.group.children.slice(children)) {
+      this.group.remove(child);
+      child.traverse((part) => {
+        if (part instanceof THREE.Mesh) part.geometry.dispose();
+      });
+    }
+    this.colliders.length = colliders;
+    if (this.tag) this.taggedColliders.set(this.tag, tagged);
+    this.buildings.length = buildings;
+    this.trees.length = trees;
+    this.treeTags.length = trees;
+    this.treeBoxes.length = trees;
+  }
+
+  private buildGarage(garage: Garage) {
+    const { decor, signs } = dressGarage(garage);
+    for (const mesh of decor.meshes(this.decorMaterial, this.lampMaterial)) this.add(mesh, mesh.castShadow);
+    this.add(signs, false);
   }
 
   private split(length: number, parts: number): number[] {

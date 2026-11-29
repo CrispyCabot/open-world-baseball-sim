@@ -32,7 +32,7 @@ export class SkidMarks {
   }
 
   update(vehicle: Vehicle | null) {
-    const sliding = vehicle && Math.abs(vehicle.slip) > SLIDE;
+    const sliding = vehicle && !vehicle.airborne && Math.abs(vehicle.slip) > SLIDE;
     if (!vehicle || !sliding) {
       this.wheels = null;
       return;

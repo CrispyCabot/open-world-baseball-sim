@@ -2,6 +2,8 @@ import { type CarLook, DEFAULT_CAR_LOOK } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Area } from '../Area.js';
 import { BLOCK_INDICES, CORE_BLOCKS, PARK_BLOCK, PARKING_OFFSET, ROAD_INDICES, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
+import type { GarageBay } from '../garages/GarageBay.js';
+import { MAX_GARAGE_CARS } from '../garages/layout.js';
 import { createRandom, pick, type Random } from '../random.js';
 import { FleetMesh } from './FleetMesh.js';
 import { VEHICLE_KINDS, rearReach, vehicleSpec } from './kinds.js';
@@ -24,6 +26,11 @@ const RECYCLE_DISTANCE = 220;
 const SPOT_GAP = 1.2;
 /** Past the fog nothing shows, so live vehicles further away are not drawn. */
 const DRAW_DISTANCE = 300;
+const GARAGE_KINDS: readonly VehicleKind[] = ['sedan', 'sedan', 'suv', 'pickup'];
+/** Chance each of a garage's tries at a bay parks a car there. */
+const GARAGE_FILL = 0.8;
+/** Standing on another level than a car, someone cannot get into it however close it is across the floor. */
+const LEVEL_REACH = 2;
 
 interface Curb {
   road: number;
@@ -119,6 +126,8 @@ export class Fleet {
   private readonly present: Vehicle[] = [];
   /** Traffic that pulled over and parked; nobody's, and not saved. */
   private readonly extras: Vehicle[] = [];
+  /** Cars parked in the garages, drawn from their own seed; nobody's, not saved and back in their bays on every load. */
+  private readonly staged = new Set<Vehicle>();
   private readonly cleared: Area[] = [];
   private readonly kept = [...SHOWCASE.map(([curb]) => curb), ...KEEP_CLEAR].map(curbArea);
   private readonly seededCount: number;
@@ -126,7 +135,7 @@ export class Fleet {
   private readonly random: Random;
   private readonly spot: Rect = { x: 0, z: 0, hx: 0, hz: 0, heading: 0 };
 
-  constructor(seed: number) {
+  constructor(seed: number, garages: readonly (readonly GarageBay[])[] = []) {
     this.random = createRandom(seed);
     for (const [curb, kinds] of SHOWCASE) this.fillCurb(curb, kinds);
     const curbs = everyCurb();
@@ -134,6 +143,7 @@ export class Fleet {
     this.place(vehicleSpec('superCar'), SUPER_CAR_SPOT.x, SUPER_CAR_SPOT.z, SUPER_CAR_SPOT.heading);
     for (const curb of curbs.filter((curb) => !inCore(curb))) this.fillCurb(curb, null);
     this.seededCount = this.ordered.length;
+    this.fillGarages(garages, createRandom(seed + 7919));
     this.mesh = new FleetMesh(this.parked);
     this.group.add(this.mesh.group);
   }
@@ -152,11 +162,11 @@ export class Fleet {
   }
 
   /** The closest drivable vehicle whose cab is within reach of the player; wrecks and burning ones don't count. */
-  nearest(x: number, z: number): Vehicle | null {
+  nearest(x: number, z: number, y: number): Vehicle | null {
     let best: Vehicle | null = null;
     let bestDistance = ENTER_REACH;
     for (const vehicle of this.present) {
-      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || vehicle.wrecked || vehicle.burning) continue;
+      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || Math.abs(vehicle.y - y) > LEVEL_REACH || vehicle.wrecked || vehicle.burning) continue;
       const distance = distanceToRect(vehicle.cabRect, x, z);
       if (distance < bestDistance) {
         best = vehicle;
@@ -181,7 +191,7 @@ export class Fleet {
 
   /** The live vehicles that have ids, which a save writes the poses of. */
   saved(): Vehicle[] {
-    return this.live.filter((vehicle) => !this.extras.includes(vehicle));
+    return this.live.filter((vehicle) => !this.extras.includes(vehicle) && !this.staged.has(vehicle));
   }
 
   isExtra(vehicle: Vehicle): boolean {
@@ -214,6 +224,7 @@ export class Fleet {
       const index = list.indexOf(vehicle);
       if (index >= 0) list.splice(index, 1);
     }
+    this.staged.delete(vehicle);
     vehicle.dispose();
     vehicle.setPose(RETIRED, RETIRED, 0);
     this.onGone(vehicle);
@@ -247,6 +258,7 @@ export class Fleet {
   keep(vehicle: Vehicle) {
     const extra = this.extras.indexOf(vehicle);
     if (extra >= 0) this.extras.splice(extra, 1);
+    this.staged.delete(vehicle);
     if (this.ordered.includes(vehicle)) return;
     this.ordered.push(vehicle);
     if (!this.live.includes(vehicle)) this.live.push(vehicle);
@@ -302,6 +314,27 @@ export class Fleet {
       vehicle.setPose(RETIRED, RETIRED, 0);
     }
     for (const vehicle of this.extras.filter((extra) => inArea(area, extra.x, extra.z))) this.retire(vehicle);
+  }
+
+  /** Parks a few cars nose in across each garage's bays, never more than MAX_GARAGE_CARS in one garage. */
+  private fillGarages(garages: readonly (readonly GarageBay[])[], random: Random) {
+    for (const bays of garages) {
+      const taken = new Set<number>();
+      for (let n = 0; n < MAX_GARAGE_CARS; n++) {
+        const index = Math.floor(random() * bays.length);
+        const bay = bays[index];
+        const spec = vehicleSpec(pick(random, GARAGE_KINDS));
+        const paint = pick(random, spec.colors);
+        if (!bay || taken.has(index) || random() > GARAGE_FILL) continue;
+        taken.add(index);
+        const vehicle = new Vehicle(spec, paint);
+        vehicle.setPose(bay.x, bay.z, bay.heading, bay.y);
+        vehicle.baked = true;
+        this.parked.push(vehicle);
+        this.present.push(vehicle);
+        this.staged.add(vehicle);
+      }
+    }
   }
 
   private place(spec: VehicleSpec, x: number, z: number, heading: number) {

@@ -106,7 +106,7 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, view: MapView, ratio
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
   ctx.translate(-view.x, -view.z);
-  paintCity(ctx, layout.buildings, layout.lots);
+  paintCity(ctx, layout.buildings, layout.lots, layout.garages);
   if (state.route) traceRoute(ctx, state.route, 6 / scale);
   if (state.vehicle) {
     ctx.fillStyle = '#f2c14e';

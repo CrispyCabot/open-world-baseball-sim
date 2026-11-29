@@ -4,7 +4,8 @@ import { MAP_COLOURS, drawCity } from '../Minimap.js';
 
 /** The classic city as a flat map on a canvas, for Home while no aerial capture is committed. Needs no WebGL. */
 export function topDownOverview(width = 1920, height = 1080): HTMLCanvasElement {
-  const map = drawCity(new City(cityDesign(null)).colliders);
+  const city = new City(cityDesign(null));
+  const map = drawCity(city.colliders, [], city.garages.outlines);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

@@ -4,6 +4,7 @@ import type { SearchArea } from './crime/SearchArea.js';
 import { BASE_PATH, HOME, INFIELD_SCALE, MOUND, fenceLine, sideWall } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { CityLayout } from './CityLayout.js';
+import type { GarageOutline } from './garages/GarageOutline.js';
 import type { RouteProgress } from './navigation/RouteProgress.js';
 import type { TowMarker } from './streets/TowMarker.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
@@ -24,10 +25,13 @@ export const MAP_COLOURS = {
   dirt: '#a8774f',
   fence: '#24452f',
   wall: '#2a2c2e',
+  garage: '#9c9890',
+  ramp: '#6f6c66',
+  bayLine: '#e9e6dc',
 };
 
 /** Paints the city in world metres onto whatever transform ctx has, so a bitmap and the zoomable map look the same. */
-export function paintCity(ctx: CanvasRenderingContext2D, buildings: readonly THREE.Box3[], lots: readonly Area[]) {
+export function paintCity(ctx: CanvasRenderingContext2D, buildings: readonly THREE.Box3[], lots: readonly Area[], garages: readonly GarageOutline[] = []) {
   ctx.fillStyle = MAP_COLOURS.outside;
   ctx.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2);
   ctx.fillStyle = MAP_COLOURS.road;
@@ -81,10 +85,28 @@ export function paintCity(ctx: CanvasRenderingContext2D, buildings: readonly THR
     }
     ctx.fill();
   }
+  paintGarages(ctx, garages);
+}
+
+/** Open concrete decks with the ramp lane darker and the bays painted, so a garage reads apart from solid buildings. */
+function paintGarages(ctx: CanvasRenderingContext2D, garages: readonly GarageOutline[]) {
+  const fill = (area: Area) => ctx.fillRect(area.x0, area.z0, area.x1 - area.x0, area.z1 - area.z0);
+  for (const { footprint, ramp, lines } of garages) {
+    ctx.fillStyle = MAP_COLOURS.garage;
+    fill(footprint);
+    ctx.fillStyle = MAP_COLOURS.ramp;
+    fill(ramp);
+    ctx.strokeStyle = MAP_COLOURS.bayLine;
+    ctx.lineWidth = 0.25;
+    for (const line of lines) ctx.strokeRect(line.x0, line.z0, line.x1 - line.x0, line.z1 - line.z0);
+    ctx.strokeStyle = MAP_COLOURS.wall;
+    ctx.lineWidth = 0.6;
+    ctx.strokeRect(footprint.x0, footprint.z0, footprint.x1 - footprint.x0, footprint.z1 - footprint.z0);
+  }
 }
 
 /** Draws the city once, from above, for the minimap to crop and turn. */
-export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[] = []): HTMLCanvasElement {
+export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[] = [], garages: readonly GarageOutline[] = []): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(EDGE * 2 * PIXELS_PER_METRE);
   canvas.height = canvas.width;
@@ -92,7 +114,7 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
   if (!ctx) return canvas;
   ctx.scale(PIXELS_PER_METRE, PIXELS_PER_METRE);
   ctx.translate(EDGE, EDGE);
-  paintCity(ctx, buildings, lots);
+  paintCity(ctx, buildings, lots, garages);
   return canvas;
 }
 
@@ -111,15 +133,16 @@ export class Minimap {
   /** Where the police are searching for a player they have lost sight of, drawn as a red circle. */
   search: SearchArea | null = null;
 
-  constructor(buildings: readonly THREE.Box3[]) {
-    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], revision: 0 };
-    this.city = drawCity(this.layout.buildings);
+  constructor(buildings: readonly THREE.Box3[], garages: readonly GarageOutline[] = []) {
+    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], garages, revision: 0 };
+    this.city = drawCity(this.layout.buildings, [], garages);
   }
 
   /** Draws the city again, after the ballpark has grown over some of it. */
   redraw(buildings: readonly THREE.Box3[], lots: readonly Area[]) {
-    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [...lots], revision: this.layout.revision + 1 };
-    this.city = drawCity(this.layout.buildings, lots);
+    const { garages } = this.layout;
+    this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [...lots], garages, revision: this.layout.revision + 1 };
+    this.city = drawCity(this.layout.buildings, lots, garages);
   }
 
   attach(canvas: HTMLCanvasElement | null) {
