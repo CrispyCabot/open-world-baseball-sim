@@ -1865,9 +1865,15 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   (`Ballpark.openManagement('team', false)`, `Game.promptedSlot`), so Play
   starts it as the screen closes. `Team.begin` builds the
   `SeasonGameSetup`; its `finish` records the result or simulates the rest
-  first. Simulate on the Team tab runs it without you. `record` pays
-  `SEASON_WIN_PRIZES[tier]` per win, `CHAMPIONSHIP_PRIZES[tier]` for the
-  title, and announces each result. A game in progress is not saved: after a
+  first. Simulate on the Team tab runs it without you. `record(key, score,
+  played)` pays `SEASON_WIN_PRIZES[tier]` per win and
+  `CHAMPIONSHIP_PRIZES[tier]` for the title through `seasonPrize`, in full
+  only when `played` (a live game whose `finish` came with `score.over`);
+  simulated, missed and left-early games pay `SIMULATED_PRIZE_SHARE` (20%).
+  It announces each result. `Team.stakes` words both for the Schedule tab
+  label and `NextGameView.stakes` on the Team tab. A played win is pegged to
+  `scoutPay` at the tier's middle `OPPONENT_LEVELS` (see ECONOMY.md); retune
+  the two together. A game in progress is not saved: after a
   load it is played again.
 - `Team.view()` (`TeamView`: roster rows, standings, schedule, the next game,
   status and the Standard upgrade note) feeds `TeamPanel.tsx`; `App` polls
