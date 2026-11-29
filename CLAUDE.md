@@ -69,7 +69,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,
   so steering, looking and pressing buttons all work at once. Every in-game
-  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Minimap, Night and Pause chips and
+  button (Run, Crouch, Use, Jump, Dive, Brake, Lights, Swing, Throw, the Map, Minimap, Night and Pause chips and
   the board options) acts on `pointerdown`, never `onClick`: mobile browsers
   drop the click of a tap made while another finger is down. Hold buttons
   (Swing, Throw, Brake, Boost) set their flag on down and clear it on up or cancel;
@@ -206,6 +206,22 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   vehicle head and tail lights) and `crashes.setDarkness` (smoke shading) fade
   with `darkness` in 0.01 steps. `Daylight.night` (darkness at least 0.5) is
   `Game.night`, `GameStatus.night` and the toggle's label.
+- Indoors (`Daylight.shelter`, called every frame from `Game.lightUp` with
+  `Downtown.indoors` or `BallparkManagement.sheltered` at the player, or at the
+  driven vehicle so a garage counts): interior meshes receive no shadows, so by
+  day the sun reaches in and lights them, and at night only the moon (0.25) and
+  the dim night hemisphere (0.18) do. Inside, the hemisphere is raised until it
+  plus half the sun or moon's intensity reaches `INDOOR_LIGHT` (2) and tinted
+  warm white, eased in and out at 4 per second; by day the outdoor 1.1 already
+  covers it, so daytime rooms are unchanged. It adds no lights; the street seen
+  through the doorway gets the same fill while the player is inside.
+  `sheltered` adds the weight room and the executive offices' ground floor
+  (`rooms`, field space, under 4 m) to the hall of fame.
+- Scene lights, fixed so shaders never recompile: the hemisphere and the
+  shadow-casting sun or moon (`Daylight`), the ballpark's 4 spots and office
+  point light, the two fire lights in `crash/Effects.ts` and the driven
+  vehicle's headlight spot (`vehicles/Headlights.ts`): 10 in all. A new light
+  goes in once, at intensity 0 when off, never added or removed at run time.
 - The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
   `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
   was set and `START_TIME` otherwise); `automatic` is kept only for Sandbox. `night` is still written. The time
@@ -407,6 +423,22 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     37 meshes, about 990k vertices in all), so the camera and the sun's small
     shadow box cull the far patches; getting into one zeroes its vertex range
     and swaps in a live model with spinning, steering wheels, which stays live.
+  - `Headlights.ts` (`Game.headlights`): the player's car's lights. `attach` on
+    getting in (on if `Daylight.night`), `detach` on getting out. Until the
+    player presses the `headlights` key (H) or the touch Lights button
+    (`Input.pressHeadlights`, read once a frame in `Game.lightUp`) they follow
+    night and day; after a press they stay as set for that drive only (not
+    saved). One `SpotLight` with no shadow (12, range 40 m, cone 0.36 rad,
+    penumbra 0.7, decay 0.5, aimed at the road 14 m ahead) at 0.25 of full by
+    day, two additive vertex-faded beam cones (7 m, flattened, `fog: false`) and
+    two halo sprites that show only with `darkness`, all in one group placed on
+    the vehicle's pose each frame. Lamp spots come from the front `headlight`
+    parts of `styledParts` (a bus's sign excluded), refitted when `look`
+    changes. `Vehicle.setLamps(level)` gives the live model's lenses their own
+    clone of the headlight material (kept across `restyle` and `repair`); null
+    hands them back to the shared one, which every parked and traffic vehicle
+    uses and `setVehicleDarkness` fades on at dusk. `GameStatus.headlights` is
+    the state while driving, null on foot.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
   rectangular loops in both directions, driving on the right: the core's edge
   roads (0 and 5, detouring by road 7 past columns 4 and 5, since Minor
@@ -645,12 +677,12 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     keeping the full carry as its distance. A batted ball stays in view for
     5.5 s, or until 1.5 s after it lands if that is later.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
-  lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
-  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
+  lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), H headlights while driving, C crouch (hold), Q dive,
+  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive`, `map` and `headlights` have
   zod defaults so controls saved before them still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
-  Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake while
+  Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake and a Lights toggle while
   driving and, while batting, Swing (Pitch on the mound); dragging aims.
   While fielding, once the ball is in hand, Throw (held for power)
   in manual throwing; in automatic throwing there is no Throw button and a

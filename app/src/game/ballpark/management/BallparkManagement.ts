@@ -91,6 +91,8 @@ export class BallparkManagement {
   /** Always in the scene, dark until the offices are built, so adding them never changes the light count. */
   private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
   private office: OfficeRoom | null = null;
+  /** The roofed rooms of the park in field space (the weight room and the offices' ground floor), lit as indoors. */
+  private rooms: Area[] = [];
   private hall: HallOfFame | null = null;
   /** The training stations of the weight room and batting cages as last built, in field space. */
   training: TrainingSpot[] = [];
@@ -189,6 +191,13 @@ export class BallparkManagement {
   /** True inside a walk-in building of the park's own, such as the hall of fame. */
   indoors(position: THREE.Vector3): boolean {
     return !!this.hall && inside(this.hall.frame, position.x, position.z);
+  }
+
+  /** True under one of the park's own roofs: the hall of fame, the weight room or the executive offices. */
+  sheltered(position: THREE.Vector3): boolean {
+    if (this.indoors(position)) return true;
+    const at = toField(position, this.local);
+    return at.y < 4 && this.rooms.some((room) => at.x > room.x0 && at.x < room.x1 && at.z > room.z0 && at.z < room.z1);
   }
 
   /** With auto lights, turns the lights on as night falls and off as day breaks; the switch still works in between. */
@@ -375,6 +384,7 @@ export class BallparkManagement {
     this.office = has('executiveOffices') ? buildExecutiveOffices(builder, this.tier) : null;
     if (this.office) this.officeLight.position.copy(this.office.light).add(HOME);
     this.officeLight.intensity = this.office ? OFFICE_LUX : 0;
+    this.rooms = [...(has('weightRoom') ? [look.spots.weightRoom] : []), ...(this.office ? [this.office.floor] : [])];
     bake(builder.group);
     const hall = look.pieces.find((piece) => piece.kind === 'hall');
     if (hall) {
