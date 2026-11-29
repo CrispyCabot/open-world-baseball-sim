@@ -149,9 +149,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   Speed, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
-  the plot layout; `migrateStadium` moves a layout 1 save to `STADIUM_LAYOUT`
-  (2): west plots bought below Minor Leagues become the centre field plots, and
-  every built tier is given any plot it now needs.
+  the plot layout; `migrateStadium` moves an older save to `STADIUM_LAYOUT`
+  (3): in a layout 1 save west plots bought below Minor Leagues become the
+  centre field plots, and every built tier is given any plot it now needs (a
+  built Space Leagues gets the four plots it took in layout 3).
   The stadium restores last, after the fleet's poses, because rebuilding it
   retires parked vehicles on absorbed plots.
   Traffic is not saved.
@@ -306,8 +307,9 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     and swaps in a live model with spinning, steering wheels, which stays live.
 - `game/Traffic.ts`: sedans, SUVs, pickups, box trucks and buses on four
   rectangular loops in both directions, driving on the right: the core's edge
-  roads (0 and 5, detouring by road 6 past columns 4 and 5, since Minor
-  Leagues and up pave road 5 behind centre field; `EDGE_LOOP`), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
+  roads (0 and 5, detouring by road 7 past columns 4 and 5, since Minor
+  Leagues and up pave road 5 and Space Leagues road 6 behind centre field;
+  `EDGE_LOOP`), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
   the outermost roads (-2 and 7), 20 cars in all. New loops go after the
   existing ones so the seeded cars on the old loops stay the same. Each stops for
   the player, any live fleet vehicle in the lane, or a vehicle ahead in its
@@ -374,7 +376,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     lines stand off them; `Infinity` leaves a wall out), set by
     `setFieldShape`, which also moves `CENTRE_FIELD`. The lot's shape is 250 ft
     to centre squared off at the lot's sides (206 ft poles); Minor Leagues is
-    361 ft and 269 ft, Major and Space 400 ft and 330 ft. `fenceReach(x, z)`,
+    361 ft and 269 ft, Major 400 ft and 330 ft, Space 500 ft and 400 ft.
+    `FieldShape.openings` puts a 3 m walk-through gap (with gate colliders
+    that only stop a carried bat, `BallparkField.gates`) in both foul
+    territory walls at each distance down the lines, out to the lower deck. `fenceReach(x, z)`,
     `fenceNormal`, `fenceLine`, `sideWall` and `foulPole` read it, so the
     fences, ball flight, home runs, fielders, drills and minimap all follow
     the tier. `fenceNumbers.ts` paints the distance in feet (`feet`, to the
@@ -847,8 +852,18 @@ through the fielding controllers, so either can later be a bot or the player.
   `StadiumPiece`s such as stands, scoreboards, buildings, grounds, arches,
   halos and the Space Leagues rocket, light tower spots, dugout style, field
   `shape` and facility `spots`). `seats` pieces run along a line (down the
-  foul lines with `lineSeats`, behind the fence with `fenceSeats`) and `deck`
-  is a concourse slab. `stadium.ts` builds the pieces, `facilities.ts` builds
+  foul lines with `lineSeats`, behind the fence with `fenceSeats`, in short
+  straight runs round a curved wall with `fenceBleachers`) and `deck` is a
+  concourse slab with rails. Major and Space share `LINE_BOWL`, which is all
+  walkable with risers of `STEP` (0.42 m, under the player's 0.45 m step):
+  the lower deck steps up from the wall openings to the concourse, whose
+  `stall`s (concession stands, signs from one `signAtlas` material) face the
+  field, the roofed upper deck is one step above it, and `stairs` (solid steps,
+  parapets, a landing) climb from the plaza through gates A to D to each end of
+  the concourse. Every `arch` stands at the foot of stairs or opens a road
+  into the plaza. Major adds corner seats, two food courts and outfield
+  bleachers; Space adds long outfield bleachers, food courts in the deep
+  corners, gates from the south road and offices in deep right field. `stadium.ts` builds the pieces, `facilities.ts` builds
   each facility in the tier's `FacilityStyle`. The weight room (third base
   side) and batting cages (first base side) stand inside the walls in foul
   ground past the dugouts, moving down the lines as the walls move out; the
@@ -881,8 +896,11 @@ through the fielding controllers, so either can later be a bot or the player.
   two centre field plots south of the lot (signs on their north side) and
   grows the field toward centre; Major Leagues needs the four west and east
   plots, since 330 ft lines need the blocks either side; Space Leagues needs
-  the far east plots. The plots are core blocks, so the outer rings leave two
-  blocks of city beyond them. Walk up and press E to
+  the far east plots for the launch pad and, for 400 ft lines and 500 ft to
+  centre, the outfield corner plots either side of the centre field plots and
+  the two deep centre plots south of them in the outer ring, taking road 6 and
+  leaving road 7 at the city's edge. A `TierExpansion` lists one or more
+  areas. New plots go on the end of `PLOTS`. Walk up and press E to
   buy one. Buying the tier clears that block's buildings, trees, lamps, paint,
   parked vehicles and colliders, and the stadium grows into it. The roads
   absorbed carry no traffic routes.

@@ -37,7 +37,10 @@ board's Ballpark Management screen upgrades it from a sandlot through High
 School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
-blocks either side for a 400 ft centre field; every level paints its true
+blocks either side for a 400 ft centre field and a stadium you can walk
+through, from the gates up to a concourse of food stands, the upper deck and
+down to the field, and the Space Leagues grows into the outfield corners and
+deep centre for 400 ft lines and a 500 ft centre field; every level paints its true
 fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice

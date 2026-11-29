@@ -167,16 +167,16 @@ function rectangle(west: number, east: number, north: number, south: number): [n
 }
 
 /**
- * The core's edge loop. Its south side leaves the road along the ballpark's south edge, which the stadium takes for
- * Minor Leagues and up, and goes round by the road south of the centre field blocks instead.
+ * The core's edge loop. Its south side keeps clear of every road the stadium takes as it grows, going round by the
+ * city's southern edge road past the deep centre field plots Space Leagues builds on.
  */
 const EDGE_LOOP: [number, number][] = [
   [0, 0],
   [CORE_BLOCKS, 0],
   [CORE_BLOCKS, CORE_BLOCKS],
   [CORE_BLOCKS - 1, CORE_BLOCKS],
-  [CORE_BLOCKS - 1, CORE_BLOCKS + 1],
-  [0, CORE_BLOCKS + 1],
+  [CORE_BLOCKS - 1, LAST_BLOCK + 1],
+  [0, LAST_BLOCK + 1],
 ];
 
 /** A loop of road centre lines through corners given by road index, offset into the right-hand lane for its direction. */
