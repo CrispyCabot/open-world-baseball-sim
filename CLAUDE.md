@@ -1301,6 +1301,23 @@ Sandbox tab). A new rule goes on that interface.
   vehicle in its bay (it also clears a wreck). Wrecks are written off, except
   an owned special car: the mechanic's screen offers to tow it in from anywhere
   and rebuild it (`rebuildPrice`, a full repair plus `REPAIR.tow`).
+- Car customization: an owned car in the bay with nothing to fix gets
+  `E  Customize` (or the repair screen's Customize button), opening the
+  `customize` screen and `ui/CarPanel.tsx` while `Game.garageCamera` circles
+  the car. `packages/shared/src/carLook.ts` holds `carLookSchema` (paint,
+  finish, accent, spoiler, front, skirts, hood, wheels, rim, tint, ride,
+  underglow; every field defaulted), the option lists and `carLookPrice` (a
+  fee per changed field, half for the mechanic's owner). Each `OwnedCar` saves
+  its `look`, and `StoresState.specialLooks` the super car's. Picks preview
+  live through `Vehicle.restyle(look)` (rebuilds the model, keeping dents and
+  scorch); closing without paying puts the saved look back.
+  `vehicles/carStyle.ts` turns a look into parts: accent colour on the dark
+  trim, kit parts and a glow-layer underglow added to the merged layers, glass
+  darkened for tint, every part shifted for ride height, and sport or classic
+  wheels with the rim colour (`wheelGeometry`). The finishes are shared body
+  materials (`bodyMaterials`, one per finish), so a done-up car is still one
+  mesh per layer; fleet vehicles, the dealership turntable and parked owned
+  cars all build from the same look.
 - The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
 
 ## Crashes and damage (`app/src/game/crash/`)

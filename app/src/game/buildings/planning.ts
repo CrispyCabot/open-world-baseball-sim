@@ -21,6 +21,8 @@ const ELEVATOR_DEPTH = 2.2;
 const SLOT_SPACING = 1;
 const ROWS = [1.0, 1.7];
 const MAX_SLOTS = 24;
+/** From the bay to the elevator, room for the customizing camera to circle the car. */
+const GARAGE_CLEARANCE = 6;
 /** A whole-floor store's wall, kept under the save's 64 slots a store. */
 const FLOOR_SLOTS = 40;
 const SHOWROOM_LANE = 1.7;
@@ -96,7 +98,7 @@ function planHall(record: BuildingRecord, kind: 'mechanic' | 'gym' | 'cages', wi
     call: { s: centre, v: elevator.v0 - 0.9 },
     stores: [store],
     hall: kind,
-    garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - 3.4), heading: Math.PI } : null,
+    garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - GARAGE_CLEARANCE), heading: Math.PI } : null,
   };
 }
 

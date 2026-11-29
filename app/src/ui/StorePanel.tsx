@@ -136,6 +136,14 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
           </section>
         )}
 
+        {view.garage && !view.garage.editing && (
+          <section className="manage__section">
+            <h3>Customize</h3>
+            <p>{view.garage.reason || `Paint, body kit, wheels, tint, ride height and underglow for the ${view.garage.name}.`}</p>
+            <Button label={`Customize the ${view.garage.name}`} disabled={!!view.garage.reason} onPress={() => onAction({ kind: 'customize' })} />
+          </section>
+        )}
+
         {view.rebuild.map((wreck) => (
           <section className="manage__section" key={wreck.car}>
             <h3>Tow and rebuild</h3>

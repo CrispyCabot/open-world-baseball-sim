@@ -1,4 +1,4 @@
-import { CAR_MODELS } from '@owbs/shared';
+import { CAR_MODELS, type CarLook } from '@owbs/shared';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingPlan } from '../buildings/BuildingPlan.js';
@@ -88,7 +88,7 @@ export function showroomCars(plan: BuildingPlan, models: readonly (number | null
 const BEAM = new THREE.MeshBasicMaterial({ color: '#fff4d6', transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
 /** The main display: a glowing plinth, a turntable that spin turns, the car merged per layer on it and a fake spotlight beam. */
-export function showroomDisplay(plan: BuildingPlan, spec: VehicleSpec, tier: number): { group: THREE.Group; spin: THREE.Group; colliders: THREE.Box3[] } | null {
+export function showroomDisplay(plan: BuildingPlan, spec: VehicleSpec, tier: number, look: CarLook): { group: THREE.Group; spin: THREE.Group; colliders: THREE.Box3[] } | null {
   const display = plan.display;
   const theme = TIER_THEMES[tier] ?? TIER_THEMES[0];
   if (!display || !theme) return null;
@@ -102,7 +102,7 @@ export function showroomDisplay(plan: BuildingPlan, spec: VehicleSpec, tier: num
   const top = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.15, radius - 0.15, 0.04, 40), interiorPaint('#1d1f23', 0.15, 0.6));
   top.position.y = 0.02;
   spin.add(top);
-  for (const mesh of layerMeshes(staticGeometry(spec, spec.colors[0] ?? '#9fe01f'))) {
+  for (const mesh of layerMeshes(staticGeometry(spec, spec.colors[0] ?? '#9fe01f', 0, look), look.finish)) {
     mesh.position.y = 0.04;
     mesh.castShadow = false;
     spin.add(mesh);

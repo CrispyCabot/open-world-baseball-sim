@@ -1,6 +1,7 @@
-import { type DentRecord, MAX_SAVED_DENTS } from '@owbs/shared';
+import { type CarLook, DEFAULT_CAR_LOOK, type DentRecord, MAX_SAVED_DENTS } from '@owbs/shared';
 import * as THREE from 'three';
 import type { BodyPart } from './BodyPart.js';
+import { sportWheels, styledParts } from './carStyle.js';
 import { crumple } from './crumple.js';
 import { wear } from './damage.js';
 import type { Drive } from './Drive.js';
@@ -8,6 +9,7 @@ import {
   brakeGeometry,
   CHAR_COLOR,
   charredMaterial,
+  isBodyMaterial,
   type Layer,
   layerMeshes,
   partsGeometry,
@@ -101,6 +103,8 @@ export class Vehicle {
   cruising = false;
   /** Drawn as part of the merged parked mesh, so it has to be woken before it can move or crumple. */
   baked = false;
+  /** The mechanic's paint, kit, wheels and stance; drawn wherever the vehicle is built. */
+  look: CarLook = DEFAULT_CAR_LOOK;
   /** Collision bookkeeping, set fresh every pass. */
   stamp = 0;
   order = 0;
@@ -202,7 +206,7 @@ export class Vehicle {
       for (const geometry of Object.values(layers)) geometry.applyMatrix4(matrix);
       return layers;
     };
-    const baked = [place(staticGeometry(this.spec, this.paint), this.x, this.z, this.heading)];
+    const baked = [place(staticGeometry(this.spec, this.paint, 0, this.look), this.x, this.z, this.heading)];
     const trailer = this.trailerRect;
     if (trailer) baked.push(place(trailerStaticGeometry(this.spec, this.paint), trailer.x, trailer.z, this.trailerHeading));
     return baked;
@@ -212,10 +216,11 @@ export class Vehicle {
   build(articulated: boolean): THREE.Group {
     const object = new THREE.Group();
     const cab = new THREE.Group();
+    const { look } = this;
     if (articulated) {
-      cab.add(...layerMeshes(partsGeometry(this.spec.parts, this.spec.width, this.paint, DETAIL)));
-      const sport = !!this.spec.sportWheels;
-      const wheel = wheelGeometry(this.spec.wheelRadius, sport);
+      cab.add(...layerMeshes(partsGeometry(styledParts(this.spec, look), this.spec.width, look.paint ?? this.paint, DETAIL), look.finish));
+      const sport = sportWheels(this.spec, look);
+      const wheel = wheelGeometry(this.spec.wheelRadius, sport, look.rim);
       for (const [x, y, z] of wheelSpots([this.spec.frontAxle, ...this.spec.rearAxles], this.spec.width, this.spec.wheelRadius)) {
         const [mesh] = layerMeshes({ body: wheel });
         if (!mesh) continue;
@@ -229,7 +234,7 @@ export class Vehicle {
         if (z === this.spec.frontAxle) this.steering.push(pivot);
       }
     } else {
-      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint, DETAIL)));
+      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint, DETAIL, look), look.finish));
     }
     object.add(cab);
     this.cab = cab;
@@ -423,6 +428,21 @@ export class Vehicle {
     this.refresh();
   }
 
+  /** Rebuilds the model in a new look, keeping its dents and scorching. */
+  restyle(look: CarLook) {
+    this.look = look;
+    const parent = this.object?.parent ?? null;
+    if (!parent) return;
+    const articulated = this.wheels.length > 0;
+    const dents = this.dents.splice(0);
+    const scorched = this.scorched;
+    this.dispose();
+    parent.add(this.build(articulated));
+    for (const dent of dents) if (this.applyDent(dent)) this.dents.push(dent);
+    this.scorched = 0;
+    if (scorched > 0) this.scorch(scorched);
+  }
+
   shift(dx: number, dz: number) {
     this.x += dx;
     this.z += dz;
@@ -457,7 +477,7 @@ export class Vehicle {
     this.scorched = amount;
     for (const group of [this.cab, this.trailer]) {
       group?.traverse((child) => {
-        if (!(child instanceof THREE.Mesh) || child.material !== vehicleMaterials.body) return;
+        if (!(child instanceof THREE.Mesh) || !isBodyMaterial(child.material)) return;
         const color = child.geometry.getAttribute('color');
         if (!(color instanceof THREE.BufferAttribute)) return;
         const array = color.array as Float32Array;
@@ -483,7 +503,7 @@ export class Vehicle {
     this.scorch(1);
     for (const group of [this.cab, this.trailer]) {
       group?.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.material !== vehicleMaterials.body) child.material = charredMaterial;
+        if (child instanceof THREE.Mesh && !isBodyMaterial(child.material)) child.material = charredMaterial;
       });
     }
     this.sink = 0.16;

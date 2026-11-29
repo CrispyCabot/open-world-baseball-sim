@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { carLookSchema } from './carLook.js';
+import { SPECIAL_CARS } from './economy.js';
 import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
 
 const finite = z.number().finite();
@@ -19,7 +21,7 @@ export const ownedStoreSchema = z.object({
 });
 export type OwnedStore = z.infer<typeof ownedStoreSchema>;
 
-export const ownedCarSchema = z.object({ model: z.enum(CAR_MODELS), color: z.string().max(16) });
+export const ownedCarSchema = z.object({ model: z.enum(CAR_MODELS), color: z.string().max(16), look: carLookSchema.prefault({}) });
 export type OwnedCar = z.infer<typeof ownedCarSchema>;
 
 /** Every store, car and pizza job the player has, and when it was saved so stores can trade while away. */
@@ -27,6 +29,8 @@ export const storesStateSchema = z.object({
   owned: z.array(ownedStoreSchema).max(200).default([]),
   savedAt: finite.nullable().default(null),
   cars: z.array(ownedCarSchema).max(40).default([]),
+  /** The mechanic's work on each owned special car. */
+  specialLooks: z.partialRecord(z.enum(SPECIAL_CARS), carLookSchema).default({}),
   bag: z.record(z.string().max(40), z.number().int().min(0)).default({}),
   job: z.object({ hired: z.boolean().default(false), deliveries: z.number().int().min(0).default(0) }).prefault({}),
 });

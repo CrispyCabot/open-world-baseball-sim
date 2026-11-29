@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { DEFAULT_CAR_LOOK, type CarLook, type PaintFinish } from '@owbs/shared';
 import type { BodyPart, Finish } from './BodyPart.js';
+import { sportWheels, styledParts } from './carStyle.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 
 export type Layer = 'body' | 'glass' | 'headlight' | 'taillight' | 'glow';
@@ -27,6 +29,19 @@ export const vehicleMaterials = {
   taillight: new THREE.MeshStandardMaterial({ color: '#a3201b', emissive: '#ff2a1a', emissiveIntensity: 0.3 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 } satisfies Record<Layer, THREE.Material>;
+
+/** The body layer in each paint finish; one material per finish keeps every car of a finish in one shader. */
+export const bodyMaterials: Record<PaintFinish, THREE.MeshStandardMaterial> = {
+  standard: vehicleMaterials.body,
+  gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.3 }),
+  matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05 }),
+  metallic: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.8 }),
+};
+const BODY_MATERIALS: ReadonlySet<THREE.Material> = new Set(Object.values(bodyMaterials));
+
+export function isBodyMaterial(material: THREE.Material | THREE.Material[]): boolean {
+  return !Array.isArray(material) && BODY_MATERIALS.has(material);
+}
 
 /** Swapped onto a burnt-out wreck's glass and lights; the body keeps its own scorched vertex colours. */
 export const charredMaterial = new THREE.MeshStandardMaterial({ color: '#141312', roughness: 0.95, metalness: 0.1 });
@@ -68,15 +83,15 @@ function plain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /** One wheel centred on its axle, colours baked in, ready to merge or spin. */
-export function wheelGeometry(radius: number, sport = false): THREE.BufferGeometry {
-  if (sport) return sportWheelGeometry(radius);
+export function wheelGeometry(radius: number, sport = false, rim: string | null = null): THREE.BufferGeometry {
+  if (sport) return sportWheelGeometry(radius, rim ? new THREE.Color(rim) : SPOKE);
   const tire = colored(new THREE.CylinderGeometry(radius, radius, 0.32, 16).rotateZ(Math.PI / 2), TIRE);
-  const hub = colored(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.34, 10).rotateZ(Math.PI / 2), HUB);
+  const hub = colored(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.34, 10).rotateZ(Math.PI / 2), rim ? new THREE.Color(rim) : HUB);
   return mergeGeometries([tire, hub]);
 }
 
 /** A hollow tyre round a recessed rim with five spokes, so the brake behind them shows through. */
-function sportWheelGeometry(radius: number): THREE.BufferGeometry {
+function sportWheelGeometry(radius: number, spoke: THREE.Color): THREE.BufferGeometry {
   const half = 0.17;
   const pieces = [
     colored(new THREE.CylinderGeometry(radius, radius, half * 2, 28, 1, true).rotateZ(Math.PI / 2), TIRE),
@@ -86,12 +101,12 @@ function sportWheelGeometry(radius: number): THREE.BufferGeometry {
     const face = (geometry: THREE.BufferGeometry, x: number, color: THREE.Color) =>
       pieces.push(colored(geometry.rotateY((side * Math.PI) / 2).translate(side * x, 0, 0), color));
     face(new THREE.RingGeometry(radius * 0.74, radius, 28), half, TIRE);
-    face(new THREE.RingGeometry(radius * 0.65, radius * 0.74, 28), half + 0.004, SPOKE);
+    face(new THREE.RingGeometry(radius * 0.65, radius * 0.74, 28), half + 0.004, spoke);
     for (let n = 0; n < SPOKES; n++) {
-      const spoke = new THREE.BoxGeometry(0.025, radius * 0.6, 0.07).translate(0, radius * 0.35, 0).rotateX((n * Math.PI * 2) / SPOKES);
-      pieces.push(colored(spoke.translate(side * (half - 0.005), 0, 0), SPOKE));
+      const bar = new THREE.BoxGeometry(0.025, radius * 0.6, 0.07).translate(0, radius * 0.35, 0).rotateX((n * Math.PI * 2) / SPOKES);
+      pieces.push(colored(bar.translate(side * (half - 0.005), 0, 0), spoke));
     }
-    pieces.push(colored(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12).rotateZ(Math.PI / 2).translate(side * (half - 0.003), 0, 0), SPOKE));
+    pieces.push(colored(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12).rotateZ(Math.PI / 2).translate(side * (half - 0.003), 0, 0), spoke));
   }
   return mergeGeometries(pieces);
 }
@@ -159,10 +174,10 @@ export function wheelSpots(axles: number[], width: number, radius: number): [num
 }
 
 /** Every layer of a vehicle with its wheels merged in, for parked or background vehicles that never animate. */
-export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
-  const layers = partsGeometry(spec.parts, spec.width, paint, cell);
-  const sport = !!spec.sportWheels;
-  const wheel = wheelGeometry(spec.wheelRadius, sport);
+export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0, look: CarLook = DEFAULT_CAR_LOOK): Partial<Record<Layer, THREE.BufferGeometry>> {
+  const layers = partsGeometry(styledParts(spec, look), spec.width, look.paint ?? paint, cell);
+  const sport = sportWheels(spec, look);
+  const wheel = wheelGeometry(spec.wheelRadius, sport, look.rim);
   const wheels = wheelSpots([spec.frontAxle, ...spec.rearAxles], spec.width, spec.wheelRadius).flatMap(([x, y, z]) => [
     wheel.clone().translate(x, y, z),
     ...(sport ? [brakeGeometry(spec.wheelRadius, Math.sign(x)).translate(x, y, z)] : []),
@@ -181,9 +196,9 @@ export function trailerStaticGeometry(spec: VehicleSpec, paint: string, cell = 0
   return layers;
 }
 
-export function layerMeshes(layers: Partial<Record<Layer, THREE.BufferGeometry>>): THREE.Mesh[] {
+export function layerMeshes(layers: Partial<Record<Layer, THREE.BufferGeometry>>, finish: PaintFinish = 'standard'): THREE.Mesh[] {
   return (Object.entries(layers) as [Layer, THREE.BufferGeometry][]).map(([layer, geometry]) => {
-    const mesh = new THREE.Mesh(geometry, vehicleMaterials[layer]);
+    const mesh = new THREE.Mesh(geometry, layer === 'body' ? bodyMaterials[finish] : vehicleMaterials[layer]);
     mesh.castShadow = layer === 'body' || layer === 'glass';
     mesh.receiveShadow = true;
     return mesh;
