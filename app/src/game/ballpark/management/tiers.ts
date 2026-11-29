@@ -1,6 +1,6 @@
 import type { StadiumTier } from '@owbs/shared';
 import { SANDLOT_FIELD } from '../BallparkField.js';
-import { SANDLOT_SHAPE, shapeReach } from '../field.js';
+import { FOOT, REGULATION_BASES, SANDLOT_SHAPE, shapeReach } from '../field.js';
 import type { FieldShape } from '../FieldShape.js';
 import type { StadiumPiece } from './StadiumPiece.js';
 import type { TierLook } from './TierLook.js';
@@ -11,9 +11,14 @@ const LOT_Z = { z0: -15, z1: 79 };
 const DEGREE = Math.PI / 180;
 
 /** A 269 ft line and a 361 ft centre field, as wide and deep as the roads round the lot and the centre field blocks allow. */
-const MINOR_SHAPE: FieldShape = { centre: 110, lines: 82, sideWall: 58, foulWidth: 22 };
+const MINOR_SHAPE: FieldShape = { centre: 110, lines: 82, sideWall: 58, foulWidth: 22, bases: REGULATION_BASES };
 /** 330 ft down the lines and 400 ft to centre, with the blocks either side taken in. */
-const MAJOR_SHAPE: FieldShape = { centre: 121.9, lines: 100.6, sideWall: Infinity, foulWidth: 22 };
+const MAJOR_SHAPE: FieldShape = { centre: 121.9, lines: 100.6, sideWall: Infinity, foulWidth: 22, bases: REGULATION_BASES };
+/** The sandlot's walls with the infield grown from 60 ft bases toward 90, a step per level. */
+const HIGH_SCHOOL_SHAPE: FieldShape = { ...SANDLOT_SHAPE, bases: 70 * FOOT };
+const COLLEGE_SHAPE: FieldShape = { ...SANDLOT_SHAPE, bases: 80 * FOOT };
+/** The Major Leagues' walls round a 110 ft infield. */
+const SPACE_SHAPE: FieldShape = { ...MAJOR_SHAPE, bases: 110 * FOOT };
 
 /** A point by how far along a foul line it is from home and how far out into foul territory, on one side (1 is third base). */
 function offLine(side: number, along: number, out: number): [number, number] {
@@ -179,7 +184,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
   highSchool: {
     blurb: 'Aluminium bleachers down both lines, a simple scoreboard and a school-blue fence.',
     field: { ...SANDLOT_FIELD, dirt: '#b07a4e', fence: '#1f3d6b', backstopBase: '#1f3d6b' },
-    shape: SANDLOT_SHAPE,
+    shape: HIGH_SCHOOL_SHAPE,
     spots: LOT_SPOTS,
     palette: {
       concrete: '#9a968c',
@@ -226,7 +231,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#7a3b2e',
       post: '#22262b',
     },
-    shape: SANDLOT_SHAPE,
+    shape: COLLEGE_SHAPE,
     spots: LOT_SPOTS,
     palette: {
       concrete: '#a39f95',
@@ -372,7 +377,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
       backstopBase: '#1a1240',
       post: '#c9d1de',
     },
-    shape: MAJOR_SHAPE,
+    shape: SPACE_SHAPE,
     spots: MAJOR_SPOTS,
     palette: {
       concrete: '#d8dde6',

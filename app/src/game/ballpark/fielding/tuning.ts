@@ -6,7 +6,7 @@ import { BALL_RADIUS } from '../flight.js';
 type Knob = readonly [number, number];
 
 export const GROUND_BALL_TUNING = {
-  /** Metres across the fielder's line the widest grounder goes. */
+  /** Metres across the fielder's line the widest grounder goes on a regulation infield, scaled with the one in use. */
   spread: [0.4, 9] as Knob,
   /** Exit speed of the softest and the hardest grounder of the cycle, in m/s. */
   softest: [31, 40] as Knob,

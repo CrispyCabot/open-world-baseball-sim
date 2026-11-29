@@ -1,20 +1,22 @@
 import * as THREE from 'three';
+import { INFIELD_SCALE } from '../field.js';
 import { chooseThrow } from './botThrows.js';
 import type { FielderController } from './FielderController.js';
 import type { FielderIntent } from './FielderIntent.js';
 import type { FielderState } from './FielderState.js';
 import type { FieldPosition } from './FieldPosition.js';
 import type { PlayState } from './PlayState.js';
-import { SPOTS, coverFor, coverSpot } from './positions.js';
+import { coverFor, coverSpot, spotFor } from './positions.js';
 
 const STRETCH = 1.2;
 const REACHABLE = 2.4;
+/** Metres out on a regulation infield where the batted ball's side is read; it scales with the infield in use. */
 const SIDE_REACH = 15;
 
-/** Which side of the field the batted ball is going: + toward third, - toward first, read where it first passes 15 m out. */
+/** Which side of the field the batted ball is going: + toward third, - toward first, read where it first passes SIDE_REACH out. */
 function ballSide(play: PlayState): number {
   const { path } = play.ball;
-  const out = path.find((point) => Math.hypot(point.x, point.z) > SIDE_REACH) ?? path[path.length - 1];
+  const out = path.find((point) => Math.hypot(point.x, point.z) > SIDE_REACH * INFIELD_SCALE) ?? path[path.length - 1];
   return out?.x ?? 0;
 }
 
@@ -46,7 +48,8 @@ export class CoverBot implements FielderController {
       if (this.base !== null) this.cover.copy(coverSpot(this.base));
     }
     const covering = this.base !== null;
-    this.goal.copy(covering ? this.cover : SPOTS[this.position]);
+    if (covering) this.goal.copy(this.cover);
+    else spotFor(this.position, this.goal);
     const { ball } = play;
     if (covering && ball.kind === 'thrown' && !ball.holder && ball.thrower !== self.id) this.meetThrow(play);
     intent.takeThrows = covering;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BACKSTOP_Z, CENTRE_FIELD, MOUND, feet, fenceReach } from '../field.js';
-import { FIRST_BAG } from '../fielding/diamond.js';
-import { SPOTS } from '../fielding/positions.js';
+import { BACKSTOP_Z, CENTRE_FIELD, INFIELD_SCALE, MOUND, feet, fenceReach } from '../field.js';
+import { firstBag } from '../fielding/diamond.js';
+import { spotFor } from '../fielding/positions.js';
 import { PATH_STEP } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BattedOutcome } from './BattedOutcome.js';
@@ -13,7 +13,10 @@ const CATCH_HEIGHT = 2.2;
 const PICK_HEIGHT = 1.1;
 const TRANSFER = 0.55;
 const THROW_SPEED = 30;
+/** Seconds the batter takes to reach first, and the outfield's hang times for extra bases, on a regulation infield; they scale with the one in use. */
 const TO_FIRST = 4.1;
+const DOUBLE_TIME = 4.2;
+const TRIPLE_TIME = 6.5;
 const CORNER_ANGLE = 0.52;
 
 /** Nine fielders at their usual spots; the outfield plays back as far as the fence lets it. */
@@ -23,11 +26,11 @@ function defence(): Glove[] {
   const corner = (side: number) => new THREE.Vector3(side * Math.sin(CORNER_ANGLE) * depth, 0, Math.cos(CORNER_ANGLE) * depth);
   return [
     infield('the pitcher', new THREE.Vector3(0, 0, MOUND - 0.6), 4),
-    infield('the catcher', SPOTS.catcher, 4),
-    infield('first', SPOTS.firstBase),
-    infield('second', SPOTS.secondBase),
-    infield('short', SPOTS.shortstop),
-    infield('third', SPOTS.thirdBase),
+    infield('the catcher', spotFor('catcher'), 4),
+    infield('first', spotFor('firstBase')),
+    infield('second', spotFor('secondBase')),
+    infield('short', spotFor('shortstop')),
+    infield('third', spotFor('thirdBase')),
     { name: 'left field', at: corner(1), speed: 6.5, react: 0.6, outfield: true },
     { name: 'centre field', at: CENTRE_FIELD.clone(), speed: 6.8, react: 0.6, outfield: true },
     { name: 'right field', at: corner(-1), speed: 6.5, react: 0.6, outfield: true },
@@ -71,12 +74,13 @@ export function judgeBattedBall(result: HitResult): BattedOutcome {
   if (!touch) return { kind: 'single', call: 'Base hit', at: Math.min(landed + 0.5, 3) };
   const { glove, time, at } = touch;
   if (!glove.outfield) {
-    const throwTime = TRANSFER + at.distanceTo(FIRST_BAG) / THROW_SPEED;
-    const out = time + throwTime < TO_FIRST;
-    return { kind: out ? 'out' : 'single', call: out ? `Ground out to ${glove.name}` : `Infield single to ${glove.name}`, at: Math.min(time + throwTime, TO_FIRST) };
+    const throwTime = TRANSFER + at.distanceTo(firstBag()) / THROW_SPEED;
+    const toFirst = TO_FIRST * INFIELD_SCALE;
+    const out = time + throwTime < toFirst;
+    return { kind: out ? 'out' : 'single', call: out ? `Ground out to ${glove.name}` : `Infield single to ${glove.name}`, at: Math.min(time + throwTime, toFirst) };
   }
   const deep = Math.hypot(at.x, at.z) > 0.85 * fenceReach(at.x, at.z);
-  const kind = time > 6.5 ? 'triple' : deep || time > 4.2 ? 'double' : 'single';
+  const kind = time > TRIPLE_TIME * INFIELD_SCALE ? 'triple' : deep || time > DOUBLE_TIME * INFIELD_SCALE ? 'double' : 'single';
   const word = kind === 'triple' ? 'Triple' : kind === 'double' ? 'Double' : 'Single';
   return { kind, call: `${word} to ${glove.name}`, at: Math.min(time, 3) };
 }

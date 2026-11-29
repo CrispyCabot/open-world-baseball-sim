@@ -1,23 +1,35 @@
 import * as THREE from 'three';
-import { CENTRE_FIELD, SHORTSTOP } from '../field.js';
-import { FIRST_BASEMAN, basePoint } from './diamond.js';
+import { CENTRE_FIELD, INFIELD_SCALE, SHORTSTOP } from '../field.js';
+import { basePoint, firstBaseman } from './diamond.js';
 import type { FieldPosition } from './FieldPosition.js';
 
-/** Where each position sets up before the pitch, in field space. */
-export const SPOTS: Record<FieldPosition, THREE.Vector3> = {
-  firstBase: FIRST_BASEMAN,
-  secondBase: new THREE.Vector3(-SHORTSTOP.x, 0, SHORTSTOP.z),
-  shortstop: SHORTSTOP,
-  thirdBase: new THREE.Vector3(17.5, 0, 23.5),
-  catcher: new THREE.Vector3(0, 0, -1.05),
-  centreField: CENTRE_FIELD,
-};
+/** The third baseman's spot on a regulation infield; it scales with the infield in use. */
+const REGULATION_THIRD_BASE = new THREE.Vector3(17.5, 0, 23.5);
+const CATCHER = new THREE.Vector3(0, 0, -1.05);
+
+/** Where a position sets up before the pitch on the infield in use, in field space. */
+export function spotFor(position: FieldPosition, into = new THREE.Vector3()): THREE.Vector3 {
+  switch (position) {
+    case 'firstBase':
+      return firstBaseman(into);
+    case 'secondBase':
+      return into.set(-SHORTSTOP.x, 0, SHORTSTOP.z);
+    case 'shortstop':
+      return into.copy(SHORTSTOP);
+    case 'thirdBase':
+      return into.copy(REGULATION_THIRD_BASE).multiplyScalar(INFIELD_SCALE);
+    case 'catcher':
+      return into.copy(CATCHER);
+    case 'centreField':
+      return into.copy(CENTRE_FIELD);
+  }
+}
 
 /** Where a fielder covering base n stands: on the bag's infield side, the catcher just up the third base line. */
 export function coverSpot(base: number): THREE.Vector3 {
   switch (base % 4) {
     case 1:
-      return FIRST_BASEMAN.clone();
+      return firstBaseman();
     case 2:
       return basePoint(2).add(new THREE.Vector3(0, 0, -0.5));
     case 3:

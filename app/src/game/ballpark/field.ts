@@ -2,15 +2,13 @@ import * as THREE from 'three';
 import { BALLPARK_LOT, CURB_HEIGHT } from '../layout.js';
 import type { FieldShape } from './FieldShape.js';
 
-const FOOT = 0.3048;
+export const FOOT = 0.3048;
 
 /** Field space: origin at the back tip of home plate, +Z toward centre field, +X toward third base. */
 const LOT_MARGIN = 2.5;
 
 /** Home plate sits near the north edge of the lot, so the field opens out south across it. */
 export const HOME = new THREE.Vector3((BALLPARK_LOT.x0 + BALLPARK_LOT.x1) / 2, CURB_HEIGHT, BALLPARK_LOT.z0 + 15);
-export const MOUND = 18.44;
-export const BASE_PATH = 27.43;
 export const FENCE_RADIUS = 250 * FOOT;
 export const FENCE_HEIGHT = 8 * FOOT;
 export const FOUL_ANGLE = Math.PI / 4;
@@ -23,7 +21,6 @@ export const STANCE = new THREE.Vector3(0.98, 0, 0.05);
 export const CONTACT_Z = 0.3;
 export const BAT_RACK = new THREE.Vector3(5.5, 0, -6);
 export const BOARD = new THREE.Vector3(19, 0, -7.5);
-export const PITCHER = new THREE.Vector3(0, 0.25, MOUND);
 
 export function toWorld(local: THREE.Vector3, into = new THREE.Vector3()): THREE.Vector3 {
   return into.copy(local).add(HOME);
@@ -40,8 +37,26 @@ export function feet(metres: number): number {
 /** Half the width the side fences stand apart at, inside the starting lot. */
 export const LOT_HALF_WIDTH = (BALLPARK_LOT.x1 - BALLPARK_LOT.x0) / 2 - LOT_MARGIN;
 
-/** The starting field: a 250 ft arc cut off by side walls just inside the lot. */
-export const SANDLOT_SHAPE: FieldShape = { centre: FENCE_RADIUS, lines: FENCE_RADIUS, sideWall: LOT_HALF_WIDTH, foulWidth: Infinity };
+/** The starting field: a 250 ft arc cut off by side walls just inside the lot, round a 60 ft infield. */
+export const SANDLOT_SHAPE: FieldShape = { centre: FENCE_RADIUS, lines: FENCE_RADIUS, sideWall: LOT_HALF_WIDTH, foulWidth: Infinity, bases: 60 * FOOT };
+
+/** A regulation infield, which every other size is scaled from: 90 ft bases and the rubber 60 ft 6 in from the plate. */
+export const REGULATION_BASES = 90 * FOOT;
+const REGULATION_MOUND = 18.44;
+const REGULATION_SHORTSTOP = new THREE.Vector3(12, 0, 31.5);
+
+/** The infield in use, read live like FIELD_SHAPE: the base path, the plate to the rubber, and its size against regulation. */
+export let BASE_PATH = SANDLOT_SHAPE.bases;
+export let INFIELD_SCALE = BASE_PATH / REGULATION_BASES;
+export let MOUND = REGULATION_MOUND * INFIELD_SCALE;
+export const PITCHER = new THREE.Vector3(0, 0.25, MOUND);
+/** Where ground ball practice puts the player. */
+export const SHORTSTOP = REGULATION_SHORTSTOP.clone().multiplyScalar(INFIELD_SCALE);
+
+/** Where the pitcher on the mound lets go of the ball. */
+export function pitchRelease(into = new THREE.Vector3()): THREE.Vector3 {
+  return into.set(0.35, PITCHER.y + 1.75, MOUND - 0.9);
+}
 
 /** The walls in use. A bigger park swaps it; every fence, the ball's flight and the fielders read it live. */
 export let FIELD_SHAPE: FieldShape = SANDLOT_SHAPE;
@@ -77,9 +92,17 @@ export function shapePoint(shape: FieldShape, angle: number): THREE.Vector2 {
 /** Where the centre fielder sets up: 54 m out on the 250 ft field, three quarters of any extra depth further. */
 export const CENTRE_FIELD = new THREE.Vector3(0, 0, 54);
 
-export function setFieldShape(shape: FieldShape) {
+/** Puts a field shape in use; true when its infield is a different size from the one before. */
+export function setFieldShape(shape: FieldShape): boolean {
+  const resized = shape.bases !== BASE_PATH;
   FIELD_SHAPE = shape;
   CENTRE_FIELD.z = 54 + 0.75 * (shape.centre - FENCE_RADIUS);
+  BASE_PATH = shape.bases;
+  INFIELD_SCALE = BASE_PATH / REGULATION_BASES;
+  MOUND = REGULATION_MOUND * INFIELD_SCALE;
+  PITCHER.z = MOUND;
+  SHORTSTOP.copy(REGULATION_SHORTSTOP).multiplyScalar(INFIELD_SCALE);
+  return resized;
 }
 
 /** How far the wall is from home plate in the direction of (x, z), fair or foul. */
@@ -157,5 +180,3 @@ export function sideWall(side: number): THREE.Vector2[] {
 
 /** Side of a drawn base; first and third sit wholly in fair territory with an edge on the foul line. */
 export const BASE_SIZE = 0.7;
-/** Where ground ball practice puts the player. */
-export const SHORTSTOP = new THREE.Vector3(12, 0, 31.5);
