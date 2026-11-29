@@ -247,6 +247,9 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   instances and road paint inside the `Area`, and returns the colliders it
   took out so the grid can drop them. `Fleet.clearArea` retires parked
   vehicles there.
+  `City.clearDoorway(frame, width)` hides the street lamps and trees in
+  front of a drive-in door (Downtown calls it for any door 4 m or wider) and
+  returns their colliders for the grid to drop.
 - `game/Player.ts`: an axis-aligned box resolved one axis at a time against
   the colliders, horizontal moves split into steps of at most 0.25 m (under
   the box's 0.3 m half width) so a sprint or a dive never passes through a
