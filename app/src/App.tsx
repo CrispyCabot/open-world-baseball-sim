@@ -622,8 +622,8 @@ export function App() {
   const shownPrompt = touchDevice
     ? park?.autoThrow
       ? 'Drag to look along the throw, tap a fielder to throw to them'
-      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{steal}', 'Steal').replace('{jump}', 'Jump').replace('{pick}', 'top left').replace('{advance}', 'Advance').replace('{back}', 'Back')
-    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{steal}', keyLabel(controls.keys.steal[0] ?? 'KeyT')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5').replace('{advance}', keyLabel(controls.keys.forward[0] ?? 'KeyW')).replace('{back}', keyLabel(controls.keys.back[0] ?? 'KeyS'));
+      : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{steal}', 'Steal').replace('{jump}', 'Jump').replace('{pick}', 'top left')
+    : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{steal}', keyLabel(controls.keys.steal[0] ?? 'KeyT')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
   const swing = park?.swing ?? training?.swing ?? null;
   const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'wiki'];
@@ -636,7 +636,7 @@ export function App() {
     <div className="game" ref={container}>
       {(mode === 'home' || !game) && <HomeBackdrop />}
       {game && touchDevice && playing && (
-        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} headlights={status?.headlights === true} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} running={park?.running ?? false} steal={playing && !!status?.steal} shoot={playing && !!status?.gunReady} />
+        <TouchControls input={game.input} batting={(park?.batting ?? false) || !!training?.station} boost={status !== null && status.boost !== null} leaps={status?.leaps ?? false} driving={status !== null && status.vehicleHealth !== null} headlights={status?.headlights === true} throwing={park?.throwing ?? false} picking={park?.autoThrow ?? false} pitching={park?.pitching?.onMound ?? false} steal={playing && !!status?.steal} shoot={playing && !!status?.gunReady} />
       )}
       {playing && game && <SaleFeed listen={game.listenSales} />}
       {playing && prompt && !park?.board && <div className="game__prompt">{shownPrompt}</div>}

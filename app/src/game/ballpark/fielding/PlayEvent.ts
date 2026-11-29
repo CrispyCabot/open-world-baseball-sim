@@ -16,6 +16,10 @@ export interface PlayEvent {
   /** An out made by tagging the runner off the bag, or by beating them back to it after a catch. */
   tag?: boolean;
   doubledOff?: boolean;
+  /** Out for running more than a lane's width off the baseline to get away from a tag. */
+  lane?: boolean;
+  /** Out for running past the runner ahead. */
+  passed?: boolean;
   /** Seconds the runner was still short of the bag when put out. */
   margin?: number;
 }

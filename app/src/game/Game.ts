@@ -55,7 +55,6 @@ import { Navigation } from './navigation/Navigation.js';
 import { RouteGuide } from './navigation/RouteGuide.js';
 import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Player } from './Player.js';
-import { PlayerRunner } from './practiceGame/PlayerRunner.js';
 import { Ride } from './Ride.js';
 import { Daylight } from './Daylight.js';
 import { DAYBREAK, GAME_SECONDS_PER_SECOND, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
@@ -201,7 +200,6 @@ export class Game extends CityHost {
     this.input.setControls(options.controls);
     this.input.setEnabled(false);
     this.ballpark.setPlayerFielder(new PlayerFielder(this.input, this.rig));
-    this.ballpark.setPlayerRunner(new PlayerRunner(this.input));
     this.ballpark.setTeam(this.team);
     this.ballpark.setPlayerStats(this.playerStats);
     this.ballpark.setObstacles((point) => this.grid.near(point.x, point.z, 0.5).some((box) => box.containsPoint(point)));

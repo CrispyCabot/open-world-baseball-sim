@@ -1,14 +1,15 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { createBall } from './ballMesh.js';
-import { Avatar } from '../Avatar.js';
+import type { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { batSizeFactor } from '../stats/effects.js';
 import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
 import { BatShape } from './BatShape.js';
+import { BattingDefence } from './BattingDefence.js';
 import { batScale, chargeTime, planPitch } from './difficulty.js';
-import { HOME, PITCHER, feet, fenceReach } from './field.js';
+import { HOME, feet, fenceReach } from './field.js';
 import { Fireworks } from './Fireworks.js';
 import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
@@ -43,7 +44,10 @@ function describe(result: HitResult): string {
   }
 }
 
-/** The pitcher, the ball, the strike zone and the swing. Lives in field space (its group sits at home plate). */
+/**
+ * The pitch, the strike zone and the swing, with a full bot defence behind the pitcher that fields every ball in play
+ * while the player runs it out. Lives in field space (its group sits at home plate).
+ */
 export class BattingPractice {
   readonly group = new THREE.Group();
   call = '';
@@ -56,9 +60,12 @@ export class BattingPractice {
   /** Whether a point in field space is inside something solid; a ball out of the park stops at the first one it meets. */
   blocked: (point: THREE.Vector3) => boolean = () => false;
   private active = false;
-  private readonly pitcher = new Avatar({ skin: '#c58c63', shirt: '#e9e6df', pants: '#9aa0a6', shoes: '#26282b', hair: '#2a1d14' });
+  private readonly defence = new BattingDefence();
   private readonly ball = this.ballMesh();
-  private readonly batted = this.ballMesh();
+  /** Set on the frame the ball is put in play, for the park to take the player out of the stance. */
+  private contacted = false;
+  /** Set on the frame the play after contact ends. */
+  private ended = false;
   private readonly trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#f2c14e', fog: false }));
   private readonly ring = new THREE.Mesh(
     new THREE.RingGeometry(0.7, 1.15, 32).rotateX(-Math.PI / 2),
@@ -81,13 +88,10 @@ export class BattingPractice {
   constructor() {
     this.atBat.setBat(new BatShape(batScale(DEFAULT_DIFFICULTY)));
     this.group.position.copy(HOME);
-    this.pitcher.root.position.copy(PITCHER);
-    this.pitcher.root.rotation.y = Math.PI;
-    this.pitcher.root.visible = false;
     this.trail.visible = false;
     this.trail.frustumCulled = false;
     this.ring.visible = false;
-    this.group.add(this.pitcher.root, this.ball, this.batted, this.trail, this.ring, this.fireworks.group, this.atBat.group);
+    this.group.add(this.defence.group, this.ball, this.trail, this.ring, this.fireworks.group, this.atBat.group);
   }
 
   private ballMesh(): THREE.Object3D {
@@ -103,6 +107,40 @@ export class BattingPractice {
 
   get practicing(): boolean {
     return this.active;
+  }
+
+  /** True from contact until the play is over, while the player runs the bases. */
+  get live(): boolean {
+    return this.defence.live;
+  }
+
+  /** What the player on the bases should do next, while a play is live. */
+  get runPrompt(): string {
+    return this.defence.prompt;
+  }
+
+  /** True once, on the frame the ball was put in play. */
+  takeContact(): boolean {
+    const contacted = this.contacted;
+    this.contacted = false;
+    return contacted;
+  }
+
+  /** True once, on the frame the play after contact ended. */
+  takeEnded(): boolean {
+    const ended = this.ended;
+    this.ended = false;
+    return ended;
+  }
+
+  /** Ends the play where it stands, home run trot included, and sends the fielders back. */
+  endPlay() {
+    this.defence.clear();
+  }
+
+  /** The player is back in the box: the next pitch comes after the usual wait. */
+  stepIn() {
+    this.nextAt = this.clock + BETWEEN_PITCHES;
   }
 
   get difficulty(): number {
@@ -141,26 +179,34 @@ export class BattingPractice {
 
   setActive(active: boolean) {
     this.active = active;
-    this.pitcher.root.visible = active;
-    this.pitcher.root.position.copy(PITCHER);
+    this.defence.setVisible(active);
+    this.contacted = false;
+    this.ended = false;
     this.phase = 'idle';
     this.nextAt = this.clock + BETWEEN_PITCHES;
     this.ball.visible = false;
     this.pitch = null;
     this.pending = null;
     this.atBat.clearMarker();
-    this.pitcher.throwing(null);
+    this.defence.pitcherPose(null);
   }
 
-  /** batting is true while the player stands in the box with the bat; swinging is the held swing button. */
-  update(dt: number, batting: boolean, swinging: boolean): BatPose {
+  /** batting is true while the player stands in the box with the bat; swinging is the held swing button; at is their feet in field space. */
+  update(dt: number, batting: boolean, swinging: boolean, at: THREE.Vector3, avatar: Avatar): BatPose {
     this.clock += dt;
+    this.defence.stats = this.stats;
     if (!batting) this.atBat.snapshot = null;
     this.fireworks.update(dt);
     const pose = this.atBat.update(this.clock, batting, swinging, (at, aim, power) => this.tryContact(at, aim, power));
     this.updatePlay(batting);
     this.updateBatted();
-    this.pitcher.update(dt, 0, false, false);
+    if (this.active) {
+      const outcome = this.defence.update(dt, at, avatar, batting);
+      if (outcome) {
+        this.ended = true;
+        this.say(outcome.call);
+      }
+    }
     return pose;
   }
 
@@ -194,8 +240,11 @@ export class BattingPractice {
     this.hit = result;
     this.hitAt = this.clock;
     this.ball.visible = false;
-    this.batted.visible = true;
     this.showPath(result);
+    if (this.active) {
+      this.defence.start(result);
+      this.contacted = true;
+    }
     this.say(describe(result));
     if (result.kind === 'homeRun') {
       this.homeRunFeet = feet(result.distance);
@@ -252,12 +301,15 @@ export class BattingPractice {
     const since = this.clock - this.phaseAt;
     switch (this.phase) {
       case 'idle':
-        this.pitcher.throwing(null);
-        if (this.active && batting && this.clock >= this.nextAt) this.enter('windup');
+        this.defence.pitcherPose(null);
+        if (this.active && batting && this.clock >= this.nextAt && !this.defence.live) {
+          this.defence.clear();
+          this.enter('windup');
+        }
         break;
       case 'windup': {
         const t = since / WINDUP_TIME;
-        this.pitcher.throwing(Math.min(1, t));
+        this.defence.pitcherPose(Math.min(1, t));
         if (t >= RELEASE_AT) {
           this.throwNext();
           this.phaseAt = this.clock - (t - RELEASE_AT) * WINDUP_TIME;
@@ -271,7 +323,7 @@ export class BattingPractice {
           break;
         }
         const throwT = RELEASE_AT + since / WINDUP_TIME;
-        this.pitcher.throwing(throwT < 1 ? throwT : null);
+        this.defence.pitcherPose(throwT < 1 ? throwT : null);
         pathAt(pitch.path, since, PITCH_STEP, this.ball.position);
         this.atBat.markPitch(pitch, since);
         if (this.pending && since >= pitch.crossAt) this.playHit(this.pending);
@@ -291,16 +343,13 @@ export class BattingPractice {
     }
   }
 
-  /** The batted ball plays out on its own clock, so the next pitch can come while it is still in the air. */
+  /** The batted ball's trail and landing ring stay up on their own clock; the defence draws the ball itself. */
   private updateBatted() {
     const { hit } = this;
     if (!hit) return;
     const since = this.clock - this.hitAt;
-    const at = hit.path[Math.min(hit.path.length - 1, Math.floor(since / PATH_STEP))];
-    if (at) this.batted.position.copy(at);
     if (since > Math.min(Math.max(MAX_PLAY, hit.landing * PATH_STEP + LINGER), hit.path.length * PATH_STEP + 0.8)) {
       this.hit = null;
-      this.batted.visible = false;
       this.trail.visible = false;
       this.ring.visible = false;
     }

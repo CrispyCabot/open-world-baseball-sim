@@ -11,7 +11,11 @@ bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
 pitch starts from a centred bat and an empty meter. After each swing a small
 panel at the right edge shows where the ball and the bat met, the power and the
-timing against the contact window (also after swings in the batting cages). The board also runs ground
+timing against the contact window (also after swings in the batting cages).
+Every ball you hit in batting practice is played out by a full bot defence
+while you run it out as in a game; walk back into the box to bat again, or
+press Use anywhere on the field to end the play (home run trot included) and
+go straight back to the box. The board also runs ground
 ball practice at shortstop and fly ball practice in centre field (catch the
 fly by reaching its circle or standing in its way, now and then rob a home
 run with a jump at the wall, and throw in the line drives and grounders that
@@ -31,9 +35,12 @@ batted ball playing out and goes straight to the next pitch). Play a practice
 game runs three innings against a team of bots: pick any position but catcher
 and bots fill the rest of your side. You take every one of your at-bats, and
 at pitcher every pitch, then field the ball yourself. With Play entire game on
-every pitch is played; off, the game simulates until a ball comes to you. You
-run the bases yourself (forward takes the next base, back stops or goes
-back); fielders chase the ball down, throw it in through a cutoff man and
+every pitch is played; off, the game simulates until a ball comes to you.
+After contact you drop the bat and run the bases on your own feet, anywhere
+you like: a bag counts when you step on it, in order, and you are out to a
+tag off the bag, a force, leaving early on a caught fly, straying out of the
+baseline or passing the runner ahead (running through first is allowed). Even
+on a home run you round all four bases while the fielders stand down. Fielders chase the ball down, throw it in through a cutoff man and
 make force, tag and double plays, with tag-ups and sacrifice flies.
 The park's scoreboards show the game live (runs by inning, R, H, count, outs
 and half inning), the catcher is hidden while you bat, and while your team

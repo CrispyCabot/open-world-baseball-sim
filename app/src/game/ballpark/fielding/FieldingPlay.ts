@@ -8,7 +8,7 @@ import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { BallKind } from './BallState.js';
 import type { CatchZone } from './CatchZone.js';
-import { BAG_REACH, alongBases, bagPoint, basesRound } from './diamond.js';
+import { BAG_REACH, TOUCH_REACH, alongBases, bagPoint, basePoint, basesRound, toBag, touchPoint } from './diamond.js';
 import type { FielderController } from './FielderController.js';
 import type { FielderIntent } from './FielderIntent.js';
 import type { FielderState } from './FielderState.js';
@@ -36,8 +36,23 @@ const WALL_PLANT = 1.2;
 const GLOVE_OVER = 1.2;
 /** Metres past the wall where the batted ball is beyond every fielder's reach. */
 const GONE = 1;
-const TAG_REACH = 1;
+export const TAG_REACH = 1;
 const ON_BAG = 0.05;
+/** A free runner slower than this, in m/s, is standing; a jump faster than TELEPORT is a move, not running. */
+const STILL = 0.6;
+const TELEPORT = 30;
+/** How squarely a free runner must head at a bag, as the cosine of the angle off it, to count as running to it. */
+const HEADING = 0.3;
+/** A fielder with the ball this close to a free runner off their bag sets the baseline they may not leave by LANE_WIDTH (3 ft). */
+export const TAG_ATTEMPT = 3;
+const LANE_RELEASE = 2;
+export const LANE_WIDTH = 0.91;
+/** A batter past first stays protected until this far into fair territory, which counts as making for second. */
+export const OVERRUN_LANE = 1.5;
+/** Metres a free runner may get ahead of the runner in front of them before they have passed them. */
+export const PASS = 0.5;
+/** On a home run trot a bot keeps this far behind the runner ahead of them. */
+export const TROT_GAP = 3;
 const OWN_THROW = 0.6;
 const SAMPLES = 6;
 const ACCEL = 14;
@@ -49,6 +64,9 @@ const sample = new THREE.Vector3();
 const segment = new THREE.Vector3();
 const arms = new THREE.Vector2();
 const scratch = new THREE.Vector3();
+const stride = new THREE.Vector2();
+const legFrom = new THREE.Vector3();
+const legTo = new THREE.Vector3();
 
 /** Take-off speed of a jump with a foot planted on the wall, read from the wall's live height. */
 function wallJumpLift(): number {
@@ -82,7 +100,24 @@ function newRunners(onBase: number[]): RunnerState[] {
   return bases.map((base) => {
     const along = base === 0 ? 0 : base * BASE_PATH + LEAD;
     const forced = bases.filter((other) => other < base).length === base;
-    return { speed: RUNNER_SPEED * runSpeedFactor(DEFAULT_STAT), base, along, goal: along, startAt: Infinity, forced, mustReturn: false, out: false, scored: false, touched: base };
+    return {
+      speed: RUNNER_SPEED * runSpeedFactor(DEFAULT_STAT),
+      base,
+      along,
+      goal: along,
+      position: alongBases(along),
+      free: false,
+      startAt: Infinity,
+      forced,
+      mustReturn: false,
+      out: false,
+      scored: false,
+      touched: base,
+      onBag: false,
+      overrun: false,
+      lane: null,
+      laneBag: 0,
+    };
   });
 }
 
@@ -102,6 +137,8 @@ export class FieldingPlay {
   private readonly fielderControllers = new Map<string, FielderController>();
   private readonly intents = new Map<string, FielderIntent>();
   private readonly runnerControllers = new Map<number, RunnerController>();
+  /** Where each free runner stood a frame ago, so a bag run over between frames still counts as touched. */
+  private readonly lastAt = new Map<RunnerState, THREE.Vector3>();
 
   constructor(onBase: number[]) {
     this.state = {
@@ -182,8 +219,13 @@ export class FieldingPlay {
     this.clearWall();
     for (const runner of state.runners) {
       const controller = this.runnerControllers.get(runner.base);
-      if (controller && !runner.out && !runner.scored) runner.goal = controller.think(state, runner).goal;
-      this.moveRunner(runner, dt);
+      if (controller && !runner.out && !runner.scored) {
+        const intent = controller.think(state, runner);
+        if (runner.free && intent.at && state.contactAt !== null) this.follow(runner, intent.at, dt);
+        else runner.goal = intent.goal;
+      }
+      if (state.homeRun && !runner.free && !runner.out && !runner.scored) runner.goal = this.trotGoal(runner);
+      if (!runner.free || state.contactAt === null) this.moveRunner(runner, dt);
     }
     this.umpire();
   }
@@ -353,14 +395,25 @@ export class FieldingPlay {
     const { state } = this;
     const { ball } = state;
     if (state.homeRun || state.hit !== 'homeRun' || ball.kind !== 'batted' || ball.holder || state.caughtOnFly) return;
-    if (Math.hypot(ball.position.x, ball.position.z) < fenceReach(ball.position.x, ball.position.z) + GONE) return;
+    const beyond = Math.hypot(ball.position.x, ball.position.z) - fenceReach(ball.position.x, ball.position.z);
+    const stopped = state.clock - ball.startAt >= (ball.path.length - 1) * ball.step;
+    if (beyond < GONE && !(stopped && beyond > 0)) return;
     state.homeRun = true;
+    if (state.runners.some((runner) => runner.free && !runner.out && !runner.scored)) {
+      for (const runner of state.runners) {
+        runner.forced = false;
+        runner.mustReturn = false;
+        runner.lane = null;
+      }
+      return;
+    }
     for (const runner of state.runners) {
       if (runner.out || runner.scored) continue;
       runner.scored = true;
       runner.touched = 4;
       runner.along = basesRound();
       runner.goal = basesRound();
+      alongBases(runner.along, runner.position);
       state.runs++;
       this.record({ kind: 'score', runner: runner.base, base: 4 });
     }
@@ -390,67 +443,221 @@ export class FieldingPlay {
     for (const runner of state.runners) {
       runner.forced = false;
       if (runner.base === 0) this.out(runner, 0);
-      else if (runner.along > runner.base * BASE_PATH + ON_BAG) runner.mustReturn = true;
+      else if (runner.free ? !(runner.touched === runner.base && this.near(runner, runner.base)) : runner.along > runner.base * BASE_PATH + ON_BAG) runner.mustReturn = true;
     }
   }
 
-  private out(runner: RunnerState, base: number, margin?: number, how: Pick<PlayEvent, 'tag' | 'doubledOff'> = {}) {
+  /** An out also lifts the force on every runner ahead, as they no longer have to make room. */
+  private out(runner: RunnerState, base: number, margin?: number, how: Pick<PlayEvent, 'tag' | 'doubledOff' | 'lane' | 'passed'> = {}) {
     runner.out = true;
     runner.goal = runner.along;
+    runner.onBag = false;
     this.state.outs++;
+    for (const other of this.state.runners) if (other.base > runner.base) other.forced = false;
     const event: Omit<PlayEvent, 'at'> = { kind: 'out', runner: runner.base, base, ...how };
     if (margin !== undefined) event.margin = margin;
     this.record(event);
   }
 
   private moveRunner(runner: RunnerState, dt: number) {
-    if (runner.out || runner.scored || this.state.clock < runner.startAt) return;
-    const gap = runner.goal - runner.along;
-    runner.along += Math.sign(gap) * Math.min(Math.abs(gap), runner.speed * dt);
+    if (!runner.out && !runner.scored && this.state.clock >= runner.startAt) {
+      const gap = runner.goal - runner.along;
+      runner.along += Math.sign(gap) * Math.min(Math.abs(gap), runner.speed * dt);
+    }
+    alongBases(runner.along, runner.position);
   }
 
-  /** Forces and double plays off a caught fly when the ball beats the runner to the bag, tags off the bag, bases touched, and runs. */
+  /** A free runner is wherever the player's body is; how far along their leg they are and where they are heading is read off that. */
+  private follow(runner: RunnerState, at: THREE.Vector3, dt: number) {
+    const { position } = runner;
+    const last = this.lastAt.get(runner);
+    if (last) last.copy(position);
+    else this.lastAt.set(runner, position.clone());
+    const dx = at.x - position.x;
+    const dz = at.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    position.set(at.x, 0, at.z);
+    runner.along = this.progress(runner);
+    const speed = dt > 0 ? distance / dt : 0;
+    runner.goal = speed < STILL || speed > TELEPORT ? runner.along : this.heading(runner, dx / distance, dz / distance);
+  }
+
+  /** Metres round the bases to a free runner's foot of the line along the leg from their last bag to the next. */
+  private progress(runner: RunnerState): number {
+    const leg = THREE.MathUtils.clamp(runner.touched, 0, 3);
+    basePoint(leg, legFrom);
+    basePoint(leg + 1, legTo).sub(legFrom);
+    const t = ((runner.position.x - legFrom.x) * legTo.x + (runner.position.z - legFrom.z) * legTo.z) / legTo.lengthSq();
+    return (leg + THREE.MathUtils.clamp(t, 0, 1)) * BASE_PATH;
+  }
+
+  /** The goal a free runner moving along (ux, uz) is running for: the next bag, or back to the one they must be on. */
+  private heading(runner: RunnerState, ux: number, uz: number): number {
+    const toward = (n: number) => {
+      touchPoint(n, scratch);
+      const x = scratch.x - runner.position.x;
+      const z = scratch.z - runner.position.z;
+      const d = Math.hypot(x, z);
+      return d < 1e-6 ? 1 : (x * ux + z * uz) / d;
+    };
+    const ahead = runner.mustReturn ? null : Math.min(4, runner.touched + 1);
+    const back = runner.touched;
+    const forward = ahead === null ? -Infinity : toward(ahead);
+    const backward = toward(back);
+    if (Math.max(forward, backward) < HEADING) return runner.along;
+    return ahead !== null && forward >= backward ? ahead * BASE_PATH : back * BASE_PATH;
+  }
+
+  /** Round to home on a home run, never closer than TROT_GAP behind the runner ahead. */
+  private trotGoal(runner: RunnerState): number {
+    let goal = basesRound();
+    for (const other of this.state.runners) {
+      if (other.base > runner.base && !other.out && !other.scored) goal = Math.min(goal, other.along - TROT_GAP);
+    }
+    return Math.max(runner.along, goal);
+  }
+
+  /** True while a free runner's body is on bag n. */
+  private near(runner: RunnerState, n: number): boolean {
+    touchPoint(n, scratch);
+    return Math.hypot(scratch.x - runner.position.x, scratch.z - runner.position.z) <= TOUCH_REACH;
+  }
+
+  /** True when a free runner's body passed over bag n since the last frame. */
+  private crossed(runner: RunnerState, n: number): boolean {
+    const last = this.lastAt.get(runner);
+    if (!last) return this.near(runner, n);
+    touchPoint(n, scratch);
+    stride.set(runner.position.x - last.x, runner.position.z - last.z);
+    return toSegment(scratch.x, scratch.z, last, stride) <= TOUCH_REACH;
+  }
+
+  /** A bag belongs to the lead runner while both stand on it, so the runner behind is not safe there. */
+  private owns(runner: RunnerState, n: number): boolean {
+    touchPoint(n, scratch);
+    return this.state.runners.every(
+      (other) => other.base <= runner.base || other.out || other.scored || Math.hypot(scratch.x - other.position.x, scratch.z - other.position.z) > TOUCH_REACH,
+    );
+  }
+
+  /** How far a free runner is off the line from where they stood when the tag came at them to the bag they were going for. */
+  private offLane(runner: RunnerState): number {
+    const { lane } = runner;
+    if (!lane) return 0;
+    touchPoint(runner.laneBag, scratch);
+    const x = scratch.x - lane.x;
+    const z = scratch.z - lane.z;
+    const length = Math.hypot(x, z);
+    if (length < 1e-3) return 0;
+    return Math.abs((runner.position.x - lane.x) * z - (runner.position.z - lane.z) * x) / length;
+  }
+
+  private reach(runner: RunnerState, base: number) {
+    const { state } = this;
+    runner.touched = base;
+    runner.forced = false;
+    if (runner.free && runner.base === 0 && base === 1) runner.overrun = true;
+    if (base >= 4) {
+      runner.scored = true;
+      runner.onBag = false;
+      runner.along = basesRound();
+      state.runs++;
+      this.record({ kind: 'score', runner: runner.base, base: 4 });
+    } else this.record({ kind: 'safe', runner: runner.base, base });
+  }
+
+  /** Forces and double plays off a caught fly when the ball beats the runner to the bag, tags off the bag, bases touched, and runs; no outs on a home run. */
   private umpire() {
     const { state } = this;
     if (state.contactAt === null) return;
-    const holder = state.ball.holder ? this.fielder(state.ball.holder) : undefined;
-    const bag = scratch;
+    const holder = !state.homeRun && state.ball.holder ? this.fielder(state.ball.holder) : undefined;
     for (const runner of state.runners) {
       if (runner.out || runner.scored) continue;
-      const next = runner.touched + 1;
-      const start = runner.base * BASE_PATH;
-      if (runner.mustReturn && runner.along <= start + ON_BAG) runner.mustReturn = false;
-      if (holder && runner.mustReturn && holder.position.distanceTo(bagPoint(runner.base, bag)) <= BAG_REACH) {
-        this.out(runner, runner.base, (runner.along - start) / runner.speed, { doubledOff: true });
-        continue;
-      }
-      if (holder && runner.forced && next === runner.base + 1 && runner.along < next * BASE_PATH) {
-        if (holder.position.distanceTo(bagPoint(next, bag)) <= BAG_REACH) {
-          this.out(runner, next, (next * BASE_PATH - runner.along) / runner.speed);
-          continue;
-        }
-      }
-      const onBag = Math.abs(runner.along - runner.touched * BASE_PATH) < ON_BAG && !runner.mustReturn;
-      if (holder && !onBag && state.clock >= runner.startAt) {
-        const at = alongBases(runner.along, bag);
-        if (Math.hypot(at.x - holder.position.x, at.z - holder.position.z) <= TAG_REACH) {
-          const target = runner.goal >= runner.along ? next : runner.touched;
-          const waited = state.clock - this.caughtAt(holder.id);
-          this.out(runner, target, Math.abs(target * BASE_PATH - runner.along) / runner.speed + waited, { tag: true });
-          continue;
-        }
-      }
-      if (!runner.mustReturn && runner.along >= next * BASE_PATH - 1e-6) {
-        runner.touched = next;
-        runner.forced = false;
-        if (next >= 4) {
-          runner.scored = true;
-          runner.along = basesRound();
-          state.runs++;
-          this.record({ kind: 'score', runner: runner.base, base: 4 });
-        } else this.record({ kind: 'safe', runner: runner.base, base: next });
+      if (runner.free) this.umpireFree(runner, holder);
+      else this.umpireTrack(runner, holder);
+    }
+  }
+
+  private umpireTrack(runner: RunnerState, holder: FielderState | undefined) {
+    const { state } = this;
+    const bag = scratch;
+    const next = runner.touched + 1;
+    const start = runner.base * BASE_PATH;
+    if (runner.mustReturn && runner.along <= start + ON_BAG) {
+      runner.mustReturn = false;
+      runner.touched = runner.base;
+    }
+    if (holder && runner.mustReturn && holder.position.distanceTo(bagPoint(runner.base, bag)) <= BAG_REACH) {
+      this.out(runner, runner.base, (runner.along - start) / runner.speed, { doubledOff: true });
+      return;
+    }
+    if (holder && runner.forced && next === runner.base + 1 && runner.along < next * BASE_PATH) {
+      if (holder.position.distanceTo(bagPoint(next, bag)) <= BAG_REACH) {
+        this.out(runner, next, (next * BASE_PATH - runner.along) / runner.speed);
+        return;
       }
     }
+    runner.onBag = Math.abs(runner.along - runner.touched * BASE_PATH) < ON_BAG && !runner.mustReturn;
+    if (holder && !runner.onBag && state.clock >= runner.startAt) {
+      if (Math.hypot(runner.position.x - holder.position.x, runner.position.z - holder.position.z) <= TAG_REACH) {
+        this.tagOut(runner, holder, next);
+        return;
+      }
+    }
+    if (!runner.mustReturn && runner.along >= next * BASE_PATH - 1e-6) this.reach(runner, next);
+  }
+
+  /** The same rules for a runner who goes wherever they like: bags count when the body passes over them, in order. */
+  private umpireFree(runner: RunnerState, holder: FielderState | undefined) {
+    const { state } = this;
+    const bag = scratch;
+    if (runner.overrun && (runner.position.x + runner.position.z) * Math.SQRT1_2 > OVERRUN_LANE) runner.overrun = false;
+    if (runner.mustReturn && this.crossed(runner, runner.touched)) {
+      if (runner.touched <= runner.base) {
+        runner.mustReturn = false;
+        runner.touched = runner.base;
+      } else runner.touched--;
+    }
+    if (holder && runner.mustReturn && holder.position.distanceTo(bagPoint(runner.base, bag)) <= BAG_REACH) {
+      this.out(runner, runner.base, toBag(runner, runner.base) / runner.speed, { doubledOff: true });
+      return;
+    }
+    const next = runner.touched + 1;
+    if (holder && runner.forced && next === runner.base + 1 && !this.crossed(runner, next) && holder.position.distanceTo(bagPoint(next, bag)) <= BAG_REACH) {
+      this.out(runner, next, toBag(runner, next) / runner.speed);
+      return;
+    }
+    const standing = !runner.mustReturn && runner.touched >= 1 && this.near(runner, runner.touched) && this.owns(runner, runner.touched);
+    runner.onBag = standing || (runner.overrun && runner.touched === 1);
+    if (holder && !runner.onBag && state.clock >= runner.startAt) {
+      const gap = Math.hypot(runner.position.x - holder.position.x, runner.position.z - holder.position.z);
+      if (!runner.lane && gap <= TAG_ATTEMPT) {
+        runner.lane = runner.position.clone();
+        runner.laneBag = runner.mustReturn || runner.goal < runner.along - 1e-3 ? runner.touched : Math.min(4, next);
+      } else if (runner.lane && gap > TAG_ATTEMPT + LANE_RELEASE) runner.lane = null;
+      if (this.offLane(runner) > LANE_WIDTH) {
+        this.out(runner, runner.laneBag, undefined, { lane: true });
+        return;
+      }
+      if (gap <= TAG_REACH) {
+        this.tagOut(runner, holder, next);
+        return;
+      }
+    } else runner.lane = null;
+    if (!state.homeRun && !runner.mustReturn) {
+      const passed = state.runners.some((other) => other.base > runner.base && !other.out && !other.scored && runner.along > other.along + PASS);
+      if (passed) {
+        this.out(runner, Math.min(4, next), undefined, { passed: true });
+        return;
+      }
+    }
+    if (!runner.mustReturn && next <= 4 && this.crossed(runner, next)) this.reach(runner, next);
+  }
+
+  private tagOut(runner: RunnerState, holder: FielderState, next: number) {
+    const target = runner.goal >= runner.along ? next : runner.touched;
+    const waited = this.state.clock - this.caughtAt(holder.id);
+    this.out(runner, target, toBag(runner, target) / runner.speed + waited, { tag: true });
   }
 
   /** When the fielder last caught the ball, so a tag's margin counts how long they waited with it. */
@@ -462,10 +669,10 @@ export class FieldingPlay {
     return this.state.clock;
   }
 
-  /** True once a home run is gone, or nobody is still running and the ball is not in the air on a throw or a fly. */
+  /** True once every runner has come round on a home run, or nobody is still running and the ball is not in the air on a throw or a fly. */
   get settled(): boolean {
     const { state } = this;
-    if (state.homeRun) return true;
+    if (state.homeRun) return state.runners.every((runner) => runner.out || runner.scored);
     const running = state.runners.some((runner) => !runner.out && !runner.scored && (state.clock < runner.startAt || Math.abs(runner.goal - runner.along) > 1e-3));
     if (running) return false;
     const { ball } = state;
