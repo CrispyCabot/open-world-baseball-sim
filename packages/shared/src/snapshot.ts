@@ -48,6 +48,8 @@ export const vehiclePoseSchema = z.object({
   damage: finite.min(0).max(100).default(0),
   wrecked: z.boolean().default(false),
   dents: z.array(dentSchema).max(MAX_SAVED_DENTS).default([]),
+  /** Taken from the curb and not yet the player's, so getting back in is not another theft. */
+  stolen: z.boolean().default(false),
 });
 export type VehiclePose = z.infer<typeof vehiclePoseSchema>;
 

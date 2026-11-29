@@ -13,6 +13,7 @@ import type { City } from '../City.js';
 import type { ColliderGrid } from '../ColliderGrid.js';
 import type { Economy } from '../Economy.js';
 import type { Fleet } from '../vehicles/Fleet.js';
+import type { Vehicle } from '../vehicles/Vehicle.js';
 import type { PointOfInterest } from '../worldmap/PointOfInterest.js';
 import { dressHomeGarage, dressHomeLiving } from './dressHome.js';
 import { GarageDoor } from './GarageDoor.js';
@@ -265,13 +266,18 @@ export class Homes {
   }
 
   private parked(home: HomePlan): string[] {
+    return this.fleet.all.filter((vehicle) => this.inGarage(home, vehicle)).map((vehicle) => vehicle.spec.name);
+  }
+
+  private inGarage(home: HomePlan, vehicle: Vehicle): boolean {
     const { garage, plan } = home;
-    return this.fleet.all
-      .filter((vehicle) => {
-        const { s, v } = toLocal(plan.frame, vehicle.x, vehicle.z);
-        return s > garage.s0 && s < garage.s1 && v > garage.v0 && v < plan.frame.depth;
-      })
-      .map((vehicle) => vehicle.spec.name);
+    const { s, v } = toLocal(plan.frame, vehicle.x, vehicle.z);
+    return s > garage.s0 && s < garage.s1 && v > garage.v0 && v < plan.frame.depth;
+  }
+
+  /** Whether a vehicle stands inside the garage of a home the player owns. */
+  garaged(vehicle: Vehicle): boolean {
+    return [...this.byBuilding.values()].some((home) => this.owned.has(home.id) && this.inGarage(home, vehicle));
   }
 
   /** Swaps the city's box for an open shell, puts up the garage door and clears the pavement in front of it. */

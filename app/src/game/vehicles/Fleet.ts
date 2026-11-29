@@ -5,7 +5,8 @@ import { BLOCK_INDICES, CORE_BLOCKS, PARK_BLOCK, PARKING_OFFSET, ROAD_INDICES, b
 import { createRandom, pick, type Random } from '../random.js';
 import { FleetMesh } from './FleetMesh.js';
 import { VEHICLE_KINDS, rearReach, vehicleSpec } from './kinds.js';
-import { distanceToRect } from './rectMath.js';
+import type { Rect } from './Rect.js';
+import { distanceToRect, rectsOverlap } from './rectMath.js';
 import { Vehicle } from './Vehicle.js';
 import type { VehicleKind, VehicleSpec } from './VehicleSpec.js';
 
@@ -16,6 +17,13 @@ const DENSITY = 0.45;
 const ENTER_REACH = 1.6;
 /** Where cleared vehicles go: far outside the world, so nothing ever reaches them. */
 const RETIRED = 100_000;
+/** Traffic that has pulled over and parked, at most; past it the oldest one far from the player makes room. */
+export const MAX_PARKED_TRAFFIC = 16;
+const RECYCLE_DISTANCE = 220;
+/** Clear road kept in front of and behind a car pulling into a curb spot. */
+const SPOT_GAP = 1.2;
+/** Past the fog nothing shows, so live vehicles further away are not drawn. */
+const DRAW_DISTANCE = 300;
 
 interface Curb {
   road: number;
@@ -38,6 +46,25 @@ const SUPER_CAR_SPOT = { x: blockCenter(PARK_BLOCK.i) - 4.5, z: roadCenter(3) + 
 
 /** Left empty in front of the ballpark entrance, apart from the super car further east. */
 const KEEP_CLEAR: Curb[] = [{ road: 3, block: 2, side: 1, alongX: true }];
+
+function curbArea(curb: Curb): Area {
+  const across = roadCenter(curb.road) + curb.side * PARKING_OFFSET;
+  const center = blockCenter(curb.block);
+  const [x0, x1, z0, z1] = curb.alongX ? [center - SEGMENT, center + SEGMENT, across - 1.5, across + 1.5] : [across - 1.5, across + 1.5, center - SEGMENT, center + SEGMENT];
+  return { x0, x1, z0, z1 };
+}
+
+function inArea(area: Area, x: number, z: number): boolean {
+  return x > area.x0 && x < area.x1 && z > area.z0 && z < area.z1;
+}
+
+/** Whether a vehicle of this length facing along a road at this point sits wholly inside one of the city's curb strips. */
+function onCurb(x: number, z: number, heading: number, length: number): boolean {
+  const alongX = Math.abs(Math.sin(heading)) > 0.7;
+  const [along, across] = alongX ? [x, z] : [z, x];
+  const kerb = ROAD_INDICES.some((road) => Math.abs(Math.abs(across - roadCenter(road)) - PARKING_OFFSET) < 0.6);
+  return kerb && BLOCK_INDICES.some((block) => Math.abs(along - blockCenter(block)) <= SEGMENT - length / 2);
+}
 
 function sameCurb(a: Curb, b: Curb): boolean {
   return a.road === b.road && a.block === b.block && a.side === b.side && a.alongX === b.alongX;
@@ -74,15 +101,30 @@ function weightedKind(random: Random): VehicleKind {
   return 'sedan';
 }
 
-/** Every vehicle that sits at the curb, plus the ones the player has driven and left somewhere. */
+/**
+ * Every vehicle that sits at the curb, plus the ones the player has driven, bought or left somewhere, and traffic that
+ * pulled over and parked. Only the city's own vehicles and the player's cars have ids and are saved.
+ */
 export class Fleet {
   readonly group = new THREE.Group();
   readonly live: Vehicle[] = [];
+  /** Police cars and stolen cars, which a car pulling into a curb spot must not land on. */
+  blockers: () => readonly Vehicle[] = () => [];
+  /** Told whenever a vehicle leaves the world, so nothing keeps hold of it. */
+  onGone: (vehicle: Vehicle) => void = () => {};
   private readonly parked: Vehicle[] = [];
-  /** Every vehicle in the order the seeded layout made it, so its index is a stable id across loads. */
+  /** Every vehicle in the order the seeded layout made it, then the player's cars, so its index is a stable id across loads. */
   private readonly ordered: Vehicle[] = [];
+  /** What is in the world now, for collisions, getting in and the maps. */
+  private readonly present: Vehicle[] = [];
+  /** Traffic that pulled over and parked; nobody's, and not saved. */
+  private readonly extras: Vehicle[] = [];
+  private readonly cleared: Area[] = [];
+  private readonly kept = [...SHOWCASE.map(([curb]) => curb), ...KEEP_CLEAR].map(curbArea);
+  private readonly seededCount: number;
   private readonly mesh: FleetMesh;
   private readonly random: Random;
+  private readonly spot: Rect = { x: 0, z: 0, hx: 0, hz: 0, heading: 0 };
 
   constructor(seed: number) {
     this.random = createRandom(seed);
@@ -91,23 +133,29 @@ export class Fleet {
     for (const curb of curbs.filter(inCore)) this.fillCurb(curb, null);
     this.place(vehicleSpec('superCar'), SUPER_CAR_SPOT.x, SUPER_CAR_SPOT.z, SUPER_CAR_SPOT.heading);
     for (const curb of curbs.filter((curb) => !inCore(curb))) this.fillCurb(curb, null);
+    this.seededCount = this.ordered.length;
     this.mesh = new FleetMesh(this.parked);
     this.group.add(this.mesh.group);
   }
 
+  /** How many vehicles the city itself made; ids below this are the same in every game. */
+  get seeded(): number {
+    return this.seededCount;
+  }
+
   get all(): readonly Vehicle[] {
-    return this.ordered;
+    return this.present;
   }
 
   colliders(x: number, z: number, reach: number): THREE.Box3[] {
-    return this.all.filter((vehicle) => Math.hypot(vehicle.x - x, vehicle.z - z) < reach + 18).flatMap((vehicle) => vehicle.colliders);
+    return this.present.filter((vehicle) => Math.hypot(vehicle.x - x, vehicle.z - z) < reach + 18).flatMap((vehicle) => vehicle.colliders);
   }
 
   /** The closest drivable vehicle whose cab is within reach of the player; wrecks and burning ones don't count. */
   nearest(x: number, z: number): Vehicle | null {
     let best: Vehicle | null = null;
     let bestDistance = ENTER_REACH;
-    for (const vehicle of this.all) {
+    for (const vehicle of this.present) {
       if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || vehicle.wrecked || vehicle.burning) continue;
       const distance = distanceToRect(vehicle.cabRect, x, z);
       if (distance < bestDistance) {
@@ -126,8 +174,26 @@ export class Fleet {
     return this.ordered.indexOf(vehicle);
   }
 
+  /** The first vehicle of a kind the city made, whether it is out on the street or not. */
+  ofKind(kind: VehicleKind): Vehicle | null {
+    return this.ordered.find((vehicle) => vehicle.spec.kind === kind) ?? null;
+  }
+
+  /** The live vehicles that have ids, which a save writes the poses of. */
+  saved(): Vehicle[] {
+    return this.live.filter((vehicle) => !this.extras.includes(vehicle));
+  }
+
+  isExtra(vehicle: Vehicle): boolean {
+    return this.extras.includes(vehicle);
+  }
+
   /** Swaps a parked vehicle for a live model with wheels that turn, and keeps it live from then on. */
   wake(vehicle: Vehicle) {
+    if (this.extras.includes(vehicle)) {
+      vehicle.articulate();
+      return;
+    }
     const index = this.parked.indexOf(vehicle);
     if (index < 0) return;
     this.parked.splice(index, 1);
@@ -137,17 +203,20 @@ export class Fleet {
     this.live.push(vehicle);
   }
 
-  /** Takes one vehicle out of the world, parked or live, keeping its id; summon brings it back. */
+  /** Takes one vehicle out of the world, parked or live; one with an id keeps it, and summon brings it back. */
   retire(vehicle: Vehicle) {
     const parked = this.parked.indexOf(vehicle);
     if (parked >= 0) {
       this.parked.splice(parked, 1);
       this.mesh.remove(vehicle);
     }
-    const live = this.live.indexOf(vehicle);
-    if (live >= 0) this.live.splice(live, 1);
+    for (const list of [this.live, this.present, this.extras]) {
+      const index = list.indexOf(vehicle);
+      if (index >= 0) list.splice(index, 1);
+    }
     vehicle.dispose();
     vehicle.setPose(RETIRED, RETIRED, 0);
+    this.onGone(vehicle);
   }
 
   /** Puts a vehicle at a spot as a live model, whether it was parked, live or retired. */
@@ -158,6 +227,7 @@ export class Fleet {
       this.live.push(vehicle);
       this.group.add(vehicle.build(true));
     }
+    if (!this.present.includes(vehicle)) this.present.push(vehicle);
     vehicle.setPose(x, z, heading);
   }
 
@@ -168,18 +238,70 @@ export class Fleet {
     vehicle.setPose(x, z, heading);
     this.ordered.push(vehicle);
     this.live.push(vehicle);
+    this.present.push(vehicle);
     this.group.add(vehicle.build(true));
     return vehicle;
   }
 
-  /** Takes every parked vehicle inside the area off the street for good; ones the player has moved stay. */
+  /** Gives a vehicle that is not the city's, such as a stolen one or parked traffic, an id of its own: it is the player's now. */
+  keep(vehicle: Vehicle) {
+    const extra = this.extras.indexOf(vehicle);
+    if (extra >= 0) this.extras.splice(extra, 1);
+    if (this.ordered.includes(vehicle)) return;
+    this.ordered.push(vehicle);
+    if (!this.live.includes(vehicle)) this.live.push(vehicle);
+    if (!this.present.includes(vehicle)) this.present.push(vehicle);
+    if (!vehicle.object) vehicle.build(true);
+    if (vehicle.object) this.group.add(vehicle.object);
+    vehicle.articulate();
+  }
+
+  /** Whether traffic may pull over now, making room by taking away the oldest parked traffic far from the player. */
+  canPark(viewerX: number, viewerZ: number): boolean {
+    if (this.extras.length < MAX_PARKED_TRAFFIC) return true;
+    const old = this.extras.find((vehicle) => Math.hypot(vehicle.x - viewerX, vehicle.z - viewerZ) > RECYCLE_DISTANCE);
+    if (old) this.retire(old);
+    return !!old;
+  }
+
+  /** True when a car of this size can pull into the curb here without touching anything or landing somewhere kept clear. */
+  spotFree(x: number, z: number, heading: number, length: number, width: number): boolean {
+    if (!onCurb(x, z, heading, length) || inBallparkLot(x, z) || this.cleared.some((area) => inArea(area, x, z)) || this.kept.some((area) => inArea(area, x, z))) return false;
+    const spot = this.spot;
+    Object.assign(spot, { x, z, heading, hx: width / 2 + 0.3, hz: length / 2 + SPOT_GAP });
+    const reach = length / 2 + SPOT_GAP + 14;
+    const touches = (vehicle: Vehicle) => Math.abs(vehicle.x - x) < reach && Math.abs(vehicle.z - z) < reach && vehicle.rects.some((rect) => rectsOverlap(spot, rect));
+    return !this.present.some(touches) && !this.blockers().some(touches);
+  }
+
+  /** Takes a traffic car that has stopped at the curb and leaves it there as a parked car anyone can get into. */
+  park(vehicle: Vehicle) {
+    vehicle.cruising = false;
+    vehicle.stop();
+    this.extras.push(vehicle);
+    this.live.push(vehicle);
+    this.present.push(vehicle);
+    if (vehicle.object) this.group.add(vehicle.object);
+  }
+
+  /** Hides live vehicles beyond the fog, which would only draw as fog. */
+  cull(x: number, z: number) {
+    for (const vehicle of this.live) {
+      if (vehicle.object) vehicle.object.visible = Math.hypot(vehicle.x - x, vehicle.z - z) < DRAW_DISTANCE;
+    }
+  }
+
+  /** Takes every parked vehicle inside the area off the street for good, and any traffic parked there; ones the player has moved stay. */
   clearArea(area: Area) {
+    this.cleared.push(area);
     for (const vehicle of [...this.parked]) {
-      if (vehicle.x <= area.x0 || vehicle.x >= area.x1 || vehicle.z <= area.z0 || vehicle.z >= area.z1) continue;
+      if (!inArea(area, vehicle.x, vehicle.z)) continue;
       this.parked.splice(this.parked.indexOf(vehicle), 1);
+      this.present.splice(this.present.indexOf(vehicle), 1);
       this.mesh.remove(vehicle);
       vehicle.setPose(RETIRED, RETIRED, 0);
     }
+    for (const vehicle of this.extras.filter((extra) => inArea(area, extra.x, extra.z))) this.retire(vehicle);
   }
 
   private place(spec: VehicleSpec, x: number, z: number, heading: number) {
@@ -188,8 +310,8 @@ export class Fleet {
     vehicle.baked = true;
     this.parked.push(vehicle);
     this.ordered.push(vehicle);
+    this.present.push(vehicle);
   }
-
   private fillCurb(curb: Curb, kinds: VehicleKind[] | null) {
     const across = roadCenter(curb.road) + curb.side * PARKING_OFFSET;
     const heading = curb.alongX ? curb.side * (Math.PI / 2) : curb.side > 0 ? Math.PI : 0;

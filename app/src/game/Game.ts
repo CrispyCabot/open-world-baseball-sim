@@ -42,7 +42,7 @@ import { CameraRig } from './CameraRig.js';
 import { CityAmbience } from './city/CityAmbience.js';
 import { CityHost } from './CityHost.js';
 import { ColliderGrid } from './ColliderGrid.js';
-import { Crashes } from './crash/Crashes.js';
+import { Crashes, HULK_FIRE } from './crash/Crashes.js';
 import { Crime } from './crime/Crime.js';
 import type { CrimeAction } from './crime/CrimeAction.js';
 import { disposeTree } from './dispose.js';
@@ -64,10 +64,14 @@ import { Player } from './Player.js';
 import { Ride } from './Ride.js';
 import { Daylight } from './Daylight.js';
 import { DAYBREAK, GAME_SECONDS_PER_SECOND, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
+import { RoadGraph } from './streets/RoadGraph.js';
+import type { TowTarget } from './streets/TowTarget.js';
+import { MAX_TOWED_LENGTH, TowTrucks } from './streets/TowTrucks.js';
 import { Traffic } from './Traffic.js';
 import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
 import type { Drive } from './vehicles/Drive.js';
+import { SMOKE_AT } from './vehicles/damage.js';
 import { Fleet } from './vehicles/Fleet.js';
 import { Headlights } from './vehicles/Headlights.js';
 import { rearReach } from './vehicles/kinds.js';
@@ -149,8 +153,10 @@ export class Game extends CityHost {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 900);
   private readonly rig = new CameraRig(this.camera);
-  private readonly traffic = new Traffic();
   private readonly fleet = new Fleet(this.city.design.fleetSeed);
+  private readonly traffic = new Traffic(this.fleet);
+  private readonly tows = new TowTrucks(new RoadGraph());
+  private claimCheck = 0;
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
@@ -203,6 +209,7 @@ export class Game extends CityHost {
   private readonly headlights = new Headlights();
   private readonly vehicleSounds = new VehicleSounds();
   private readonly shelterAt = new THREE.Vector3();
+  private readonly towAt = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
   private readonly frameClock = new THREE.Clock();
   private frame = 0;
@@ -238,6 +245,9 @@ export class Game extends CityHost {
     this.crime.onPins = () => this.refreshPins();
     this.downtown.onShoplift = (item) => this.crime.shoplift(item);
     this.downtown.onCarTheft = (vehicle, value) => this.crime.stealCar(vehicle, value);
+    this.fleet.blockers = () => [...this.crime.vehicles(), ...this.traffic.vehicles, ...this.tows.vehicles];
+    this.fleet.onGone = (vehicle) => this.crime.forget(vehicle);
+    this.crime.onSoldParked = (vehicle) => this.fleet.retire(vehicle);
     this.downtown.usePhone = () => this.crime.openPhone();
     this.stadium.occupants = (plot) => this.downtown.ownedOn(plot);
     this.stadium.onGrow = (plots) => {
@@ -280,11 +290,13 @@ export class Game extends CityHost {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group, this.scoutNpc.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.tows.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group, this.scoutNpc.group);
     this.avatar.root.add(this.downtown.pizzaBox);
     this.avatar.hand.add(this.crime.gun.model);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
+    const starter = this.downtown.giveStarter();
+    if (starter) this.ballpark.announce(`Your own car, the ${starter.spec.name}, is parked across the street. Any other parked car you take is stolen`);
     this.downtown.placeSpecialCars();
     this.downtown.clearDriveways();
     this.applyTime();
@@ -375,7 +387,7 @@ export class Game extends CityHost {
       player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
       camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
       driving: driving && fleet.idOf(driving) >= 0 ? fleet.idOf(driving) : null,
-      vehicles: fleet.live.map((vehicle) => ({
+      vehicles: fleet.saved().map((vehicle) => ({
         id: fleet.idOf(vehicle),
         x: vehicle.x,
         y: vehicle.y,
@@ -383,6 +395,7 @@ export class Game extends CityHost {
         heading: vehicle.heading,
         damage: Math.round(vehicle.damage * 10) / 10,
         wrecked: vehicle.wrecked,
+        stolen: this.crime.isStolen(vehicle),
         dents: vehicle.dents.map((dent) => ({
           trailer: dent.trailer,
           x: round(dent.x),
@@ -441,6 +454,10 @@ export class Game extends CityHost {
     const { player } = snapshot;
     this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
     this.crime.restore(snapshot.crime);
+    for (const pose of snapshot.vehicles) {
+      const vehicle = pose.stolen ? fleet.byId(pose.id) : undefined;
+      if (vehicle && !this.ownCar(vehicle)) this.crime.markTaken(vehicle);
+    }
     const cell = this.crime.jail ? this.crime.cell() : null;
     if (cell) this.player.placeAt(cell, this.crime.cellHeading);
     this.rig.yaw = snapshot.camera.yaw;
@@ -1095,11 +1112,12 @@ export class Game extends CityHost {
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     const locked = nearest ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used && !locked) {
+      if (!this.ownCar(nearest) && !this.crime.isStolen(nearest)) this.crime.takeParked(nearest, this.crime.streetValue(nearest));
       this.enter(nearest);
       return;
     }
-    const jack = free && !nearest && this.player.onGround ? this.traffic.nearest(position.x, position.z) : null;
-    if (jack && interact && !park.used && this.traffic.hijack(jack, position)) {
+    const jack = free && !nearest && this.player.onGround ? (this.traffic.nearest(position.x, position.z) ?? this.tows.nearest(position.x, position.z)) : null;
+    if (jack && interact && !park.used && (this.traffic.hijack(jack) || this.tows.hijack(jack))) {
       this.crime.stealCar(jack, this.crime.streetValue(jack));
       this.enter(jack);
       return;
@@ -1124,9 +1142,62 @@ export class Game extends CityHost {
     return car && !this.economy.hasCar(car) ? car : null;
   }
 
-  /** A special car the player has not bought is sold only at the car dealership. */
+  /** A special car the player has not bought is sold only at the car dealership; any car that is not theirs is stolen. */
   private vehiclePrompt(vehicle: Vehicle, locked: SpecialCar | null): string {
-    return locked ? `The ${vehicle.spec.name} is sold at the car dealership` : `E  Drive the ${vehicle.spec.name}`;
+    if (locked) return `The ${vehicle.spec.name} is sold at the car dealership`;
+    if (this.ownCar(vehicle)) return `E  Drive your ${vehicle.spec.name}`;
+    return this.crime.isStolen(vehicle) ? `E  Drive the stolen ${vehicle.spec.name}` : `E  Steal the ${vehicle.spec.name}`;
+  }
+
+  /** The player's own car: bought, the starter, claimed in a garage, or a special car this game owns. */
+  private ownCar(vehicle: Vehicle): boolean {
+    if (this.downtown.owned.owns(vehicle)) return true;
+    const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
+    return !!car && this.economy.hasCar(car);
+  }
+
+  /** A car standing still in an owned garage that is not the player's yet becomes theirs, and is no longer stolen. */
+  private claimGarageCars(dt: number) {
+    this.claimCheck -= dt;
+    if (this.claimCheck > 0) return;
+    this.claimCheck = 0.5;
+    for (const vehicle of [...this.fleet.all, ...this.crime.idle(this.driving)]) {
+      if (vehicle === this.driving || vehicle.moving || vehicle.wrecked || vehicle.burning || this.ownCar(vehicle) || !this.downtown.homes.garaged(vehicle)) continue;
+      this.crime.clear(vehicle);
+      if (this.downtown.owned.claim(vehicle)) this.ballpark.announce(`The ${vehicle.spec.name} in your garage is yours now`);
+    }
+  }
+
+  /** Vehicles a tow truck may take: wrecks, and badly damaged cars that are not the player's, standing still outdoors. */
+  private towTargets(): TowTarget[] {
+    const targets: TowTarget[] = [];
+    const fair = (vehicle: Vehicle) =>
+      vehicle !== this.driving &&
+      !vehicle.spec.trailer &&
+      vehicle.spec.kind !== 'superCar' &&
+      vehicle.spec.length <= MAX_TOWED_LENGTH &&
+      !vehicle.moving &&
+      !vehicle.burning &&
+      (!vehicle.wrecked || vehicle.wreckTime >= HULK_FIRE) &&
+      !this.downtown.homes.garaged(vehicle) &&
+      !this.downtown.indoors(this.towAt.set(vehicle.x, 0, vehicle.z));
+    for (const vehicle of this.fleet.all) {
+      if (vehicle.baked || !fair(vehicle)) continue;
+      const mine = this.downtown.owned.owns(vehicle);
+      if (!vehicle.wrecked && (mine || vehicle.damage < SMOKE_AT)) continue;
+      targets.push({
+        vehicle,
+        release: () => {
+          if (mine) this.downtown.owned.lose(vehicle);
+          this.fleet.retire(vehicle);
+        },
+      });
+    }
+    for (const target of this.traffic.towable()) if (fair(target.vehicle)) targets.push(target);
+    for (const vehicle of this.crime.idle(this.driving)) {
+      if (fair(vehicle) && (vehicle.wrecked || vehicle.damage >= SMOKE_AT)) targets.push({ vehicle, release: () => this.crime.forget(vehicle) });
+    }
+    return targets;
   }
 
   /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */
@@ -1157,6 +1228,8 @@ export class Game extends CityHost {
     for (const vehicle of traffic.vehicles) everyone.push(vehicle);
     const trucks = this.downtown.trucks.vehicles;
     for (const vehicle of trucks) everyone.push(vehicle);
+    const tows = this.tows.vehicles;
+    for (const vehicle of tows) everyone.push(vehicle);
     const lawful = everyone.length;
     for (const vehicle of this.crime.vehicles()) everyone.push(vehicle);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
@@ -1164,10 +1237,17 @@ export class Game extends CityHost {
     if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
     const parked = obstacles.length;
     for (const vehicle of trucks) obstacles.push(...vehicle.points());
+    for (const vehicle of tows) obstacles.push(...vehicle.points());
     traffic.update(dt, obstacles, player.position);
     obstacles.length = parked;
     for (const vehicle of traffic.vehicles) obstacles.push(...vehicle.points());
     this.downtown.update(dt, player.position, obstacles);
+    for (const vehicle of trucks) obstacles.push(...vehicle.points());
+    this.tows.update(dt, obstacles, () => this.towTargets());
+    this.tows.sweep(player.position.x, player.position.z);
+    this.claimGarageCars(dt);
+    fleet.cull(player.position.x, player.position.z);
+    traffic.cull(player.position.x, player.position.z);
     if (driving) {
       const move = this.input.move();
       this.control.throttle = move.y;
@@ -1244,6 +1324,7 @@ export class Game extends CityHost {
       ...this.grid.near(x, z, reach),
       ...this.fleet.colliders(x, z, reach),
       ...this.traffic.colliders,
+      ...this.tows.vehicles.flatMap((vehicle) => vehicle.colliders),
       ...crime.flatMap((vehicle) => vehicle.colliders),
     ];
   }

@@ -387,12 +387,15 @@ a vehicle, so driving and crashes behave exactly as without sound.
   from speed over top speed (gear starts at `(n / gears) ** 1.3`, revs fall to
   0.4 after an upshift, reverse revs to 0.75 at 8 m/s) and adds a little under
   throttle. Pitch is `1 + rpm * revs`; volume follows throttle and rpm. Each
-  upshift under throttle plays `vehicles.shift`.
+  upshift under throttle plays `vehicles.shift`. The tow truck borrows the box
+  truck's diesel (`vehicles.engine.boxTruck`, revs 1.7, 6 gears) and beeps in
+  reverse; the starter car borrows the sedan's (revs 2.6, 4 gears, so it
+  strains).
 - `vehicles.squeal` (loop, made on the first slide and then kept at 0 volume
   when quiet, which frees its nodes): the most of sideways slip over 1.2 m/s,
   hard braking over 9 m/s and handbrake looseness. `vehicles.boost` runs while
   `Vehicle.boosting`. `vehicles.reverseBeep` every second while a box truck,
-  bus or semi reverses. `vehicles.lights` when the headlights key is pressed
+  bus, semi or tow truck reverses. `vehicles.lights` when the headlights key is pressed
   while driving (`Game.lightUp`). There is no horn: every key is taken.
 - Traffic: one `vehicles.traffic` loop (ambience bus) for every moving vehicle
   within 45 m but the driven one, weighted by closeness, speed and mass, placed
@@ -847,8 +850,32 @@ moving cars near you.
     super car is taken off the street (`Fleet.retire`, which keeps its id) by
     `Downtown.placeSpecialCars()` after a load; `Fleet.summon` brings it back
     as a live vehicle at a spot. Parked vehicles are `baked`; anything that hits
-    or shoves one wakes it first. `all` is the creation-order list (no
-    allocation), and `nearest` skips burning vehicles and wrecks.
+    or shoves one wakes it first. `nearest` skips burning vehicles and wrecks.
+    Lists: `ordered` (private, creation order, so `byId`/`idOf`; retired
+    vehicles keep their place), `present` (what `all` returns: everything in
+    the world now, for collisions, getting in, homes and the mechanic bay),
+    `live` (woken or adopted models) and `extras` (traffic that pulled over and
+    parked: live, in `all`, no id, never saved; `saved()` is `live` without
+    them). `seeded` is the city's own count, the ids that are the same in
+    every game. `ofKind` finds a seeded vehicle by kind even when retired (the
+    super car). `adopt` appends a bought or restored car; `keep` gives an
+    extra or a stolen loose car an id when the player claims it. `retire`
+    calls `onGone` (Game wires it to `Crime.forget`).
+    - Traffic parking: `canPark` allows it while fewer than
+      `MAX_PARKED_TRAFFIC` (16) extras are parked, and past that retires the
+      oldest extra more than 220 m from the player. `spotFree(x, z, heading,
+      length, width)` wants the spot inside one curb strip (`onCurb`: 5.6 m off
+      a road center, within 16.5 m minus half the car of a block center), off
+      the ballpark lot, outside every `clearArea` area (kept in `cleared`, so
+      driveways and absorbed plots stay empty) and the showcase and kept-clear
+      curbs, and its rect (car plus 0.3 m a side, 1.2 m each end) touching no
+      `present` vehicle and nothing `blockers()` returns (police and stolen
+      cars). `park` takes the stopped traffic car as an extra. Its model stays
+      the baked-wheel one (4 meshes) until `wake` calls
+      `Vehicle.articulate()`, which rebuilds it with turning wheels and keeps
+      its dents and scorch.
+    - `cull(x, z)` hides live models more than 300 m from the player (past the
+      fog's 280 m far end); `Traffic.cull` does the same for traffic.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
     wheels whenever the driven vehicle slides. `FleetMesh.ts` merges the parked
     vehicles into one mesh per layer for each of 3x3 patches of the city (about
@@ -876,17 +903,71 @@ moving cars near you.
   roads (0 and 5, detouring by road 7 past columns 4 and 5, since Minor
   Leagues and up pave road 5 and Space Leagues road 6 behind center field;
   `EDGE_LOOP`), roads 1 and 4 by 1 and 3, roads 2 and 3 round the park, and
-  the outermost roads (-2 and 7), 20 cars in all. New loops go after the
-  existing ones so the seeded cars on the old loops stay the same. Each stops for
+  the outermost roads (-2 and 7). `ROUTES` gives each loop its count each way
+  (5, 3, 1 and 7: `TRAFFIC_CARS`, 32 in all, up from 20), spread evenly by
+  distance round the loop (`pointAt`), the other direction offset by half a
+  gap. Budget: traffic models are baked-wheel (`build(false)`, 4 meshes, the
+  body and glass casting shadows); the mix averages about 1,760 triangles, so
+  32 cars are about 56k triangles and 128 meshes (20 were 35k and 80), plus
+  up to 16 parked extras (about 22k, 64 meshes) and up to 3 tow trucks (2,580
+  triangles and 11 meshes each). The car-on-car check is n squared (about 1k
+  `ahead` tests a frame). Each stops for
   the player, any live fleet vehicle in the lane, or a vehicle ahead in its
   lane. A cruising car (`Vehicle.cruising`) is placed along its route; a jolt
   over 0.5 m/s, fire or a wreck knocks it off, and the crash physics moves
   it. Once it has been still for 2.5 s it pulls back into its lane (easing
   the sideways offset away) if it is within 3.5 m of its route and facing
   the same way and not on fire; otherwise it is stranded. A wreck older than
-  25 s or a car stranded for 40 s is swapped for a fresh one on a side of its
-  loop at least 70 m from the player, once the player is 70 m away from it.
-  Smoking cars limp along at 6 m/s.
+  25 s or a car stranded for 40 s is removed once the player is 70 m away from
+  it. Smoking cars limp along at 6 m/s.
+  - Refill: once a second `fillGap` puts one missing car back on the first
+    loop that is short, at a random point at least 70 m from the player, 16 m
+    from any traffic car and 8 m from any obstacle point (6 tries). Cars go
+    missing when they park, are hijacked (`hijack` rebuilds the model with
+    turning wheels and hands it over), are towed (`towable()` gives knocked
+    cars that are wrecked or stranded for 2.5 s, with a `release` that
+    removes them) or are cleared as above.
+  - Parking: each second a car in its lane, not blocked, has a 1 in 90 chance
+    (`PARK_CHANCE`) to look for a curb spot 16, 22 or 28 m ahead on its
+    current street, at least 8 m plus half its length before the corner, if
+    `Fleet.canPark` allows; buses and smoking cars never park. `PullOver`
+    moves it straight on while easing it 3.35 m sideways (`PARKING_OFFSET -
+    LANE_OFFSET`, smoothstep) with the heading turned along the curve, slowing
+    at 2.5 m/s squared to stop at the spot; then `Fleet.park` takes it. Cars
+    behind wait for it like any car ahead.
+  - Jams: a car blocked only by other traffic for 4 s (`JAM_LIMIT`) ignores
+    traffic for 1.5 s and drives through it (cruising cars never collide), so
+    crossing loops cannot lock a junction for good.
+- `streets/TowTrucks.ts` (`Game.tows`, its own `RoadGraph`): tow trucks
+  (`towTruck`, 7.8 m cab and flatbed, an amber beacon, colours yellow, white,
+  red, blue) that are never parked. A drive-through starts every 60 to 150 s
+  (`PASS_EVERY`) on `RoadGraph.pass`: a route between two random edge
+  intersections, in and out 45 m off the map. Every 2 s `dispatch` reads
+  `Game.towTargets()`: a target first seen 40 s ago (`DISPATCH_DELAY`) gets a
+  truck while fewer than 2 are on jobs and 3 are out (`MAX_JOBS`,
+  `MAX_TRUCKS`). Its stop is `RoadGraph.stopNear` (the nearest street, within
+  14 m, with the wreck on the right, 5.5 m past it and 11 m clear of the
+  corners) and its route `RoadGraph.tour` (the path `RestockTrucks.send` also
+  uses). A truck ignores its own target's points as obstacles. At the stop it
+  checks the target is still a target and its bed is within 11 m, otherwise
+  marks it unreachable for good and drives on. Hooking `release()`s the
+  target and puts a baked-wheel copy (same spec, paint, look, damage and
+  dents) in its place, winched in 3.5 s along a smoothstep arc with a 1.1 m
+  hop onto the bed (`TOW_BED`, top 1.25 m), turning to the truck's heading,
+  with a `THREE.Line` cable from the winch; `vehicles.bump` plays as it lands,
+  and after 1 s the truck drives off the map, where both are disposed. A
+  knocked truck stops for good with its load on the bed and is swept 150 m
+  from the player. `nearest`/`hijack` let the player steal a truck with an
+  empty bed (street value $14,000).
+  - `Game.towTargets()`: vehicles standing still, not burning, a wreck only
+    once its hulk fire is out (`HULK_FIRE`), not driven, not the super car,
+    no trailer, at most 7.6 m long (`MAX_TOWED_LENGTH`: buses and rigs are
+    left), not in an owned garage (`Homes.garaged`) and not inside a store or
+    home (`Downtown.indoors`, so the mechanic bay is safe). From the fleet:
+    wrecks, and cars that are not the player's with damage at `SMOKE_AT` or
+    more; the player's own are towed only as wrecks, and `release` marks the
+    record `lost` before `Fleet.retire`. From traffic: `Traffic.towable()`.
+    From crime: idle stolen loose cars that are wrecked or smoking.
 - `Game.ts` runs walking or driving. Walking near a vehicle's cab shows a
   prompt and E gets in; driving uses W and S for throttle and brake (reverse
   once stopped), A and D to steer, Space as a handbrake that drifts and, in
@@ -2361,12 +2442,40 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   `StorePanel` shows and sends), `state`/`restore`, and `places()`, the
   `PlaceOfInterest` list (id, kind, name, building, floor, position, owned)
   that `Game.mapPoints()` adds to the city map, one POI kind per store kind
-  (`stores/storePoiKinds.ts`, styles in `worldmap/poiKinds.ts`). Buying a car calls `Fleet.adopt`
-  (after the seeded vehicles, so their ids stay put) in its bay facing the
+  (`stores/storePoiKinds.ts`, styles in `worldmap/poiKinds.ts`). Buying a car calls `OwnedCars.buy`
+  (`Fleet.adopt`, after the seeded vehicles, so their ids stay put) in its bay facing the
   door and seats the player; the mechanic calls `Vehicle.repair()` for the
-  vehicle in its bay (it also clears a wreck). Wrecks are written off, except
-  an owned special car: the mechanic's screen offers to tow it in from anywhere
-  and rebuild it (`rebuildPrice`, a full repair plus `REPAIR.tow`).
+  vehicle in its bay (it also clears a wreck). Wrecks are written off unless
+  they are the player's (`writtenOff`). The repair price of an owned car is
+  `ownedRepairPrice`, never above its rebuy price.
+- Owned cars (`stores/OwnedCars.ts`, `Downtown.owned`): `records`
+  (`OwnedCar`: `model` from `OWNED_CAR_MODELS`, which is the dealership
+  models, `CLAIMABLE_VEHICLES` and `starter`; `color`; `look`; `fleet`, the
+  seeded id of a claimed city car or null; `lost`, towed away) with their
+  vehicles in the same order. `buy`, `claim` (a seeded vehicle keeps its id
+  and stores it in `fleet`; an extra or a loose stolen car gets one through
+  `Fleet.keep`), `lose`, `waiting()` (`WaitingCar`: wrecked or lost) and
+  `bringBack` (`Fleet.summon` to the bay, `repair`, `lost` off). Every record
+  with `fleet: null` made a vehicle appended after the seeded ones at the same
+  moment, so `restore` adopts them in record order (`ownedSpec`) and their
+  ids match the saved poses; it retires lost ones. Saves from before keep
+  working: their dealership records default to `fleet: null`, `lost: false`.
+  `ownedModel(vehicle)` maps a vehicle back to its model (a dealership spec
+  by identity, else its kind).
+- The starter car (`starter`, the `STARTER_CAR` Rustbucket, a 3.7 m faded
+  hatchback, 25 m/s, $1,600 value): `Downtown.giveStarter()` adds one after
+  the restore when no record is a starter, on the curb across from the spawn
+  at `blockCenter(2) + 7`, `roadCenter(3) + 5.6`, facing east, with an
+  announcement. Every game gets one, Sandbox too, and so does an older save
+  (it is appended after its cars, so no id moves).
+- Rebuilding: the mechanic's screen lists `wrecks(id)`: the owned super car
+  when wrecked (`special:superCar`, `rebuildPrice`, a full repair plus
+  `REPAIR.tow`) and every waiting owned car (`car:<index>`, `rebuyPrice`:
+  `REBUY.share` (50%) of `ownedCarValue`, half for the mechanic's owner; the
+  starter is $800), as `StoreView.rebuild` rows `{ id, name, price, towed }`.
+  `act({ kind: 'rebuild', car })` pays and puts the car in the bay as good as
+  new (the super car through `Fleet.summon`, which also covers one that was
+  retired).
 - Car customization: an owned car in the bay with nothing to fix gets
   `E  Customize` (or the repair screen's Customize button), opening the
   `customize` screen and `ui/CarPanel.tsx` while `Game.garageCamera` circles
@@ -2439,7 +2548,16 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   `Downtown.restoreHomes` after the vehicle poses, since `Fleet.clearArea` only
   takes cars still parked where the city put them; a saved home whose building
   is gone is refunded. Cars in a garage need nothing of their own: every live
-  fleet vehicle's pose is saved, and only fleet vehicles can be driven.
+  fleet vehicle's pose is saved.
+- Claiming: every 0.5 s `Game.claimGarageCars` looks at `Fleet.all` and the
+  idle stolen loose cars; one standing still in an owned home's garage
+  (`Homes.garaged`, the garage rect of any opened owned home), not driven,
+  not a wreck or burning and not already the player's becomes theirs
+  (`Crime.clear`, then `OwnedCars.claim`) with an announcement. Anything with
+  an `OwnedCarModel` can be claimed: a dealership car, a street kind in
+  `CLAIMABLE_VEHICLES` (sedan to tow truck) or the starter; the super car is
+  only bought. Heat already earned stays: the theft happened, so the police
+  keep coming until it cools.
 - Owned homes are minimap pins (`Homes.pins`, refreshed after a buy and a load)
   and `home` points on the city map (`Downtown.homePoints`).
 
@@ -2506,8 +2624,8 @@ and a door, dressed by `Crime.dress`). The station's `StationSpot` is its door,
 heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane).
 
 - Heat (`Crime.heat`) is dollars: a shoplifted item's shelf price, a stolen
-  car's value (`STOLEN_VEHICLE_VALUES` for traffic, the sticker price for a
-  showroom car) and `SHOT_HEAT` per hit on the police. `wantedLevel` maps it
+  car's value (`STOLEN_VEHICLE_VALUES` for traffic and parked cars, the
+  sticker price for a showroom car) and `SHOT_HEAT` per hit on the police. `wantedLevel` maps it
   through `WANTED_THRESHOLDS` to 0 to 5 stars and `officersFor` to the force
   size (`OFFICERS_BY_LEVEL`). Crimes stack. Every crime starts a witness tip
   (`POLICE.tipSeconds`).
@@ -2531,10 +2649,24 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   build a `Vehicle` at the exit bay (`onCarTheft`). Carjacking is
   `Traffic.nearest` plus `Traffic.hijack` (the car must have stopped for the
   player, under 3 m/s, the player within 1.6 m of its cab); the car leaves the traffic
-  list without being disposed. Parked fleet cars are not crimes.
-- Stolen cars are `Crime.loose`: in `crime.vehicles()` for crashes, obstacles
-  and colliders, never in the fleet and never saved (a save in one writes
-  `driving: null`). One left more than 140 m away is towed (disposed).
+  list without being disposed. `TowTrucks.nearest`/`hijack` do the same for a
+  tow truck with an empty bed.
+- Parked cars are theft too: in `stepWalking`, getting into a fleet vehicle
+  that is not the player's (`Game.ownCar`: an `OwnedCars` record or an owned
+  special car) and not already stolen calls `Crime.takeParked(vehicle,
+  streetValue)`, which records it in `taken`, announces `Stole the ...` and
+  commits the heat. The prompt reads `E  Drive your ...`, `E  Drive the stolen
+  ...` or `E  Steal the ...`. A taken car stays a fleet vehicle; its pose
+  carries `stolen: true` (`vehiclePoseSchema`, default false) and
+  `Crime.markTaken` restores it after `Crime.restore`, without heat. It sells
+  like a loose car (`valueOf` reads both maps), after which `onSoldParked`
+  retires it from the fleet. `Crime.forget` (the fleet's `onGone`) and
+  `Crime.clear` (a garage claim) drop it.
+- Stolen cars from traffic, showrooms and tow trucks are `Crime.loose`: in
+  `crime.vehicles()` for crashes, obstacles and colliders, never in the fleet
+  and never saved (a save in one writes `driving: null`). One left more than
+  140 m away is towed (disposed). `Crime.idle(driving)` lists the ones nobody
+  drives, for tow trucks and garage claims.
 - `Police.ts`: the force. `call(count)` queues officers; one leaves the door
   every `POLICE.dispatchGap` and walks to a car parked back along the curb.
   Every 0.25 s each officer `sees` the player within `POLICE.sight` when

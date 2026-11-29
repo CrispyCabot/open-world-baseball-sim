@@ -35,9 +35,21 @@ export const JEWELRY_ALARM = {
 /** Heat added by every shot that hits an officer or a police car. */
 export const SHOT_HEAT = 4_000;
 
-/** The street vehicles that can be taken out of traffic. */
-export const STREET_VEHICLES = ['sedan', 'suv', 'pickup', 'boxTruck', 'bus', 'semi', 'semiTrailer', 'superCar'] as const;
+/** The street vehicles that can be stolen from the curb or out of traffic. */
+export const STREET_VEHICLES = ['sedan', 'suv', 'pickup', 'boxTruck', 'bus', 'semi', 'semiTrailer', 'towTruck', 'superCar'] as const;
 export type StreetVehicle = (typeof STREET_VEHICLES)[number];
+
+export const STREET_VEHICLE_NAMES: Record<StreetVehicle, string> = {
+  sedan: 'sedan',
+  suv: 'SUV',
+  pickup: 'pickup truck',
+  boxTruck: 'box truck',
+  bus: 'bus',
+  semi: 'semi truck',
+  semiTrailer: 'semi truck with a trailer',
+  towTruck: 'tow truck',
+  superCar: 'super car',
+};
 
 /** What a stolen street vehicle is worth: its heat, and what the Sketchy Shop's share is taken from. Dealership cars use their sticker price. */
 export const STOLEN_VEHICLE_VALUES: Record<StreetVehicle, number> = {
@@ -48,6 +60,7 @@ export const STOLEN_VEHICLE_VALUES: Record<StreetVehicle, number> = {
   bus: 16_000,
   semi: 22_000,
   semiTrailer: 30_000,
+  towTruck: 14_000,
   superCar: SPECIAL_CAR_PRICES.superCar,
 };
 

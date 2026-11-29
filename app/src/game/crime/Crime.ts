@@ -109,6 +109,10 @@ export class Crime {
   private readonly shopDoor: GroundPoint | null;
   /** Stolen cars nobody owns, with what each is worth; they are not saved. */
   private readonly loose = new Map<Vehicle, number>();
+  /** Parked cars driven off the curb: still the fleet's, but stolen, with what they would sell for. */
+  private readonly taken = new Map<Vehicle, number>();
+  /** Takes a stolen parked car that was sold off the street for good. */
+  onSoldParked: (vehicle: Vehicle) => void = () => {};
   private screen: CrimeScreen | null = null;
   private tip = 0;
   private sinceSeen = Infinity;
@@ -214,6 +218,31 @@ export class Crime {
     return this.loose.has(vehicle);
   }
 
+  isStolen(vehicle: Vehicle): boolean {
+    return this.loose.has(vehicle) || this.taken.has(vehicle);
+  }
+
+  private valueOf(vehicle: Vehicle): number | undefined {
+    return this.loose.get(vehicle) ?? this.taken.get(vehicle);
+  }
+
+  /** Stolen cars nobody is driving, which a tow truck may take away. */
+  idle(driving: Vehicle | null): Vehicle[] {
+    return [...this.loose.keys()].filter((vehicle) => vehicle !== driving);
+  }
+
+  /** A stolen car is the player's now: it is no longer stolen, and one out of traffic or a showroom leaves the crime group. */
+  clear(vehicle: Vehicle) {
+    if (this.loose.delete(vehicle)) vehicle.object?.removeFromParent();
+    this.taken.delete(vehicle);
+  }
+
+  /** A stolen car that left the world some other way, such as on a tow truck. */
+  forget(vehicle: Vehicle) {
+    if (this.loose.delete(vehicle)) vehicle.dispose();
+    this.taken.delete(vehicle);
+  }
+
   private commit(heat: number) {
     const before = this.level;
     this.heat += heat;
@@ -260,7 +289,19 @@ export class Crime {
     this.commit(value);
   }
 
-  /** What a street vehicle taken out of traffic is worth. */
+  /** A parked car driven off the curb: it is not the player's, so its street value goes on the heat. */
+  takeParked(vehicle: Vehicle, value: number) {
+    this.taken.set(vehicle, value);
+    this.announce(`Stole the ${vehicle.spec.name.toLowerCase()}`);
+    this.commit(value);
+  }
+
+  /** Marks a parked car a save remembers as stolen again, without new heat. */
+  markTaken(vehicle: Vehicle) {
+    this.taken.set(vehicle, this.streetValue(vehicle));
+  }
+
+  /** What a street vehicle taken out of traffic or off the curb is worth. */
   streetValue(vehicle: Vehicle): number {
     const kind = STREET_VEHICLES.find((street) => street === vehicle.spec.kind) as StreetVehicle | undefined;
     return kind ? STOLEN_VEHICLE_VALUES[kind] : STOLEN_VEHICLE_VALUES.sedan;
@@ -464,6 +505,7 @@ export class Crime {
     this.police?.clear();
     for (const vehicle of this.loose.keys()) vehicle.dispose();
     this.loose.clear();
+    this.taken.clear();
     this.tasing = -1;
   }
 
@@ -482,7 +524,7 @@ export class Crime {
       return result;
     }
     if (this.getaway.reaches(position.x, position.z, !!driving) && (!driving || Math.abs(driving.speed) <= SELL_SPEED)) {
-      const value = driving ? this.loose.get(driving) : undefined;
+      const value = driving ? this.valueOf(driving) : undefined;
       result.prompt =
         driving && value !== undefined
           ? `E  Hand the stolen ${driving.spec.name} to the contact for ${formatMoney(Math.round(value * GETAWAY_CAR_SHARE))} and lose the heat`
@@ -496,7 +538,7 @@ export class Crime {
     const door = this.shopDoor;
     if (!door) return result;
     if (driving) {
-      const value = this.loose.get(driving);
+      const value = this.valueOf(driving);
       if (value === undefined || Math.hypot(driving.x - door.x, driving.z - door.z) > SELL_REACH || Math.abs(driving.speed) > SELL_SPEED) return result;
       const pay = Math.round(value * SKETCHY_SHOP.carShare);
       result.prompt = `E  Sell the stolen ${driving.spec.name} for ${formatMoney(pay)}`;
@@ -517,13 +559,13 @@ export class Crime {
 
   /** Pays out for a stolen car the player has just stepped out of and takes it away; the getaway contact also clears the heat. */
   sellCar(vehicle: Vehicle) {
-    const value = this.loose.get(vehicle);
+    const value = this.valueOf(vehicle);
     if (value === undefined) return;
     const getaway = this.getaway.reaches(vehicle.x, vehicle.z, true);
     const pay = Math.round(value * (getaway ? GETAWAY_CAR_SHARE : SKETCHY_SHOP.carShare));
     this.economy.money += pay;
-    this.loose.delete(vehicle);
-    vehicle.dispose();
+    if (this.loose.delete(vehicle)) vehicle.dispose();
+    else if (this.taken.delete(vehicle)) this.onSoldParked(vehicle);
     if (getaway) this.vanish(vehicle.x, vehicle.z, `The contact took the ${vehicle.spec.name} off your hands for ${formatMoney(pay)} and made a few calls. Nobody is looking for you now`);
     else this.announce(`Sold the ${vehicle.spec.name} for ${formatMoney(pay)}. No questions asked`);
   }
