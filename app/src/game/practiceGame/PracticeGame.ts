@@ -162,13 +162,13 @@ export class PracticeGame {
     return this.phase === 'over';
   }
 
-  /** True while the game on is a season game. */
+  /** True while the game on is a season, playoff or scouted game rather than a practice game. */
   get seasonal(): boolean {
     return this.season !== null;
   }
 
-  get playoff(): boolean {
-    return this.season?.playoff ?? false;
+  get kind(): SeasonGameSetup['kind'] | null {
+    return this.season?.kind ?? null;
   }
 
   private get lineups(): Lineups {

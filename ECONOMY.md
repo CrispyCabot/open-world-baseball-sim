@@ -60,7 +60,7 @@ is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
 ballpark's weight room, batting cages and bullpen). The rules for each mode live in
 `gameModeRules` in `packages/shared/src/gameModes.ts`. Income comes from the
-stores and the Misters Pizza delivery job below.
+stores, the Misters Pizza delivery job and scouted games below.
 
 Standard's early game: the grocery ($12,000) is the one store the starting
 money buys, leaving $3,000 for restocks (an emptied grocery wall, a whole
@@ -74,7 +74,8 @@ to the job) in about three hours, and the bat and glove stores after that.
 
 Practice time is one clock shared by batting, ground ball and fly ball
 practice: buy it once at the board, then start or switch practices until it
-runs out. Owning the ballpark makes every practice free.
+runs out. Owning the ballpark makes every practice free. Season and scouted
+games never use practice time.
 
 ## Team and seasons
 
@@ -140,6 +141,68 @@ playoff takes that to 97; six losses mirror it down to -82. Names: Ice cold
 | +100 | 100% | 100% | 50% | x1.2 | x1.3 |
 
 Values between move in straight lines from -100 to 0 and from 0 to +100.
+
+## Scouted games
+
+Scouts watch practice and training, with or without the ballpark, and offer one
+game for their team, paid only once it is played to the end (`SCOUT_PAY`,
+`SCOUTING` and `scoutPay` in `packages/shared/src/economy.ts`; booking times in
+`SCHEDULE` and `GAME_SLOTS` in `schedule.ts`). Your level for scouts is the
+average of your four stats: 1 at the starting 20, 10 at 100, in a straight line
+between. The offer is the level's figure (between levels on a line) times the
+form multiplier, x0.75 at the coldest form up to x1.25 at the hottest (x1 at the
+steady 0.5 it starts at), then up to 10% either way, rounded to $500.
+
+| Level | Steady form | Coldest form | Hottest form |
+| --- | --- | --- | --- |
+| 1 | $30,000 | $22,500 | $37,500 |
+| 2 | $50,000 | $37,500 | $62,500 |
+| 3 | $75,000 | $56,250 | $93,750 |
+| 4 | $105,000 | $78,750 | $131,250 |
+| 5 | $145,000 | $108,750 | $181,250 |
+| 6 | $195,000 | $146,250 | $243,750 |
+| 7 | $255,000 | $191,250 | $318,750 |
+| 8 | $325,000 | $243,750 | $406,250 |
+| 9 | $400,000 | $300,000 | $500,000 |
+| 10 | $500,000 | $375,000 | $625,000 |
+
+A rep scoring 0.6 or more brings a scout with a chance of 6% at level 1 up to
+10% at level 10, times x0.5 to x1.5 by form; a training set counts twice. After
+an offer no scout comes for 3 game hours (3 real minutes at 1x), and none while
+a scouted game is booked. A scouted game is at least 2 game hours after the
+offer, at 10 AM, 1 PM or 4 PM (also 7 PM and 9 PM once the ballpark has
+lights), 6 game hours clear of any other booking. Missed (4 game hours after
+its start) or left early, it pays nothing. At a ballpark you own in the Major
+or Space Leagues its crowd (50% of the seats) also buys at the concession
+stands.
+
+How it compares, per real hour at 1x:
+
+- A scouted game: in node, 7 inning games between bot teams take 124 to 168
+  pitches and 59 to 64 plate appearances. One batting slot sees about 4 plate
+  appearances and 7 to 10 pitches, and a fielder at a busy position gets 4 to 11
+  balls in play. With only your plays live (simulated plate appearances take
+  0.5 s, a live pitch about 3 to 4 s), that is about 3 to 5 real minutes; at
+  pitcher every opponent pitch is live, about 6 minutes; Play entire game is
+  about 10 to 13.
+- One cycle: about 15 good reps for a scout (2 to 4 minutes of practice), at
+  least 2 real minutes to the start (usually 2 to 5, free for training or
+  errands) and the game: about 10 to 12 minutes, so about 5 games an hour,
+  $150,000 an hour at level 1, $725,000 at level 5, $1,275,000 at level 7 and
+  $2,500,000 at level 10 at steady form (up to $3,125,000 on the hottest form).
+- Robbing a jewelry store: a whole floor holds 40 slots, $7,637 a slot on
+  average over the eight pieces, about $305,000 on the shelves; the Sketchy Shop
+  pays 40%, about $122,000 a store. Taking it all is 5 stars (6 officers, bail
+  60% of the money in hand if caught). Clearing a store, losing the police and
+  selling takes about 6 to 8 minutes, so about $900,000 to $1,200,000 an hour
+  before the risk, and unowned stores restock each slot only every 10 real
+  minutes.
+- Pizza delivery pays about $6,000 to $9,000 an hour, and season wins $500 to
+  $12,000 a game.
+
+So a new player earns from scouts about a seventh of what robbing pays, already
+far above pizza; by level 6 or 7 scouted games match robbing with no risk, and
+at the top they pay about twice as much.
 
 ## Stores
 
@@ -227,7 +290,7 @@ on the concourse down the lines and six in the outfield food courts. They come
 with the park, cost nothing to open and keep their level and cash when the
 park grows (`packages/shared/src/concessions.ts`). Each starts with its
 signature dish, the one on its sign, plus bottled water. Stands sell only while
-a season or playoff game is on at the ballpark: never during practice games,
+a season, playoff or scouted game is on at the ballpark: never during practice games,
 simulated games, between games or while the game is closed. Sales run on the
 store clock (1x minutes below; the time accelerator divides them like a
 store's sale times) and go into the stand's cash until taken.

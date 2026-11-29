@@ -44,7 +44,7 @@ export function concessionsArticle({ controls, touch }: WikiContext): WikiArticl
         title: 'How they sell',
         blocks: [
           text(
-            `Stands only sell while a season or playoff game is on at the ballpark. Practice games, simulated games and the time between games sell nothing, and nothing sells while the game is closed. During a game they sell on game time, like the city's stores, so the time accelerator speeds them up. Every fan in the stands buys about ${CONCESSIONS.appetite * 60} items an hour at steady momentum, spread over all the stands, so a full house brings far more trade than the counter can serve.`,
+            `Stands only sell while a season, playoff or scouted game is on at the ballpark. Practice games, simulated games and the time between games sell nothing, and nothing sells while the game is closed. During a game they sell on game time, like the city's stores, so the time accelerator speeds them up. Every fan in the stands buys about ${CONCESSIONS.appetite * 60} items an hour at steady momentum, spread over all the stands, so a full house brings far more trade than the counter can serve.`,
           ),
           list(
             `A counter serves only so many a minute (${CONCESSION_LEVELS.service.join(', ')} by level), so a queue builds at games.`,
@@ -72,7 +72,7 @@ export function concessionsArticle({ controls, touch }: WikiContext): WikiArticl
               times(MOMENTUM_EFFECTS.price[n] ?? 1),
             ]),
           ),
-          text('Between those the numbers move in a straight line. See Seasons and championships for how wins, losses, the playoff and the championship move momentum.'),
+          text(`Between those the numbers move in a straight line. A scouted game draws ${percent(GAME_ATTENDANCE.scouted[1])} of the seats whatever the momentum, since its fans come for the scout's team. See Seasons and championships for how wins, losses, the playoff and the championship move momentum.`),
         ],
       },
       {

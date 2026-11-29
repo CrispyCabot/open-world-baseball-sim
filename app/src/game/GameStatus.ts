@@ -26,4 +26,6 @@ export interface GameStatus {
   gunReady: boolean;
   /** True while something can be stolen right here, for the touch Steal button. */
   steal: boolean;
+  /** The next booked game a few hours ahead or open now, as a line, or null. */
+  gameReminder: string | null;
 }

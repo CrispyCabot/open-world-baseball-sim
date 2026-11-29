@@ -59,8 +59,9 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
         {next && (
           <div className="manage__next">
             <p>
-              {next.title} against the {next.opponent}, level {next.opponentLevel}.
+              {next.title} against the {next.opponent}, level {next.opponentLevel}, {next.due ? 'on now' : `starts ${next.when}`}.
             </p>
+            {!next.due && <p className="manage__hint">Play and Simulate open at the start time. Walk onto the field then and this screen comes up.</p>}
             <label className="team__field">
               Play
               <select value={position} disabled={view.busy} onChange={(event) => setPosition(event.target.value as GamePosition)}>
@@ -76,10 +77,10 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
               <input className="menu__switch-input" type="checkbox" role="switch" checked={view.entire} onChange={(event) => onAction({ kind: 'entire', entire: event.target.checked })} />
             </label>
             <div className="team__buttons">
-              <button type="button" className="game__option" disabled={view.busy || next.queued} {...pressHandlers(() => onAction({ kind: 'play', position }))}>
+              <button type="button" className="game__option" disabled={view.busy || next.queued || !next.due} {...pressHandlers(() => onAction({ kind: 'play', position }))}>
                 {next.queued ? 'Waiting at the ballpark' : view.office ? 'Play it: walk into the ballpark' : 'Play it at the ballpark'}
               </button>
-              <button type="button" className="game__option" disabled={view.busy} {...pressHandlers(() => onAction({ kind: 'simulate' }))}>
+              <button type="button" className="game__option" disabled={view.busy || !next.due} {...pressHandlers(() => onAction({ kind: 'simulate' }))}>
                 Simulate it
               </button>
             </div>
@@ -89,7 +90,7 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
           <div className="manage__next">
             <p>
               Four teams at the {view.tierName} level: yours and three bot teams. Each plays the others twice over seven innings, then the two best records meet in a
-              playoff for the championship.
+              playoff for the championship. Your games go on your schedule, a few a day.
             </p>
             <button type="button" className="game__option" disabled={view.busy} {...pressHandlers(() => onAction({ kind: 'startSeason' }))}>
               Start a {view.tierName} season

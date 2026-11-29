@@ -4,6 +4,7 @@ import {
   MAX_STAT,
   MIN_STAT,
   PROPERTY_PRICES,
+  SCOUTING,
   SNAPSHOT_VERSION,
   SPECIAL_CARS,
   STATS,
@@ -17,6 +18,7 @@ import {
   type GameKind,
   type GameModeRules,
   type PlayerStats,
+  type ScoutedGame,
   type Snapshot,
   type SpecialCar,
   type StadiumTier,
@@ -81,6 +83,13 @@ import type { PointOfInterest } from './worldmap/PointOfInterest.js';
 import type { WorldMapState } from './worldmap/WorldMapState.js';
 import { BOARD, HOME } from './ballpark/field.js';
 import { Team } from './team/Team.js';
+import type { GamePosition } from './practiceGame/GamePosition.js';
+import { Schedule } from './schedule/Schedule.js';
+import type { ScheduleView } from './schedule/ScheduleView.js';
+import { scoutedSetup } from './schedule/scoutedSetup.js';
+import { ScoutNpc } from './schedule/ScoutNpc.js';
+import type { ScoutOfferView } from './schedule/ScoutOfferView.js';
+import { Scouting } from './schedule/Scouting.js';
 
 const EXIT_SPEED = 4;
 /** Milliseconds a frame the season's simulated games may take: a sliver while playing, more behind a menu. */
@@ -112,6 +121,8 @@ export class Game extends CityHost {
   onStore: () => void = () => {};
   /** A ballpark concession stand's screen wants to open. */
   onConcession: () => void = () => {};
+  /** A scout has walked up with an offer, so the offer screen wants to open. */
+  onScout: () => void = () => {};
   onArrive: (destination: Destination) => void = () => {};
   /** Routes to one destination at a time; anything can set one, and onArrive tells whoever set it. */
   readonly navigation = new Navigation();
@@ -140,7 +151,12 @@ export class Game extends CityHost {
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
-  private readonly team: Team = new Team(this.economy, () => this.stadium.currentTier, (text) => this.ballpark.announce(text));
+  private readonly schedule = new Schedule(this.clock, () => this.stadium.lit);
+  private readonly scoutNpc = new ScoutNpc(this.grid);
+  private readonly scouting = new Scouting(this.schedule, this.playerStats, this.scoutNpc, () => this.clock.elapsed);
+  /** The season game whose Play or Simulate screen came up as the player walked onto the field, so it comes up once a visit. */
+  private promptedSlot: number | null = null;
+  private readonly team: Team = new Team(this.economy, () => this.stadium.currentTier, (text) => this.ballpark.announce(text), this.schedule);
   private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap, () => this.careerRows(), (tier) => this.team.hasChampionship(tier));
   private readonly crowd = new Crowd();
   private readonly concessions = new ConcessionStands(this.economy);
@@ -236,6 +252,11 @@ export class Game extends CityHost {
     this.downtown.canSleep = () => this.clock.automatic;
     this.downtown.sleep = () => this.setNight(false);
     this.training.pay = (amount) => this.economy.spend(amount);
+    this.training.onSet = (station, score) =>
+      this.scouting.rep({ drill: station, quality: score, weight: SCOUTING.setWeight }, this.player.position, !this.downtown.indoors(this.player.position));
+    this.ballpark.onRep = (rep) => this.scouting.rep(rep, this.player.position);
+    this.scouting.onOffer = () => this.onScout();
+    this.schedule.seasonLabel = (slot) => this.team.label(slot);
     this.refreshPins();
     this.navigation.onArrive((destination) => this.onArrive(destination));
 
@@ -249,7 +270,7 @@ export class Game extends CityHost {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group, this.scoutNpc.group);
     this.avatar.root.add(this.downtown.pizzaBox);
     this.avatar.hand.add(this.crime.gun.model);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
@@ -381,6 +402,7 @@ export class Game extends CityHost {
       appearance: { ...this.appearance },
       crime: this.crime.state(),
       playSeconds: this.playSeconds,
+      schedule: this.schedule.state(),
       ...(team ? { team } : {}),
     };
   }
@@ -429,6 +451,7 @@ export class Game extends CityHost {
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
     if (!this.rules.canStopClock) this.clock.automatic = true;
+    this.schedule.restore(snapshot.schedule);
   }
 
   get night(): boolean {
@@ -599,11 +622,75 @@ export class Game extends CityHost {
     return action.kind === 'team' ? this.team.act(action.action) : this.stadium.act(action);
   }
 
-  /** A season game queued from the Team screen starts once the player is on foot on the field. */
-  private startQueuedGame() {
+  /**
+   * On foot on the field: a scouted game that is due starts, a season game queued from the Team screen starts, and a
+   * season game that is due brings up the Team screen once a visit to play or simulate it.
+   */
+  private startScheduledGame() {
+    if (this.driving || this.training.active || this.ballpark.gameOn || this.crime.jail) return;
+    if (!this.ballpark.inPark(this.player.position)) {
+      this.promptedSlot = null;
+      return;
+    }
+    const scouted = this.schedule.scouted;
+    if (scouted && this.schedule.isOpen(scouted)) {
+      this.playScouted(scouted);
+      return;
+    }
     const position = this.team.queued;
-    if (!position || this.driving || this.training.active || this.ballpark.gameOn || !this.ballpark.inPark(this.player.position)) return;
-    this.ballpark.playSeasonGame(position);
+    if (position) {
+      this.ballpark.playSeasonGame(position);
+      return;
+    }
+    const slot = this.team.bookedSlot;
+    if (slot && this.schedule.isOpen(slot) && this.promptedSlot !== slot.id) {
+      this.promptedSlot = slot.id;
+      this.ballpark.openManagement('team', false);
+    }
+  }
+
+  /** Plays a scouted game for the scout's team; it pays only once played to the end. */
+  private playScouted(game: ScoutedGame) {
+    const setup = scoutedSetup(game, (score) => {
+      this.schedule.remove(game.id);
+      this.schedule.settle();
+      if (!score.over) {
+        this.ballpark.announce(`You left the ${game.team.name} game before the end: no pay`);
+        return;
+      }
+      this.economy.money += game.pay;
+      this.ballpark.announce(`The ${game.team.name} pay you ${formatMoney(game.pay)} for the game`);
+    });
+    this.ballpark.playScheduled(game.position, setup, this.ballpark.practiceEntire);
+  }
+
+  /** Walks a scout up, misses games left unplayed too long, and starts the game due on the field. */
+  private stepSchedule(dt: number) {
+    const gameOn = this.ballpark.gameOn;
+    this.scouting.update(dt, this.player.position, !this.driving && !this.crime.jail && !gameOn);
+    for (const game of this.schedule.takeMissed(gameOn)) {
+      if (game.kind === 'scouted') this.ballpark.announce(`You missed the ${game.team.name} game, so it pays nothing`);
+      else this.team.missed(game);
+    }
+    this.startScheduledGame();
+  }
+
+  /** The Schedule tab: every booked game and the reminder line. */
+  scheduleView(): ScheduleView {
+    return this.schedule.view(this.ballpark.gameOn && this.ballpark.scheduledKind !== null);
+  }
+
+  /** The scout's offer on screen, or null when none is asking. */
+  scoutOffer(): ScoutOfferView | null {
+    return this.scouting.view(this.ballpark.practiceEntire);
+  }
+
+  /** Takes or turns down a scout's offer; returns what to tell the player. */
+  answerScout(accept: boolean, position: GamePosition, entire: boolean): string {
+    this.ballpark.practiceEntire = entire;
+    const note = this.scouting.answer(accept, position);
+    if (note) this.ballpark.announce(note);
+    return note;
   }
 
   /** The ballpark plots still for sale, for the Sandbox tab. */
@@ -791,7 +878,7 @@ export class Game extends CityHost {
     else if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact, steal, shot);
     this.stepCrime(dt);
-    this.startQueuedGame();
+    this.stepSchedule(dt);
     this.crashes.update(dt, this.everyone, this.camera, this.daylight.fog);
     this.kickFov(dt);
     this.shakeCamera();
@@ -828,9 +915,9 @@ export class Game extends CityHost {
       this.ballparkHud = key;
       this.onBallpark(hud);
       this.stadium.showGame(hud.game);
-      const seasonal = this.ballpark.seasonGame;
-      this.setGameOn('practice', hud.game && !seasonal ? 'practice' : null);
-      this.setGameOn('season', hud.game && seasonal ? (this.ballpark.playoffGame ? 'playoff' : 'season') : null);
+      const kind = this.ballpark.scheduledKind;
+      this.setGameOn('practice', hud.game && !kind ? 'practice' : null);
+      this.setGameOn('season', hud.game && kind ? kind : null);
       this.crowd.follow(hud.game);
     }
     this.crowd.update(dt);
@@ -889,9 +976,10 @@ export class Game extends CityHost {
       wanted: this.crime.status(),
       gunReady: this.gunReady,
       steal: this.canSteal,
+      gameReminder: this.schedule.reminder(this.ballpark.gameOn && this.ballpark.scheduledKind !== null),
     };
     const { wanted } = status;
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${status.gunReady}:${status.steal}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${status.gunReady}:${status.steal}:${status.gameReminder}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);

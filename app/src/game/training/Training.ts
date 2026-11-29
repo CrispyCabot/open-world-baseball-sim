@@ -15,7 +15,7 @@ import { BullpenSet } from './BullpenSet.js';
 import { BAR_REST } from './equipment.js';
 import { RECOVER_SECONDS, setGain } from './gains.js';
 import type { MiniGame } from './MiniGame.js';
-import { STATION_NAMES, STATION_STAT } from './stations.js';
+import { STATION_NAMES, STATION_STAT, type Station } from './stations.js';
 import { Treadmill } from './Treadmill.js';
 import type { TrainingHud } from './TrainingHud.js';
 import type { TrainingSpot } from './TrainingSpot.js';
@@ -62,6 +62,8 @@ export class Training {
   spots: readonly TrainingSpot[] = [];
   /** Pays a station's session fee; false when it cannot be paid. */
   pay: (amount: number) => boolean = () => true;
+  /** Each finished set, with its station and score from 0 to 1, for the scouts. */
+  onSet: (station: Station, score: number) => void = () => {};
   private spot: TrainingSpot | null = null;
   private game: MiniGame | null = null;
   private result = '';
@@ -290,6 +292,7 @@ export class Training {
     const before = this.stats[stat];
     const gained = Math.round((before + setGain(before, game.score, this.recent[stat])) * 10) / 10;
     this.recent[stat] += 1;
+    this.onSet(spot.station, game.score);
     const score = `Set score ${Math.round(game.score * 100)}%.`;
     if (gained > before) {
       this.onGain(stat, gained);

@@ -2294,6 +2294,28 @@ body {
   color: var(--cw-gold);
 }
 
+.schedule__table td,
+.schedule__table thead th {
+  text-align: left;
+  vertical-align: top;
+}
+
+.schedule__table .team__next {
+  color: var(--cw-gold);
+}
+
+.schedule__table .manage__tag {
+  margin-left: 6px;
+}
+
+.scout__pay {
+  margin: 6px 0;
+  color: var(--cw-gold);
+  font-size: 1.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .team__schedule {
   display: flex;
   flex-direction: column;

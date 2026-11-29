@@ -25,6 +25,7 @@ import { pitchingArticle } from './pitching.js';
 import { pizzaArticle } from './pizza.js';
 import { practiceGameArticle } from './practiceGame.js';
 import { savingArticle } from './saving.js';
+import { scoutsArticle } from './scouts.js';
 import { seasonsArticle } from './seasons.js';
 import { soundArticle } from './sound.js';
 import { statsArticle } from './stats.js';
@@ -55,6 +56,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   managementArticle,
   teamArticle,
   seasonsArticle,
+  scoutsArticle,
   concessionsArticle,
   battingArticle,
   fieldingArticle,

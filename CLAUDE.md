@@ -45,7 +45,9 @@ the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
-Controls; Stats, every player stat as a read-only bar with its note; and, only
+Controls; Stats, every player stat as a read-only bar with its note; Schedule,
+`ui/SchedulePanel.tsx`, every booked game from `Game.scheduleView` (see Scouts
+and the schedule); and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
 `menu__section` per setting: a slider per stat, then Day and night, the
 Automatic day and night switch (`ui/DayNightSetting.tsx`, a `menu__switch`
@@ -102,7 +104,8 @@ Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
 everything back to play: the pause menu (any tab, which also has an X in its
-top-right corner), Ballpark Management, the
+top-right corner), Ballpark Management, the scout's offer (which Esc turns
+down), the
 city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
@@ -1429,7 +1432,12 @@ Nothing of it is saved, and it pays nothing.
   `batting` with `BatterBot.strength` = `power`, and bot pitchers plan at
   their `pitching`. The player still plays their position with their own
   stats. `stop()` or `end()` on a season game hands the score to `finish`,
-  which simulates the rest. The HUD shows the last `SHOWN_INNINGS` (7)
+  which simulates the rest. `SeasonGameSetup.kind` is `season`, `playoff` or
+  `scouted` (`PracticeGame.kind`, `Ballpark.scheduledKind`); a scouted game's
+  `finish` pays only a score that is over. These games never use practice
+  time (`Ballpark.update` ticks it only for a practice game), and while one is
+  on the board refuses the practices and offers End season game or Leave the
+  scouted game. The HUD shows the last `SHOWN_INNINGS` (7)
   innings from `firstInning`, and `paintGameScoreboard` has a long layout for
   more than three.
 - `GameSim.ts` `simulateGame(score, lineups)` is a generator that plays a whole
@@ -1675,10 +1683,10 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   `SimRunner`, which drains `simulateGame` generators for at most the
   budget (`PLAYING_SIM_MS` 2.5 ms on foot, `PAUSED_SIM_MS` 10 ms behind a
   menu). A simulated game takes about half a second of compute in all.
-- Fans and concessions: `Game` calls `setGameOn('season', 'season')` while
-  the ballpark HUD shows a season game (`Ballpark.seasonGame`), `'playoff'`
-  for the playoff (`Ballpark.playoffGame`, from `SeasonGameSetup.playoff`),
-  and `setGameOn('practice', ...)` only for a practice game.
+- Fans and concessions: `Game` calls `setGameOn('season', kind)` with
+  `Ballpark.scheduledKind` (`season`, `playoff` or `scouted`, from
+  `SeasonGameSetup.kind`) while the ballpark HUD shows such a game, and
+  `setGameOn('practice', ...)` only for a practice game.
 - Momentum (`packages/shared/src/momentum.ts`): `TeamState.momentum` is
   `{ form, glow }` (`teamMomentumSchema`, prefaulted so old saves are 0);
   `momentumValue` clamps their sum to -100..100. `Team.record` moves form
@@ -1694,10 +1702,22 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   section (`ui/MomentumMeter.tsx` and `ui/momentumEffects.ts`, shared with the
   stand screen and Sandbox). The championship is called the championship in
   the UI.
+- Booking: `Team.update` also runs `book()`, which drops season bookings of
+  an old season or of a played game and books your next game
+  (`schedule.slotFrom(SCHEDULE.seasonLead)`) when none is; so old saves
+  mid-season get booked on load. `NextGameView.when` and `due` (open from its
+  start), `Team.bookedSlot`. Play, Simulate, `begin` and board option 7 all
+  refuse a game that is not due, and the Team tab disables its buttons with
+  the start time. `Team.missed(slot)` simulates a game the schedule says was
+  missed, and `record` removes your game's booking and calls
+  `schedule.settle()`. `Team.label(slot)` names a booking for the Schedule tab.
 - Your game: Play on the Team tab queues it (`Team.queued`) and
-  `Game.startQueuedGame` starts it once the player is on foot inside the
+  `Game.startScheduledGame` starts it once the player is on foot inside the
   park (`Ballpark.inPark`: past the backstop, on the ground, inside the
-  fence); board option 7 starts it at once. `Team.begin` builds the
+  fence); board option 7 starts it at once. Walking onto the field while it is
+  due and not queued opens the Team tab once a visit
+  (`Ballpark.openManagement('team', false)`, `Game.promptedSlot`), so Play
+  starts it as the screen closes. `Team.begin` builds the
   `SeasonGameSetup`; its `finish` records the result or simulates the rest
   first. Simulate on the Team tab runs it without you. `record` pays
   `SEASON_WIN_PRIZES[tier]` per win, `CHAMPIONSHIP_PRIZES[tier]` for the
@@ -1708,6 +1728,59 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   `game.management()` every `TEAM_REFRESH_MS` (300 ms) while the team is
   busy so standings and the sim status update live.
 
+## Scouts and the schedule (`app/src/game/schedule/`, shared `schedule.ts`)
+
+Scouts watch practice and training and offer a paid game for their team, with
+or without the ballpark; every booked game, scouted or season, lives on one
+schedule on the game clock. Numbers are in ECONOMY.md and the Scouts and your
+schedule wiki article.
+
+- Save: `Snapshot.schedule` (`scheduleStateSchema`, prefaulted): `games`
+  (`scheduledGameSchema`, a union of `scoutedGameSchema` with both rosters,
+  pay and position, and `seasonSlotSchema` with the season `key` and the
+  team's season count), `nextId` and `nextScoutAt`. Starts are clock
+  `elapsed` game seconds. `Game.restore` restores it after the clock.
+- `Schedule` (one per `Game`, built before `Team`): `slotFrom(lead, choices)`
+  gives the first free start (`GAME_SLOTS.day`, plus `night` when
+  `BallparkManagement.lit`) at least `lead` game hours away and `SCHEDULE.gap`
+  from every booking, or a random one of the first `choices`; `book`,
+  `remove`, `removeWhere`, `isOpen` (from its start), `settle` (a game just
+  ended) and `takeMissed(gameOn)`: nothing while a game is on, else every game
+  past `max(start, settledAt) + SCHEDULE.window`, where `settledAt` is the
+  last game's end or the load. `reminder(playing)` is the HUD line
+  (`GameStatus.gameReminder`, a `game__money` chip) within `SCHEDULE.remind`
+  hours or once open; `view()` feeds the Schedule tab, naming season bookings
+  through `seasonLabel` (`Team.label`).
+- Reps: `Ballpark.watchReps` (start of `update`) reads each new
+  `BattingPractice.hitId`/`hitKind` and the fielding and pitching
+  `rulingId`/`ruling` once and calls `Ballpark.onRep` with a `PracticeRep`
+  scored by `repQuality.ts`; `Training.onSet(station, score)` fires on every
+  finished set, which `Game` sends as a rep of `SCOUTING.setWeight`.
+- `Scouting.rep` moves `form` (EMA, `SCOUTING.formWeight`) and, for a rep of
+  `goodRep` or more with no offer out, no scouted game booked and
+  `nextScoutAt` passed, rolls `chance` (by `scoutLevel(stats)`) times the
+  form's `formChance`. `makeOffer` builds two `botRoster`s in the league whose
+  weakest `OPPONENT_LEVELS` fits the level, the pay (`scoutPay(level, form)`
+  times the spread, rounded to `SCOUT_ROUNDING`), the start
+  (`slotFrom(SCHEDULE.scoutLead, 2)`) and a suggested position per drill.
+  `ScoutNpc` (an `Avatar`, `SCOUT_LOOK`) starts at the farthest of 8, 6, 4 or
+  2.5 m round the player on one of 16 headings with `clearLine` to them and
+  walks up at 1.6 m/s; on arrival, after 15 s, or at once indoors in town or
+  with no clear spot, `onOffer` opens `ui/ScoutPanel.tsx` (App mode `scout`,
+  `Game.onScout`, `scoutOffer`, `answerScout`). Driving off, jail or a game
+  calls the offer off. `answer` books it or not, sets `nextScoutAt` to
+  `cooldownHours` on, and the scout walks off. Scout chance and pay are
+  random; fielding is not touched.
+- `Game.stepSchedule` (every playing frame) walks the scout, takes missed
+  games (a scouted one is announced and pays nothing, a season one goes to
+  `Team.missed`) and calls `startScheduledGame`: on foot inside the park with
+  no game on, a due scouted game starts (`playScouted`: `scoutedSetup`, the
+  scout's team home on your side, `SEASON_INNINGS` with extras to
+  `SEASON_LAST_INNING`, `Ballpark.practiceEntire`); its `finish` removes the
+  booking, settles and pays `pay` only for a score that is over. It never
+  touches the team, so momentum and the season are left alone. A game in
+  progress is not saved; after a load its booking is still due.
+
 ## Concessions and the crowd (`app/src/game/ballpark/concessions/`, `ballpark/crowd/`)
 
 - Data in `packages/shared/src/concessions.ts`: `CONCESSION_ITEMS` and
@@ -1716,9 +1789,10 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   `StadiumPiece` `stall.text` is typed as one, so a new sign is a type error
   until `CONCESSION_SIGNATURES` names its dish), `CONCESSION_LEVELS`,
   `CONCESSIONS` (food cost, fan appetite, game markup, elasticity),
-  `CONCESSION_TIER_MARKUP`, `GAME_ATTENDANCE` (`GameKind` practice, season
-  and playoff, each a momentum triple; `gameAttendance`), `SELLING_GAMES`
-  (season and playoff) and the price helpers (`concessionFairPrice`, always
+  `CONCESSION_TIER_MARKUP`, `GAME_ATTENDANCE` (`GameKind` practice, season,
+  playoff and scouted, each a momentum triple, scouted flat since its fans
+  come for the scout's team; `gameAttendance`), `SELLING_GAMES` (season,
+  playoff and scouted) and the price helpers (`concessionFairPrice`, always
   the game day price at a momentum, and `concessionDemand`). The save is
   `snapshot.concessions` (`concessionsState.ts`: a `ConcessionStand` per stall
   spot with level, menu, prices, cash and books), defaulted so old saves
@@ -1735,8 +1809,8 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   the store clock beside `Downtown.trade`: each item wants
   `footfall x appeal x concessionDemand(price, fair)`, where footfall is the
   crowd's attendance times appetite times the momentum's appetite over the
-  number of stands, and only while `selling` (`Crowd.selling`: a season or
-  playoff game on); otherwise `trade` returns at once. A stand sells `min(wanted, service)` a minute,
+  number of stands, and only while `selling` (`Crowd.selling`: a season,
+  playoff or scouted game on); otherwise `trade` returns at once. A stand sells `min(wanted, service)` a minute,
   fractional sales carried in `progress`. Each sale pays its food cost and
   fires a `StoreSale` with storeId `concessions`, so the sale feed shows the
   whole park as one line. `walk` gives the prompt in front of a counter

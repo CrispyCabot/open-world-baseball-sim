@@ -54,6 +54,8 @@ export class BattingPractice {
   callId = 0;
   homeRunFeet: number | null = null;
   homeRunId = 0;
+  /** Counts every ball put in play, so a watcher can read each hit's kind once. */
+  hitId = 0;
   private level = DEFAULT_DIFFICULTY;
   /** The batter's stats: Strength speeds the bat, Contact grows it; call fitBat after changing them. */
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
@@ -103,6 +105,11 @@ export class BattingPractice {
   /** The last swing at a pitch while in the stance, kept until the next one. */
   get snapshot(): SwingSnapshot | null {
     return this.atBat.snapshot;
+  }
+
+  /** The kind of the last ball put in play, until the next pitch. */
+  get hitKind(): HitResult['kind'] | null {
+    return this.hit?.kind ?? null;
   }
 
   get practicing(): boolean {
@@ -238,6 +245,7 @@ export class BattingPractice {
     this.pending = null;
     const result = this.stopAtObstacle(flyBall(ball, contact.velocity, contact.spin));
     this.hit = result;
+    this.hitId++;
     this.hitAt = this.clock;
     this.ball.visible = false;
     this.showPath(result);
