@@ -28,7 +28,7 @@ function clearance(side: number, radius: number, thickness: number): number {
   return reach * 2;
 }
 
-/** The two foul poles, centred on the foul lines just behind the wall; returns their meshes and the footprint of each pole. */
+/** The two foul poles, centered on the foul lines just behind the wall; returns their meshes and the footprint of each pole. */
 export function buildFoulPoles(style: FoulPoleStyle, thickness: number): { group: THREE.Group; footprints: THREE.Vector2[] } {
   const group = new THREE.Group();
   const footprints: THREE.Vector2[] = [];
@@ -79,11 +79,11 @@ export function buildFoulPoles(style: FoulPoleStyle, thickness: number): { group
       const x = -side;
       const bottom = FENCE_HEIGHT + 1.2;
       const top = height - (style.top === 'none' ? 0.4 : 1.4);
-      const centre = x * (radius + fin / 2);
+      const center = x * (radius + fin / 2);
       const bar = 0.07;
-      add(new THREE.PlaneGeometry(fin, top - bottom), screen, frame, centre, (top + bottom) / 2, 0, false);
+      add(new THREE.PlaneGeometry(fin, top - bottom), screen, frame, center, (top + bottom) / 2, 0, false);
       add(new THREE.BoxGeometry(bar, top - bottom, bar), glowing ? glow : paint, frame, x * (radius + fin), (top + bottom) / 2, 0);
-      for (const y of [bottom, top]) add(new THREE.BoxGeometry(fin, bar, bar), glowing ? glow : paint, frame, centre, y, 0);
+      for (const y of [bottom, top]) add(new THREE.BoxGeometry(fin, bar, bar), glowing ? glow : paint, frame, center, y, 0);
     }
     if (style.top === 'ball') add(new THREE.SphereGeometry(radius * 1.6, 12, 8), paint, frame, 0, height + radius, 0);
     if (style.top === 'lamp') {

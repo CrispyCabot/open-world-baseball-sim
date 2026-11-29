@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const QUARTER = Math.PI / 2;
 
-/** Points a closed shape's faces away from its centre, so normals and culling agree whichever way it was wound. */
+/** Points a closed shape's faces away from its center, so normals and culling agree whichever way it was wound. */
 export function orient(geometry: THREE.BufferGeometry, center = new THREE.Vector3()): THREE.BufferGeometry {
   const index = geometry.getIndex();
   const position = geometry.getAttribute('position');

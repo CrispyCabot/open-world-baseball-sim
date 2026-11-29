@@ -45,12 +45,12 @@ export const PLOT_PRICES: Record<Plot, number> = {
   eastSouth: 30_000,
   farEastNorth: 40_000,
   farEastSouth: 40_000,
-  centreWest: 25_000,
-  centreEast: 25_000,
+  centerWest: 25_000,
+  centerEast: 25_000,
   cornerWest: 45_000,
   cornerEast: 45_000,
-  deepCentreWest: 50_000,
-  deepCentreEast: 50_000,
+  deepCenterWest: 50_000,
+  deepCenterEast: 50_000,
   deepCornerWest: 55_000,
   deepCornerEast: 55_000,
 };
@@ -80,25 +80,32 @@ export function trainingPrice(level: number): number | null {
   return TRAINING_PRICES[level - 1] ?? null;
 }
 
-/** Paid for every season game your team wins at each tier, playoff included. */
+/** Paid for every season game your team wins at each tier, playoff included, about a scouted game's pay at the tier's middle bot level. */
 export const SEASON_WIN_PRIZES: Record<StadiumTier, number> = {
-  sandlot: 500,
-  highSchool: 1_000,
-  college: 2_000,
-  minorLeagues: 4_000,
-  majorLeagues: 7_000,
-  spaceLeagues: 12_000,
+  sandlot: 40_000,
+  highSchool: 60_000,
+  college: 90_000,
+  minorLeagues: 145_000,
+  majorLeagues: 250_000,
+  spaceLeagues: 400_000,
 };
 
-/** Paid for winning a tier's championship, the playoff game. */
+/** Paid for winning a tier's championship, the playoff game, on top of its win prize. */
 export const CHAMPIONSHIP_PRIZES: Record<StadiumTier, number> = {
-  sandlot: 5_000,
-  highSchool: 10_000,
-  college: 20_000,
-  minorLeagues: 35_000,
-  majorLeagues: 60_000,
-  spaceLeagues: 100_000,
+  sandlot: 80_000,
+  highSchool: 120_000,
+  college: 180_000,
+  minorLeagues: 300_000,
+  majorLeagues: 500_000,
+  spaceLeagues: 1_000_000,
 };
+
+/** A season game simulated, missed or left before the end pays this share of its prizes. */
+export const SIMULATED_PRIZE_SHARE = 0.2;
+
+export function seasonPrize(prize: number, played: boolean): number {
+  return played ? prize : Math.round(prize * SIMULATED_PRIZE_SHARE);
+}
 
 /** What a scout offers for one game at each player level, from level 1, at steady form; paid only once the game is played to the end. */
 export const SCOUT_PAY: readonly number[] = [30_000, 50_000, 75_000, 105_000, 145_000, 195_000, 255_000, 325_000, 400_000, 500_000];

@@ -90,13 +90,13 @@ export function islandSpots(floor: FloorPlan, store: StoreFrontPlan): { s: numbe
   if (far - near < 2) return [];
   return [-1, 1]
     .map((side) => side * ((s1 - s0) / 4))
-    .filter((centre) => Math.abs(centre) - ISLAND_HALF >= 1.6 && Math.abs(centre) + ISLAND_HALF <= (s1 - s0) / 2 - 1.4)
-    .map((centre) => ({ s: centre, near, far }));
+    .filter((center) => Math.abs(center) - ISLAND_HALF >= 1.6 && Math.abs(center) + ISLAND_HALF <= (s1 - s0) / 2 - 1.4)
+    .map((center) => ({ s: center, near, far }));
 }
 
 function islands(builder: InteriorBuilder, floor: FloorPlan, store: StoreFrontPlan, y: number, board: THREE.Material, trim: THREE.Material) {
-  for (const { s: centre, near, far } of islandSpots(floor, store)) {
-    builder.block(board, centre - 0.5, centre + 0.5, y, y + 1.1, near, far);
-    builder.block(trim, centre - ISLAND_HALF, centre + ISLAND_HALF, y + 1.1, y + 1.15, near - 0.05, far + 0.05, false);
+  for (const { s: center, near, far } of islandSpots(floor, store)) {
+    builder.block(board, center - 0.5, center + 0.5, y, y + 1.1, near, far);
+    builder.block(trim, center - ISLAND_HALF, center + ISLAND_HALF, y + 1.1, y + 1.15, near - 0.05, far + 0.05, false);
   }
 }

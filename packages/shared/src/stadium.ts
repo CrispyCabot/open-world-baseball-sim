@@ -2,7 +2,7 @@ export const STADIUM_TIERS = ['sandlot', 'highSchool', 'college', 'minorLeagues'
 export type StadiumTier = (typeof STADIUM_TIERS)[number];
 
 /** New plots go on the end; saves name plots by these ids. */
-export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast', 'deepCornerWest', 'deepCornerEast'] as const;
+export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centerWest', 'centerEast', 'cornerWest', 'cornerEast', 'deepCenterWest', 'deepCenterEast', 'deepCornerWest', 'deepCornerEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
 export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights', 'bullpen'] as const;
@@ -24,12 +24,12 @@ export const PLOT_NAMES: Record<Plot, string> = {
   eastSouth: 'East plot, south block',
   farEastNorth: 'Far east plot, north block',
   farEastSouth: 'Far east plot, south block',
-  centreWest: 'Centre field plot, west block',
-  centreEast: 'Centre field plot, east block',
+  centerWest: 'Center field plot, west block',
+  centerEast: 'Center field plot, east block',
   cornerWest: 'Outfield corner plot, west block',
   cornerEast: 'Outfield corner plot, east block',
-  deepCentreWest: 'Deep centre plot, west block',
-  deepCentreEast: 'Deep centre plot, east block',
+  deepCenterWest: 'Deep center plot, west block',
+  deepCenterEast: 'Deep center plot, east block',
   deepCornerWest: 'Deep corner plot, west block',
   deepCornerEast: 'Deep corner plot, east block',
 };
@@ -49,9 +49,9 @@ export const TIER_PLOTS: Record<StadiumTier, readonly Plot[]> = {
   sandlot: [],
   highSchool: [],
   college: [],
-  minorLeagues: ['centreWest', 'centreEast'],
+  minorLeagues: ['centerWest', 'centerEast'],
   majorLeagues: ['westNorth', 'westSouth', 'eastNorth', 'eastSouth'],
-  spaceLeagues: ['farEastNorth', 'farEastSouth', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast', 'deepCornerWest', 'deepCornerEast'],
+  spaceLeagues: ['farEastNorth', 'farEastSouth', 'cornerWest', 'cornerEast', 'deepCenterWest', 'deepCenterEast', 'deepCornerWest', 'deepCornerEast'],
 };
 
 export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {

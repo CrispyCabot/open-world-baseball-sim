@@ -234,7 +234,7 @@ export function vehicleSpec(kind: VehicleKind): VehicleSpec {
   return spec;
 }
 
-/** How far the whole rig reaches behind the cab's centre, trailer included. */
+/** How far the whole rig reaches behind the cab's center, trailer included. */
 export function rearReach(spec: VehicleSpec): number {
   const trailer = spec.trailer;
   return trailer ? -trailer.hitch + trailer.kingpin + trailer.length / 2 : spec.length / 2;

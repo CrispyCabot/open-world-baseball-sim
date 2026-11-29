@@ -23,10 +23,10 @@ function fillCorners(rect: Rect) {
 }
 
 function interval(rect: Rect, ax: number, az: number, out: Float64Array) {
-  const centre = rect.x * ax + rect.z * az;
+  const center = rect.x * ax + rect.z * az;
   const reach = radius(rect, ax, az);
-  out[0] = centre - reach;
-  out[1] = centre + reach;
+  out[0] = center - reach;
+  out[1] = center + reach;
 }
 
 const spanA = new Float64Array(2);

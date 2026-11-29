@@ -1,6 +1,6 @@
 import type { StadiumTier } from '@owbs/shared';
 import * as THREE from 'three';
-import { CENTRE_FIELD } from '../field.js';
+import { CENTER_FIELD } from '../field.js';
 import { haloTexture, signTexture } from './canvases.js';
 import type { LightRig } from './LightRig.js';
 import type { LightTowerStyle } from './LightTowerStyle.js';
@@ -171,16 +171,16 @@ export function buildLights(b: ParkBuilder, tier: StadiumTier, on: boolean): Lig
     ? new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     : null;
   const rig: LightRig = { lamp, halos: [], beam: beams, indicator: new THREE.MeshStandardMaterial({ color: '#2b2b2b' }), banks: [] };
-  const centre = new THREE.Vector3(0, 0, CENTRE_FIELD.z * 0.6);
+  const center = new THREE.Vector3(0, 0, CENTER_FIELD.z * 0.6);
   for (const [x, z] of look.towers) {
-    const turn = Math.atan2(centre.x - x, centre.z - z);
+    const turn = Math.atan2(center.x - x, center.z - z);
     const reach = mast(b, towers, b.frame(x, z, turn), steel, glow);
     b.solid(x - reach, x + reach, 0, towers.height, z - reach, z + reach);
     const head = b.frame(x, z, turn, towers.height);
     const { face, width } = bank(b, towers, head, steel, lamp, glow);
     head.updateMatrix();
     const at = face.applyMatrix4(head.matrix);
-    const aim = centre.clone().setZ(z < 20 ? 24 : CENTRE_FIELD.z * 0.85);
+    const aim = center.clone().setZ(z < 20 ? 24 : CENTER_FIELD.z * 0.85);
     const sprite = new THREE.Sprite(halo);
     sprite.position.copy(at);
     sprite.scale.setScalar(towers.halo);

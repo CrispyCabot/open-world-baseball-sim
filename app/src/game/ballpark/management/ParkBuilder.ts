@@ -45,7 +45,7 @@ export class ParkBuilder {
     return object;
   }
 
-  /** A box by its centre and size, optionally turned about Y, inside parent (the park itself by default). */
+  /** A box by its center and size, optionally turned about Y, inside parent (the park itself by default). */
   box(material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, turn = 0, parent: THREE.Object3D = this.group, shadows = true): THREE.Mesh {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);

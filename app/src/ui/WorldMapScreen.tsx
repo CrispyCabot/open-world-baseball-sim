@@ -195,7 +195,7 @@ export function WorldMapScreen({ game, touch, mapKey, onClose }: WorldMapScreenP
     });
   };
 
-  const centre = () => ({ x: view.current.width / 2, y: view.current.height / 2 });
+  const center = () => ({ x: view.current.width / 2, y: view.current.height / 2 });
   const { destination } = state;
 
   return (
@@ -213,10 +213,10 @@ export function WorldMapScreen({ game, touch, mapKey, onClose }: WorldMapScreenP
       <div className="worldmap__bar">
         <h2 className="worldmap__title">City map</h2>
         <span className="game__spacer" />
-        <button type="button" className="game__chip" aria-label="Zoom in" {...pressHandlers(() => zoomAt(BUTTON_ZOOM, centre().x, centre().y))}>
+        <button type="button" className="game__chip" aria-label="Zoom in" {...pressHandlers(() => zoomAt(BUTTON_ZOOM, center().x, center().y))}>
           +
         </button>
-        <button type="button" className="game__chip" aria-label="Zoom out" {...pressHandlers(() => zoomAt(1 / BUTTON_ZOOM, centre().x, centre().y))}>
+        <button type="button" className="game__chip" aria-label="Zoom out" {...pressHandlers(() => zoomAt(1 / BUTTON_ZOOM, center().x, center().y))}>
           -
         </button>
         <button type="button" className="game__chip" {...pressHandlers(recenter)}>

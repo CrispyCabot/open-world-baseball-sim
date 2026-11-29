@@ -7,12 +7,14 @@ import {
   SEASON_INNINGS,
   SEASON_LAST_INNING,
   SEASON_WIN_PRIZES,
+  SIMULATED_PRIZE_SHARE,
   STADIUM_TIERS,
   TIER_NAMES,
   clampMomentum,
   formatMoney,
   momentumName,
   momentumValue,
+  seasonPrize,
   recruitPrice,
   tierIndex,
   trainingPrice,
@@ -184,9 +186,13 @@ export class Team {
     if (!season || !roster || slot.season !== this.seasons || !game) return null;
     const next = this.nextGame();
     const title = slot.key === this.nextKey && next ? next.title : slot.key === 'playoff' ? 'Playoff' : 'Season game';
-    const win = formatMoney(SEASON_WIN_PRIZES[season.tier]);
-    const stakes = slot.key === 'playoff' ? `${win} for a win, ${formatMoney(CHAMPIONSHIP_PRIZES[season.tier])} more as champions` : `${win} for a win`;
-    return { title, matchup: `${teamName(season, roster, game.away)} at ${teamName(season, roster, game.home)}`, stakes };
+    return { title, matchup: `${teamName(season, roster, game.away)} at ${teamName(season, roster, game.home)}`, stakes: this.stakes(season.tier, slot.key) };
+  }
+
+  /** What a game is worth, played to the end and simulated. */
+  private stakes(tier: StadiumTier, key: GameKey): string {
+    const champions = key === 'playoff' ? `, ${formatMoney(CHAMPIONSHIP_PRIZES[tier])} more as champions` : '';
+    return `${formatMoney(SEASON_WIN_PRIZES[tier])} for a win${champions}; ${Math.round(SIMULATED_PRIZE_SHARE * 100)}% of that if simulated`;
   }
 
   private get busy(): boolean {
@@ -226,6 +232,7 @@ export class Team {
       queued: this.queuedAt !== null,
       when: when ? `${when.day.toLowerCase()} at ${when.time}` : 'not booked yet',
       due: !!slot && this.schedule.isOpen(slot),
+      stakes: this.stakes(season.tier, key),
     };
   }
 
@@ -251,14 +258,14 @@ export class Team {
         finished = true;
         if (score.over) {
           this.live = null;
-          this.record(key, score);
+          this.record(key, score, true);
           return;
         }
         this.simulated = score;
         this.live = null;
         this.runner.add(simulateGame(score, lineups), () => {
           this.simulated = null;
-          this.record(key, score);
+          this.record(key, score, false);
         });
       },
     };
@@ -276,7 +283,7 @@ export class Team {
     this.runner.add(simulateGame(score, lineups), () => {
       this.running.delete(key);
       if (yours) this.simulated = null;
-      if (this.season === season) this.record(key, score);
+      if (this.season === season) this.record(key, score, false);
     });
   }
 
@@ -305,7 +312,7 @@ export class Team {
     return mine(playoff) ? `Regular season over: you are in the playoff, ${names}${tie}` : `Regular season over. Playoff: ${names}${tie}`;
   }
 
-  private record(key: GameKey, score: GameScore) {
+  private record(key: GameKey, score: GameScore, played: boolean) {
     const { season, roster } = this;
     const game = this.gameOf(key);
     if (!season || !roster || !game || game.result) return;
@@ -318,13 +325,13 @@ export class Team {
     const winner = key === 'playoff' ? playoffWinner(season, result, game) : result.home > result.away ? game.home : result.away > result.home ? game.away : null;
     if (mine(game)) {
       this.afterGame(winner === MY_TEAM ? 1 : winner === null ? 0 : -1);
-      const prize = winner === MY_TEAM ? SEASON_WIN_PRIZES[season.tier] : 0;
+      const prize = winner === MY_TEAM ? seasonPrize(SEASON_WIN_PRIZES[season.tier], played) : 0;
       this.economy.money += prize;
       const opponent = teamName(season, roster, game.home === MY_TEAM ? game.away : game.home);
       const ours = game.home === MY_TEAM ? result.home : result.away;
       const theirs = game.home === MY_TEAM ? result.away : result.home;
       const verdict = winner === MY_TEAM ? 'Win' : winner === null ? 'Tie' : 'Loss';
-      this.announce(`${verdict} against the ${opponent}, ${ours} to ${theirs}${inningsNote(result)}${prize > 0 ? `. ${formatMoney(prize)} prize` : ''}`);
+      this.announce(`${verdict} against the ${opponent}, ${ours} to ${theirs}${inningsNote(result)}${prize > 0 ? `. ${formatMoney(prize)} prize${played ? '' : ', simulated'}` : ''}`);
     }
     if (key !== 'playoff' || winner === null) return;
     season.champion = winner;
@@ -336,9 +343,9 @@ export class Team {
     this.championships.add(season.tier);
     this.addForm(MOMENTUM.championshipBoost);
     this.momentumState.glow = Math.min(MOMENTUM.maxGlow, this.momentumState.glow + MOMENTUM.championshipGlow);
-    const prize = CHAMPIONSHIP_PRIZES[season.tier];
+    const prize = seasonPrize(CHAMPIONSHIP_PRIZES[season.tier], played);
     this.economy.money += prize;
-    this.announce(season.tier === 'spaceLeagues' ? `Space Leagues champions! The top of the game, and ${formatMoney(prize)}` : `${name} champions! ${formatMoney(prize)} prize`);
+    this.announce(season.tier === 'spaceLeagues' ? `Space Leagues champions! The top of the game, and ${formatMoney(prize)}` : `${name} champions! ${formatMoney(prize)} prize${played ? '' : ', simulated'}`);
   }
 
   act(action: TeamAction): string {

@@ -47,7 +47,7 @@ export function faceDistance(x: number, y: number): number {
 const scratch = new THREE.Vector3();
 
 /**
- * The nearest the ball's centre comes to the zone over the straight segments of its path. Distance from a
+ * The nearest the ball's center comes to the zone over the straight segments of its path. Distance from a
  * moving point to a convex shape is convex along each segment, so a ternary search finds it exactly.
  */
 export function callPitch(path: readonly THREE.Vector3[]): PitchCall {

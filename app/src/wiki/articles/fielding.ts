@@ -11,13 +11,13 @@ export function fieldingArticle({ controls, touch }: WikiContext): WikiArticle {
     id: 'fielding',
     title: 'Ground ball and fly ball practice',
     group: 'Ballpark',
-    summary: 'Fielding at shortstop and in centre field: catching, diving, jumping and throwing.',
-    keywords: ['fielding', 'ground ball', 'grounder', 'fly ball', 'catch', 'dive', 'jump', 'throw', 'shortstop', 'centre field', 'rob', 'home run', 'double play'],
+    summary: 'Fielding at shortstop and in center field: catching, diving, jumping and throwing.',
+    keywords: ['fielding', 'ground ball', 'grounder', 'fly ball', 'catch', 'dive', 'jump', 'throw', 'shortstop', 'center field', 'rob', 'home run', 'double play'],
     sections: [
       {
         title: 'How an attempt works',
         blocks: [
-          text(`Ground ball practice (3) puts you at shortstop; fly ball practice (4) puts you in centre field. Bots pitch, bat, run the bases, catch and cover the other bases, and each attempt is played out to an OUT, SAFE or HOME RUN call at whichever base the play ends. Press ${use} to start the next attempt; walk away during the result to put the drill on hold, and ${use} away from the board resumes it.`),
+          text(`Ground ball practice (3) puts you at shortstop; fly ball practice (4) puts you in center field. Bots pitch, bat, run the bases, catch and cover the other bases, and each attempt is played out to an OUT, SAFE or HOME RUN call at whichever base the play ends. Press ${use} to start the next attempt; walk away during the result to put the drill on hold, and ${use} away from the board resumes it.`),
           text('Every attempt starts from a different runner setup, so the right throw changes: to first, to the lead runner, or home. Covering infielders take the throw, and bots turn double plays and relays.'),
         ],
       },

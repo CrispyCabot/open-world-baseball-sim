@@ -110,7 +110,7 @@ export class Vehicle {
   order = 0;
   readonly mass: number;
   readonly inertia: number;
-  /** Radius round the cab's centre that covers the whole rig. */
+  /** Radius round the cab's center that covers the whole rig. */
   readonly reach: number;
   readonly dents: DentRecord[] = [];
   readonly colliders: THREE.Box3[] = [];
@@ -140,7 +140,7 @@ export class Vehicle {
   private tiltX = 0;
   private tiltZ = 0;
   private readonly hitch = new THREE.Vector2();
-  private readonly centre = new THREE.Vector2();
+  private readonly center = new THREE.Vector2();
 
   constructor(
     readonly spec: VehicleSpec,
@@ -189,7 +189,7 @@ export class Vehicle {
     return Math.abs(this.speed) > REST || Math.abs(this.slip) > REST || Math.abs(this.spin) > REST;
   }
 
-  /** Points along the centre line of every part of the rig, for traffic to stop short of. */
+  /** Points along the center line of every part of the rig, for traffic to stop short of. */
   points(): THREE.Vector2[] {
     return this.rects.flatMap((rect) => {
       const fx = Math.sin(rect.heading);
@@ -419,7 +419,7 @@ export class Vehicle {
     this.refresh();
   }
 
-  /** Velocity of a point offset (rx, rz) from the cab's centre. */
+  /** Velocity of a point offset (rx, rz) from the cab's center. */
   velocityAt(rx: number, rz: number, out: THREE.Vector2): THREE.Vector2 {
     const fx = Math.sin(this.heading);
     const fz = Math.cos(this.heading);
@@ -639,12 +639,12 @@ export class Vehicle {
     this.slip = -forward * Math.sin(turn) + this.slip * Math.cos(turn);
   }
 
-  private trailerCentre(): THREE.Vector2 {
+  private trailerCenter(): THREE.Vector2 {
     const trailer = this.spec.trailer;
-    if (!trailer) return this.centre.set(this.x, this.z);
+    if (!trailer) return this.center.set(this.x, this.z);
     const hx = this.x + Math.sin(this.heading) * trailer.hitch;
     const hz = this.z + Math.cos(this.heading) * trailer.hitch;
-    return this.centre.set(hx - Math.sin(this.trailerHeading) * trailer.kingpin, hz - Math.cos(this.trailerHeading) * trailer.kingpin);
+    return this.center.set(hx - Math.sin(this.trailerHeading) * trailer.kingpin, hz - Math.cos(this.trailerHeading) * trailer.kingpin);
   }
 
   private refresh() {
@@ -660,15 +660,15 @@ export class Vehicle {
     let used = this.addSlices(this.cabSlices, this.x, this.z, this.heading, this.spec.width, 0);
     const trailer = this.trailerShape;
     if (trailer && this.spec.trailer) {
-      const centre = this.trailerCentre();
-      trailer.x = centre.x;
-      trailer.z = centre.y;
+      const center = this.trailerCenter();
+      trailer.x = center.x;
+      trailer.z = center.y;
       trailer.heading = this.trailerHeading;
       if (this.trailer) {
-        this.trailer.position.set(centre.x, this.y + lift, centre.y);
+        this.trailer.position.set(center.x, this.y + lift, center.y);
         this.trailer.rotation.set(-this.tiltX, this.trailerHeading, -this.tiltZ);
       }
-      used = this.addSlices(this.trailerSlices, centre.x, centre.y, this.trailerHeading, this.spec.trailer.width, used);
+      used = this.addSlices(this.trailerSlices, center.x, center.y, this.trailerHeading, this.spec.trailer.width, used);
     }
     this.colliders.length = used;
   }

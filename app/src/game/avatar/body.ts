@@ -9,7 +9,7 @@ export const FOREARM = 0.26;
 export const HIP_SPREAD = 0.11;
 export const SHOULDER_SPREAD = 0.25;
 export const SHOULDER_HEIGHT = 0.56;
-/** The head's centre in the torso's space, and its half sizes. */
+/** The head's center in the torso's space, and its half sizes. */
 export const HEAD_CENTER = new THREE.Vector3(0, 0.81, 0.005);
 export const HEAD_RADII = new THREE.Vector3(0.1, 0.122, 0.112);
 const TORSO_DEPTH = 0.66;
