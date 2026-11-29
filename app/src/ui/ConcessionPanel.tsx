@@ -103,7 +103,7 @@ export function ConcessionPanel({ view, note, onAction, onClose }: ConcessionPan
                 {busy ? ', so there is a queue: raise prices or upgrade the counter.' : '.'}
               </>
             ) : (
-              'The stands only sell while a season or playoff game is on. Start one from the Team tab or the board.'
+              'The stands only sell while a season, playoff or scouted game is on. Start one from the Team tab or the board.'
             )}
           </p>
         </section>

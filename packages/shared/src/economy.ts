@@ -99,3 +99,42 @@ export const CHAMPIONSHIP_PRIZES: Record<StadiumTier, number> = {
   majorLeagues: 60_000,
   spaceLeagues: 100_000,
 };
+
+/** What a scout offers for one game at each player level, from level 1, at steady form; paid only once the game is played to the end. */
+export const SCOUT_PAY: readonly number[] = [30_000, 50_000, 75_000, 105_000, 145_000, 195_000, 255_000, 325_000, 400_000, 500_000];
+
+/** When a scout walks up during practice, and how their offer is made up. */
+export const SCOUTING = {
+  /** Chance a good rep brings a scout, for a level 1 and a level 10 player, at steady form. */
+  chance: [0.06, 0.1],
+  /** A rep scoring at least this, from 0 to 1, is a good one. */
+  goodRep: 0.6,
+  /** A training set counts as this many reps. */
+  setWeight: 2,
+  /** Each rep moves form this share of the way to its score; form starts at 0.5. */
+  formWeight: 0.15,
+  /** Pay and chance multipliers at the coldest (0) and hottest (1) form. */
+  formPay: [0.75, 1.25],
+  formChance: [0.5, 1.5],
+  /** The offer lands this share either side of its figure, rounded to SCOUT_ROUNDING. */
+  spread: 0.1,
+  /** Game hours after an offer, taken or not, before another scout can come. */
+  cooldownHours: 3,
+} as const;
+export const SCOUT_ROUNDING = 500;
+
+/** A player's level for scouts, 1 to 10, from the average of their stats: 1 at the starting 20, 10 at 100. */
+export function scoutLevel(stats: Readonly<Record<string, number>>): number {
+  const values = Object.values(stats);
+  const average = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+  return Math.min(MAX_LEVEL, Math.max(1, 1 + ((average - 20) * (MAX_LEVEL - 1)) / 80));
+}
+
+/** A scout's figure before the spread: the level's pay, between levels on a line, times the form multiplier. */
+export function scoutPay(level: number, form: number): number {
+  const at = Math.min(SCOUT_PAY.length - 1, Math.max(0, level - 1));
+  const low = SCOUT_PAY[Math.floor(at)] ?? 0;
+  const high = SCOUT_PAY[Math.ceil(at)] ?? low;
+  const [cold, hot] = SCOUTING.formPay;
+  return (low + (high - low) * (at - Math.floor(at))) * (cold + (hot - cold) * Math.min(1, Math.max(0, form)));
+}

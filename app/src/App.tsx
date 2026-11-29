@@ -42,12 +42,16 @@ import { StatsPanel } from './ui/StatsPanel.js';
 import { SwingSnapshotPanel } from './ui/SwingSnapshotPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WikiPanel } from './ui/WikiPanel.js';
+import { SchedulePanel } from './ui/SchedulePanel.js';
+import { ScoutPanel } from './ui/ScoutPanel.js';
+import type { GamePosition } from './game/practiceGame/GamePosition.js';
+import type { ScoutOfferView } from './game/schedule/ScoutOfferView.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
-type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map' | 'concession';
-type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox' | 'sound' | 'wiki';
+type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map' | 'concession' | 'scout';
+type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'schedule' | 'sandbox' | 'sound' | 'wiki';
 
-const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox', sound: 'Sound', wiki: 'Wiki' };
+const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', schedule: 'Schedule', sandbox: 'Sandbox', sound: 'Sound', wiki: 'Wiki' };
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 if (typeof window !== 'undefined') installButtonSounds(window);
@@ -116,6 +120,8 @@ export function App() {
   const [standId, setStandId] = useState(0);
   const [stand, setStand] = useState<ConcessionView | null>(null);
   const [standNote, setStandNote] = useState('');
+  const [scoutId, setScoutId] = useState(0);
+  const [scout, setScout] = useState<ScoutOfferView | null>(null);
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [pendingSave, setPendingSave] = useState(false);
@@ -183,6 +189,7 @@ export function App() {
       built.onTraining = setTraining;
       built.onStore = () => setStoreId((id) => id + 1);
       built.onConcession = () => setStandId((id) => id + 1);
+      built.onScout = () => setScoutId((id) => id + 1);
       built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
       setMapOn(session.snapshot?.minimap ?? true);
@@ -358,6 +365,21 @@ export function App() {
     setMode('concession');
     release();
   }, [standId]);
+
+  useEffect(() => {
+    if (!scoutId || !game) return;
+    const view = game.scoutOffer();
+    if (!view) return;
+    setScout(view);
+    setMode('scout');
+    release();
+  }, [scoutId]);
+
+  const answerScout = (accept: boolean, position: GamePosition, entire: boolean) => {
+    game?.answerScout(accept, position, entire);
+    setScout(null);
+    if (game) enter(game);
+  };
 
   const closeStand = () => {
     game?.closeConcession();
@@ -583,7 +605,7 @@ export function App() {
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'concession' || mode === 'map' || mode === 'paused';
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'concession' || mode === 'scout' || mode === 'map' || mode === 'paused';
     lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
@@ -597,6 +619,7 @@ export function App() {
     } else if (mode === 'managing') closeManage();
     else if (mode === 'store') closeStore();
     else if (mode === 'concession') closeStand();
+    else if (mode === 'scout') answerScout(false, scout?.position ?? 'shortstop', scout?.entire ?? false);
     else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
@@ -662,7 +685,9 @@ export function App() {
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{steal}', keyLabel(controls.keys.steal[0] ?? 'KeyT')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
   const swing = park?.swing ?? training?.swing ?? null;
-  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'sound', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'sound', 'wiki'];
+  const tabs: Tab[] = rules.sandboxSettings
+    ? ['game', 'profiles', 'controls', 'stats', 'schedule', 'sandbox', 'sound', 'wiki']
+    : ['game', 'profiles', 'controls', 'stats', 'schedule', 'sound', 'wiki'];
   const statsHint = rules.canEditStats
     ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
     : 'In a Standard game stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
@@ -724,6 +749,7 @@ export function App() {
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
           {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
           {game && <GameClockChip clock={game.clock} night={!!status?.night} />}
+          {status?.gameReminder && <span className="game__money">{status.gameReminder}</span>}
           {status?.delivery && (
             <span className="game__money">
               Pizza {formatMoney(status.delivery.payout)}, {clock(status.delivery.secondsLeft)}
@@ -940,6 +966,7 @@ export function App() {
                 onMomentumChange={(value) => game.setMomentum(value)}
               />
             )}
+            {tab === 'schedule' && <SchedulePanel view={game.scheduleView()} />}
             {tab === 'sound' && <SoundPanel />}
             {tab === 'wiki' && <WikiPanel controls={controls} mode={gameMode} touch={touchDevice} />}
           </div>
@@ -951,6 +978,7 @@ export function App() {
       {mode === 'managing' && manage && (
         <ManagementPanel key={manageId} view={manage} note={manageNote} tab={park?.manageTab ?? 'ballpark'} onAction={manageAct} onClose={closeManage} />
       )}
+      {mode === 'scout' && scout && <ScoutPanel offer={scout} onAnswer={answerScout} />}
       {mode === 'concession' && stand && <ConcessionPanel view={stand} note={standNote} onAction={standAct} onClose={closeStand} />}
       {mode === 'store' && store && game && store.barber && (
         <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />

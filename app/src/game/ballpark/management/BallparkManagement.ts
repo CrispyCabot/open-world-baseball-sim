@@ -150,6 +150,11 @@ export class BallparkManagement {
     return this.economy.owns('ballpark');
   }
 
+  /** True once the lights are built, so games can be booked for the evening. */
+  get lit(): boolean {
+    return this.facilities.has('lights');
+  }
+
   get currentTier(): StadiumTier {
     return this.tier;
   }

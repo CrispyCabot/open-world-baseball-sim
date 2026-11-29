@@ -7,6 +7,7 @@ import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { homesStateSchema } from './homes.js';
 import { playerStatsSchema } from './playerStats.js';
 import { storesStateSchema } from './storesState.js';
+import { scheduleStateSchema } from './schedule.js';
 import { teamStateSchema } from './team.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
@@ -132,6 +133,8 @@ export const snapshotSchema = z.object({
   concessions: concessionsStateSchema.prefault({}),
   appearance: appearanceSchema.prefault({}),
   crime: crimeStateSchema.prefault({}),
+  /** Booked games: scouted ones and the season's, with when the next scout may come. */
+  schedule: scheduleStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
 });

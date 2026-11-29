@@ -145,7 +145,7 @@ export const CONCESSION_LEVELS: Readonly<Record<'price' | 'service' | 'quality' 
 export const CONCESSION_LEVEL_COUNT = CONCESSION_LEVELS.price.length;
 
 /**
- * How a stand trades, per 1x minute of store time, only while a season or playoff game is on; the time accelerator
+ * How a stand trades, per 1x minute of store time, only while a season, playoff or scouted game is on; the time accelerator
  * speeds it like the city's stores.
  */
 export const CONCESSIONS = {
@@ -171,11 +171,13 @@ export const GAME_ATTENDANCE = {
   practice: [0.1, 0.3, 0.5],
   season: [0.15, 0.6, 1],
   playoff: [0.4, 0.85, 1],
+  /** A scouted game draws the scout's team's own fans, so your team's momentum does not move it. */
+  scouted: [0.5, 0.5, 0.5],
 } as const satisfies Record<string, MomentumCurve>;
 export type GameKind = keyof typeof GAME_ATTENDANCE;
 
 /** The kinds of game whose fans buy from the stands. */
-export const SELLING_GAMES: readonly GameKind[] = ['season', 'playoff'];
+export const SELLING_GAMES: readonly GameKind[] = ['season', 'playoff', 'scouted'];
 
 export function gameAttendance(kind: GameKind, momentum: number): number {
   return momentumCurve(momentum, GAME_ATTENDANCE[kind]);

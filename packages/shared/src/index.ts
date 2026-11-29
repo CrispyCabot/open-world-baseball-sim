@@ -13,6 +13,7 @@ export type * from './HomeTierSpec.js';
 export type * from './GameModeRules.js';
 export * from './playerStats.js';
 export * from './profiles.js';
+export * from './schedule.js';
 export * from './snapshot.js';
 export * from './stadium.js';
 export * from './stores.js';

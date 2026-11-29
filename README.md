@@ -75,15 +75,25 @@ Management's Team tab (or at the executive offices' desk) you recruit new
 players at higher levels, pay to train the ones you have, and start a season:
 your team and three bot teams, each meeting the others twice (six games each),
 then one playoff between the two best records (run differential, then a coin,
-breaks ties). Season games are seven innings with extra innings; play them at
-the position of your choice, with the same Play entire game switch as the
-practice game, or simulate them. Wins and championships pay prizes, bot teams
+breaks ties). Season games are seven innings with extra innings, each booked
+on your schedule for a time of day; once it comes up, walk onto the field to
+play it at the position of your choice, with the same Play entire game switch
+as the practice game, or simulate it, and a game left unplayed too long is
+simulated for you. Wins and championships pay prizes, bot teams
 get stronger with every tier up to the Space Leagues championship, and in
 Standard each tier's championship must be won before the ballpark can be
 upgraded (Sandbox buys tiers freely).
 The food stands in the Major and Space Leagues parks are concession stands you
 run: walk up to a counter to set prices, add menu items and upgrade the stand,
-and they sell on game time to the crowd, only during season and playoff games.
+and they sell on game time to the crowd, only during season, playoff and scouted games.
+Scouts watch every practice and training session, with or without the
+ballpark: a good rep may bring one walking up with an offer to play one game
+for their team, today, tonight or tomorrow, paying from $30,000 at level 1 to
+$500,000 at level 10 (more on good form) once it is played to the end. Accepted
+games go on the pause menu's Schedule tab, the top bar reminds you when one is
+near, and walking onto the field once it is on starts it: seven innings with
+fans in the stands for the scout's team. Miss it or leave early and it pays
+nothing.
 Fans fill the stands (one instanced draw call) whenever a game is on and cheer
 hits and runs; `Game.setGameOn(source, kind)` says a game is on. The team's
 momentum (`packages/shared/src/momentum.ts`, -100 to 100, from recent results,
@@ -215,7 +225,7 @@ The pause menu's Wiki tab explains every mechanic: controls (with your own key
 bindings), game modes, money, saving, the city and its map, driving and
 crashes, crime and the police, day and night, homes, stores and owning them, the dealership, the mechanic,
 pizza delivery, the barbershop, the ballpark and every practice, your team and
-its seasons, stats and training, and the sound settings. Search it, or pick a topic from the list (a picker on phones). Its
+its seasons, scouts and your schedule, stats and training, and the sound settings. Search it, or pick a topic from the list (a picker on phones). Its
 articles live in `app/src/wiki/articles/` and read their numbers from the
 game's own constants.
 

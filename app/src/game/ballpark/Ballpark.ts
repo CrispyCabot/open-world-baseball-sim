@@ -35,6 +35,8 @@ import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
 import type { SeasonGameSetup } from '../practiceGame/SeasonGameSetup.js';
 import { PracticeGame, towardFirst } from '../practiceGame/PracticeGame.js';
 import type { Team } from '../team/Team.js';
+import type { PracticeRep } from '../schedule/PracticeRep.js';
+import { FIELDING_QUALITY, HIT_QUALITY, PITCHING_QUALITY } from '../schedule/repQuality.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, fenceReach, setFieldShape, toField, toWorld } from './field.js';
 import type { ManageTab } from './management/ManageTab.js';
 
@@ -114,8 +116,11 @@ export class Ballpark {
   private readonly fielding = new FieldingPractice();
   private readonly pitching = new PitchingPractice();
   private readonly game = new PracticeGame();
-  /** Play entire game for practice games; season games keep their own setting on the team. */
-  private practiceEntire = false;
+  /** Play entire game for practice and scouted games; season games keep their own setting on the team. */
+  practiceEntire = false;
+  /** Each scored practice rep, for the scouts. */
+  onRep: (rep: PracticeRep) => void = () => {};
+  private readonly seen = { hit: 0, fielding: 0, pitching: 0 };
   private team: Team | null = null;
   private readonly bat = createBat(this.practice.bat);
   private batScale = this.practice.bat.scale;
@@ -149,9 +154,9 @@ export class Ballpark {
     this.game.setController(controller);
   }
 
-  /** Opens the management screen on a tab; from the board it is the ballpark, from the offices' desk the team. */
-  openManagement(tab: ManageTab) {
-    this.team?.open(tab === 'team');
+  /** Opens the management screen on a tab; from the offices' desk Play waits for the player to walk into the ballpark. */
+  openManagement(tab: ManageTab, office = tab === 'team') {
+    this.team?.open(office);
     this.manageTab = tab;
     this.manageId++;
   }
@@ -172,24 +177,44 @@ export class Ballpark {
     return this.game.active && !this.game.over;
   }
 
-  /** True while the game on (or just over) is one of the team's season games. */
-  get seasonGame(): boolean {
-    return this.game.active && this.game.seasonal;
-  }
-
-  get playoffGame(): boolean {
-    return this.seasonGame && this.game.playoff;
+  /** The kind of the season, playoff or scouted game on (or just over), or null for none or a practice game. */
+  get scheduledKind(): SeasonGameSetup['kind'] | null {
+    return this.game.active ? this.game.kind : null;
   }
 
   /** Starts the team's next season game with the player at a position; false when there is none to start. */
   playSeasonGame(position: (typeof PLAYABLE)[number]): boolean {
     const setup = this.team?.begin();
     if (!setup || !this.team) return false;
+    this.playScheduled(position, setup, this.team.entire);
+    return true;
+  }
+
+  /** Starts a season or scouted game with the player at a position, every pitch or only their plays. */
+  playScheduled(position: (typeof PLAYABLE)[number], setup: SeasonGameSetup, entire: boolean) {
     this.closeBoard();
     this.game.stop();
-    this.game.entire = this.team.entire;
+    this.game.entire = entire;
     this.startGame(position, setup);
-    return true;
+  }
+
+  /** Reads each new rep of batting, fielding and pitching practice once and scores it for the scouts. */
+  private watchReps() {
+    const { practice, fielding, pitching, seen } = this;
+    if (practice.hitId !== seen.hit) {
+      seen.hit = practice.hitId;
+      const kind = practice.hitKind;
+      if (kind && practice.practicing && !fielding.active) this.onRep({ drill: 'batting', quality: HIT_QUALITY[kind], weight: 1 });
+    }
+    if (fielding.rulingId !== seen.fielding) {
+      seen.fielding = fielding.rulingId;
+      const drill = fielding.kind;
+      if (drill && fielding.active) this.onRep({ drill, quality: FIELDING_QUALITY[fielding.ruling] ?? 0, weight: 1 });
+    }
+    if (pitching.rulingId !== seen.pitching) {
+      seen.pitching = pitching.rulingId;
+      if (pitching.ruling && pitching.active) this.onRep({ drill: 'pitching', quality: PITCHING_QUALITY[pitching.ruling] ?? 0, weight: 1 });
+    }
   }
 
   /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
@@ -359,7 +384,7 @@ export class Ballpark {
       options: this.boardOpen ? screens[this.screen]() : [],
       owned,
       practicing: this.practicing || game.active,
-      timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
+      timeLeft: owned || economy.practiceSecondsLeft <= 0 || (game.seasonal && !this.practicing) ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting || game.batting,
       swing: game.snapshot ?? practice.snapshot,
       call: game.active ? game.call : this.fielding.active ? this.fielding.call : this.pitching.active ? this.pitching.call : practice.call,
@@ -426,10 +451,12 @@ export class Ballpark {
     const playing = this.gameOn;
     if (owned) {
       const next = this.team?.nextGame() ?? null;
-      const label = next ? `Season ${next.title.toLowerCase()}: against the ${next.opponent}` : 'Season game: start a season in Ballpark Management';
-      options.push({ key: SEASON_KEY, label, disabled: !next || playing });
+      const when = next && !next.due ? `, ${next.when}` : '';
+      const label = next ? `Season ${next.title.toLowerCase()}: against the ${next.opponent}${when}` : 'Season game: start a season in Ballpark Management';
+      options.push({ key: SEASON_KEY, label, disabled: !next?.due || playing });
     }
-    const ending = this.game.seasonal ? 'End season game: simulate the rest' : 'End practice game';
+    const kind = this.game.kind;
+    const ending = kind === 'scouted' ? 'Leave the scouted game: no pay' : kind ? 'End season game: simulate the rest' : 'End practice game';
     options.push({ key: GAME_KEY, label: playing ? ending : 'Play a practice game', disabled: !playing && !ready });
     if (owned) options.push({ key: MANAGE_KEY, label: 'Ballpark Management', disabled: false });
     return options;
@@ -443,7 +470,7 @@ export class Ballpark {
   }
 
   private seasonOptions(): BoardOption[] {
-    const ready = !!this.team?.nextGame() && !this.gameOn;
+    const ready = !!this.team?.nextGame()?.due && !this.gameOn;
     const options: BoardOption[] = PLAYABLE.map((position, index) => ({ key: index + 1, label: `Play ${POSITION_NAMES[position].toLowerCase()}`, disabled: !ready }));
     const entire = this.team?.entire ?? false;
     options.push({ key: ENTIRE_KEY, label: entireLabel(entire), disabled: false, selected: entire });
@@ -549,6 +576,10 @@ export class Ballpark {
       return;
     }
     const drill = DRILL_OPTIONS.find(([key]) => key === option)?.[1];
+    if ((drill || option === BATTING_KEY || option === PITCHING_KEY) && this.gameOn && this.game.seasonal) {
+      this.say('Finish the game on first');
+      return;
+    }
     if (drill) {
       this.chooseDrill(drill);
       return;
@@ -577,7 +608,7 @@ export class Ballpark {
       else this.screen = 'season';
     } else if (option === GAME_KEY) {
       if (this.game.active && !this.game.over) {
-        if (this.game.seasonal) this.say('The rest of the game is simulated. The result comes up when it is done');
+        if (this.game.seasonal && this.game.kind !== 'scouted') this.say('The rest of the game is simulated. The result comes up when it is done');
         this.game.end();
         this.closeBoard();
       } else if (this.economy.canPractice) {
@@ -760,7 +791,8 @@ export class Ballpark {
       this.pitching.stop();
       this.say('Practice time is up. Purchase more at the board');
     }
-    if (this.game.active && !this.game.over && !this.economy.tickPractice(dt)) {
+    this.watchReps();
+    if (this.game.active && !this.game.over && !this.game.seasonal && !this.economy.tickPractice(dt)) {
       this.game.end();
       this.say('Practice time is up, so the game ends here. Purchase more at the board');
     }

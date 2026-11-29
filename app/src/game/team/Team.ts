@@ -3,6 +3,7 @@ import {
   MAX_LEVEL,
   MOMENTUM,
   ROSTER_POSITIONS,
+  SCHEDULE,
   SEASON_INNINGS,
   SEASON_LAST_INNING,
   SEASON_WIN_PRIZES,
@@ -19,6 +20,7 @@ import {
   type Roster,
   type Season,
   type SeasonGame,
+  type SeasonSlot,
   type StadiumTier,
   type TeamMomentum,
   type TeamState,
@@ -29,6 +31,8 @@ import { GameScore } from '../practiceGame/GameScore.js';
 import { simulateGame } from '../practiceGame/GameSim.js';
 import { POSITION_NAMES, SHORT_NAMES } from '../practiceGame/lineup.js';
 import type { SeasonGameSetup } from '../practiceGame/SeasonGameSetup.js';
+import type { Schedule } from '../schedule/Schedule.js';
+import type { SeasonLabel } from '../schedule/SeasonLabel.js';
 import { toLineup } from './lineup.js';
 import type { NextGameView } from './NextGameView.js';
 import { makePlayer, starterRoster, trained } from './roster.js';
@@ -78,6 +82,8 @@ export class Team {
     /** The ballpark's tier, which a new season is played at. */
     private readonly tier: () => StadiumTier,
     private readonly announce: (text: string) => void,
+    /** Books each of your games for a time; a game can be played or simulated only once it is due. */
+    private readonly schedule: Schedule,
   ) {}
 
   get owned(): boolean {
@@ -134,10 +140,53 @@ export class Team {
     this.office = office;
   }
 
-  /** Runs the background simulations within the frame's budget and schedules the bot teams' games. */
+  /** Runs the background simulations within the frame's budget, schedules the bot teams' games and books your next one. */
   update(budgetMs: number) {
     this.scheduleBots();
+    this.book();
     this.runner.work(budgetMs);
+  }
+
+  /** Drops booked games of an old season or already played, and books your next game in the next free slot. */
+  private book() {
+    const { season, seasons } = this;
+    this.schedule.removeWhere((game) => game.kind === 'season' && (game.season !== seasons || !season || !!this.gameOf(game.key)?.result));
+    const key = this.nextKey;
+    if (key === null || this.simulated || this.running.has(key) || this.schedule.seasonSlot(seasons, key)) return;
+    this.schedule.book({ kind: 'season', start: this.schedule.slotFrom(SCHEDULE.seasonLead), key, season: seasons });
+  }
+
+  /** Your next game's booking, or null while none is booked. */
+  get bookedSlot(): SeasonSlot | null {
+    const key = this.nextKey;
+    return key === null ? null : this.schedule.seasonSlot(this.seasons, key);
+  }
+
+  /** True once your next game's start time has come. */
+  private get due(): boolean {
+    const slot = this.bookedSlot;
+    return !!slot && this.schedule.isOpen(slot);
+  }
+
+  /** A booked game left unplayed past its window is simulated, so the season's rules, prizes and momentum still hold. */
+  missed(slot: SeasonSlot) {
+    if (slot.season !== this.seasons || slot.key !== this.nextKey || this.busy) return;
+    this.queuedAt = null;
+    const next = this.nextGame();
+    if (next) this.announce(`You missed ${next.title.toLowerCase()} against the ${next.opponent}: it is simulated`);
+    this.simulate(slot.key);
+  }
+
+  /** How the schedule names one of your booked games: the matchup and what it is worth. */
+  label(slot: SeasonSlot): SeasonLabel | null {
+    const { season, roster } = this;
+    const game = this.gameOf(slot.key);
+    if (!season || !roster || slot.season !== this.seasons || !game) return null;
+    const next = this.nextGame();
+    const title = slot.key === this.nextKey && next ? next.title : slot.key === 'playoff' ? 'Playoff' : 'Season game';
+    const win = formatMoney(SEASON_WIN_PRIZES[season.tier]);
+    const stakes = slot.key === 'playoff' ? `${win} for a win, ${formatMoney(CHAMPIONSHIP_PRIZES[season.tier])} more as champions` : `${win} for a win`;
+    return { title, matchup: `${teamName(season, roster, game.away)} at ${teamName(season, roster, game.home)}`, stakes };
   }
 
   private get busy(): boolean {
@@ -168,7 +217,16 @@ export class Team {
     const opponent = game.home === MY_TEAM ? game.away : game.home;
     const mineGames = season.games.filter(mine);
     const title = key === 'playoff' ? 'Playoff' : `Game ${mineGames.indexOf(game) + 1} of ${mineGames.length}`;
-    return { title, opponent: teamName(season, roster, opponent), opponentLevel: averageLevel(rosterOf(season, roster, opponent)), queued: this.queuedAt !== null };
+    const slot = this.schedule.seasonSlot(this.seasons, key);
+    const when = slot ? this.schedule.when(slot.start) : null;
+    return {
+      title,
+      opponent: teamName(season, roster, opponent),
+      opponentLevel: averageLevel(rosterOf(season, roster, opponent)),
+      queued: this.queuedAt !== null,
+      when: when ? `${when.day.toLowerCase()} at ${when.time}` : 'not booked yet',
+      due: !!slot && this.schedule.isOpen(slot),
+    };
   }
 
   /** The next season game set up to play live, or null when there is none or one is already going. */
@@ -177,7 +235,7 @@ export class Team {
     const key = this.nextKey;
     const game = key === null ? null : this.gameOf(key);
     const next = this.nextGame();
-    if (!season || !roster || key === null || !game || !next || this.busy) return null;
+    if (!season || !roster || key === null || !game || !next || this.busy || !next.due) return null;
     this.queuedAt = null;
     this.live = key;
     const lineups = [toLineup(rosterOf(season, roster, game.away)), toLineup(rosterOf(season, roster, game.home))] as const;
@@ -187,7 +245,7 @@ export class Team {
       scheduled: SEASON_INNINGS,
       lastInning: key === 'playoff' ? SEASON_LAST_INNING * 2 : SEASON_LAST_INNING,
       title: next.title,
-      playoff: key === 'playoff',
+      kind: key === 'playoff' ? 'playoff' : 'season',
       finish: (score) => {
         if (finished) return;
         finished = true;
@@ -251,6 +309,10 @@ export class Team {
     const { season, roster } = this;
     const game = this.gameOf(key);
     if (!season || !roster || !game || game.result) return;
+    if (mine(game)) {
+      this.schedule.removeWhere((booked) => booked.kind === 'season' && booked.key === key);
+      this.schedule.settle();
+    }
     const result: GameResult = { away: score.runs[0] ?? 0, home: score.runs[1] ?? 0, innings: score.inning };
     game.result = result;
     const winner = key === 'playoff' ? playoffWinner(season, result, game) : result.home > result.away ? game.home : result.away > result.home ? game.away : null;
@@ -315,13 +377,16 @@ export class Team {
         return `A ${TIER_NAMES[this.tier()]} season begins: ${this.season.games.filter(mine).length} games, then a playoff for the top two`;
       }
       case 'play': {
-        if (this.busy || !this.nextGame()) return this.busy ? 'A game is already on' : 'No game to play';
+        const next = this.nextGame();
+        if (this.busy || !next) return this.busy ? 'A game is already on' : 'No game to play';
+        if (!next.due) return `The game starts ${next.when}`;
         this.queuedAt = action.position;
         return this.office ? 'Walk into the ballpark and the game starts' : 'The game starts as you close this screen';
       }
       case 'simulate': {
         const key = this.nextKey;
         if (this.busy || key === null) return this.busy ? 'A game is already on' : 'No game to play';
+        if (!this.due) return `The game starts ${this.nextGame()?.when ?? 'later'}`;
         this.queuedAt = null;
         this.simulate(key);
         return 'Simulating the game';
@@ -410,6 +475,9 @@ export class Team {
     if (season.champion !== null) return season.champion === MY_TEAM ? 'Champions! Start a new season when you are ready.' : `The ${teamName(season, roster, season.champion)} won the championship. Start a new season to try again.`;
     if (this.running.size > 0) return 'The other teams are playing their games.';
     if (season.playoff && this.nextKey === null) return 'The playoff is being played.';
+    const next = this.nextGame();
+    if (next && !next.due) return `Your next game starts ${next.when}. Come to the ballpark then: walking onto the field brings up this screen to play or simulate it.`;
+    if (next) return 'Your next game is on now: play it or simulate it.';
     return '';
   }
 }
