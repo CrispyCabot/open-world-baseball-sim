@@ -8,14 +8,16 @@ import type { MiniGameHud } from './MiniGameHud.js';
 const PITCHES = 8;
 const BETWEEN = 0.9;
 /** Seconds from the machine to the plate on the first pitch and the last. */
-const FIRST_TRAVEL: TrainingKnob = [1.4, 1.15, 0.65];
-const LAST_TRAVEL: TrainingKnob = [1, 0.8, 0.4];
+const FIRST_TRAVEL: TrainingKnob = [1.5, 1.2, 0.75];
+const LAST_TRAVEL: TrainingKnob = [1.1, 0.9, 0.5];
 const LATE = 0.25;
 const PERFECT = 0.03;
 /** Seconds off the ring closing at which a swing's timing counts for nothing. */
-const TIMING: TrainingKnob = [0.28, 0.2, 0.045];
-/** The ball's radius in the zone, so how close the bat has to be. */
-const BALL: TrainingKnob = [0.13, 0.11, 0.05];
+const TIMING: TrainingKnob = [0.24, 0.2, 0.15];
+/** How far from the ball the bat starts each pitch, in the zone's half widths; always at least clear of the ball. */
+const START_OFF: TrainingKnob = [0.35, 0.7, 1.5];
+const CLEAR = 0.08;
+const BALL = 0.11;
 const AIM_RATE = 0.004;
 const SWING_TIME = 0.3;
 const FRAME = { left: -1, right: 1, bottom: -1, top: 1 };
@@ -23,8 +25,8 @@ const ROUND_BAT = 24;
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
- * A pitching machine feeds a ball to a spot: move the bat over the spot and click as the closing ring meets the
- * ball. Contact quality is timing times aim; a bigger bat (more Contact) is more forgiving on aim.
+ * A pitching machine feeds a ball to a spot and the bat starts off to one side: move it onto the ball and click as
+ * the closing ring meets it. Contact quality is timing times aim; a bigger bat (more Contact) forgives more on aim.
  */
 export class CageSwing implements MiniGame {
   private clock = 0;
@@ -43,7 +45,7 @@ export class CageSwing implements MiniGame {
   private readonly first: number;
   private readonly last: number;
   private readonly timing: number;
-  private readonly ball: number;
+  private readonly startOff: number;
 
   /** level is the Contact being trained, which sets how hard the set is; a bigger bat still forgives more on aim. */
   constructor(
@@ -53,7 +55,7 @@ export class CageSwing implements MiniGame {
     this.first = trainingKnob(FIRST_TRAVEL, level);
     this.last = trainingKnob(LAST_TRAVEL, level);
     this.timing = trainingKnob(TIMING, level);
-    this.ball = trainingKnob(BALL, level);
+    this.startOff = Math.max(trainingKnob(START_OFF, level), batRadius + BALL + CLEAR);
     this.newSpot();
   }
 
@@ -81,15 +83,24 @@ export class CageSwing implements MiniGame {
 
   private newSpot() {
     this.spot.set(THREE.MathUtils.lerp(-0.6, 0.6, Math.random()), THREE.MathUtils.lerp(-0.6, 0.6, Math.random()));
+    const turn = Math.random() * Math.PI * 2;
+    let best = { angle: turn, room: -1 };
+    for (let i = 0; i < 16 && best.room < this.startOff; i++) {
+      const angle = turn + (i * Math.PI) / 8;
+      const room = roomAlong(this.spot, Math.cos(angle), Math.sin(angle));
+      if (room > best.room) best = { angle, room };
+    }
+    const off = Math.min(this.startOff, best.room);
+    this.aim.set(this.spot.x + Math.cos(best.angle) * off, this.spot.y + Math.sin(best.angle) * off);
   }
 
   update(dt: number, press: boolean, aimX: number, aimY: number) {
     if (this.done) return;
     this.clock += dt;
-    this.aim.x = THREE.MathUtils.clamp(this.aim.x + aimX * AIM_RATE, -1, 1);
-    this.aim.y = THREE.MathUtils.clamp(this.aim.y - aimY * AIM_RATE, -1, 1);
     const t = this.clock - this.startAt;
     if (t < 0) return;
+    this.aim.x = THREE.MathUtils.clamp(this.aim.x + aimX * AIM_RATE, -1, 1);
+    this.aim.y = THREE.MathUtils.clamp(this.aim.y - aimY * AIM_RATE, -1, 1);
     if (press && this.swungAt === null) {
       this.swungAt = this.clock;
       this.decide(Math.abs(t - this.travel));
@@ -104,7 +115,7 @@ export class CageSwing implements MiniGame {
     this.resolved = true;
     const timing = Math.max(0, 1 - timingOff / this.timing);
     const off = this.aim.distanceTo(this.spot);
-    const reach = this.batRadius + this.ball;
+    const reach = this.batRadius + BALL;
     const aim = off <= reach ? 1 - (0.4 * off) / reach : Math.max(0, 1 - (off - reach) / reach);
     const quality = this.swungAt === null ? 0 : timing * aim;
     this.quality = quality;
@@ -120,7 +131,7 @@ export class CageSwing implements MiniGame {
       frame: FRAME,
       zone: null,
       ball: [round(this.spot.x), round(this.spot.y)],
-      ballRadius: this.ball,
+      ballRadius: BALL,
       sweetSpot: [round(aim.x), round(aim.y)],
       barrel: Array.from({ length: ROUND_BAT }, (_, n): [number, number] => {
         const angle = (n / ROUND_BAT) * Math.PI * 2;
@@ -148,7 +159,7 @@ export class CageSwing implements MiniGame {
     const t = this.clock - this.startAt;
     const closing = t < 0 ? 1 : THREE.MathUtils.clamp(1 - t / this.travel, 0, 1);
     return {
-      hint: 'Move the bat over the ball and click as the ring closes on it.',
+      hint: 'Move the bat onto the ball and click as the ring closes.',
       level: difficultyLabel(this.level),
       progress: `Pitch ${Math.min(PITCHES, this.pitch + 1)} of ${PITCHES}`,
       feedback: this.feedback,
@@ -156,12 +167,18 @@ export class CageSwing implements MiniGame {
       target: {
         x: this.spot.x,
         y: this.spot.y,
-        radius: this.ball,
-        ring: t < 0 ? 0 : this.ball * (1 + 3 * closing),
+        radius: BALL,
+        ring: t < 0 ? 0 : BALL * (1 + 3 * closing),
         aimX: this.aim.x,
         aimY: this.aim.y,
         aimRadius: this.batRadius,
       },
     };
   }
+}
+
+/** How far a point can go from spot in this direction before leaving the -1..1 zone. */
+function roomAlong(spot: THREE.Vector2, dx: number, dy: number): number {
+  const along = (from: number, d: number) => (Math.abs(d) < 1e-6 ? Infinity : ((d > 0 ? 1 : -1) - from) / d);
+  return Math.min(along(spot.x, dx), along(spot.y, dy));
 }

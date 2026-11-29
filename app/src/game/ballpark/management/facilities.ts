@@ -17,6 +17,7 @@ export const FACILITY_BLURBS: Record<Facility, string> = {
   battingCages: 'Two netted batting cages in foul territory down the first base line, inside the walls, where a pitching machine trains Contact.',
   executiveOffices: 'An office building behind right-centre field, Minor Leagues and up. Walk in through the front door.',
   autoLights: 'A timer in the switch box that turns the lights on at dusk and off at dawn. Needs the lights.',
+  bullpen: 'A walled bullpen past the outfield fence, High School and up: a regulation 60.5 ft mound and plate with a bot catcher, where pitching to the glove trains Control.',
 };
 
 /** True when a facility can be bought at this tier. */
