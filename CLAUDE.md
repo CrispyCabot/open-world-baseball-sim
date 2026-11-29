@@ -335,7 +335,9 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
   the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
-  S and W round the rim. M or the Map chip hides it.
+  S and W round the rim. M or the Map chip hides it. `pins` (store dots, set
+  once from `Downtown.pins()`) and `guide` (a route and target, set each frame
+  from `Downtown.guide()`) draw over the city; an off-map target sits on the rim.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
@@ -492,11 +494,13 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   street and a dive for a liner are the same leap; the player's figure takes
   the dive pose anywhere, and the glove over the head only in fielding.
 - `ControlContext.ts`: what the controls mean this frame. `Game.controlContext()`
-  is the one place that picks it: `menu` (paused or any screen), `driving`,
-  `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
+  is the one place that picks it: `shop` (a store screen is open), `menu`
+  (paused or any other screen), `driving`, `delivering` (the pizza walk to the
+  door), `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
   with the ball in hand, `fielding` while an attempt drives the body,
-  `batting` in the stance, `board` while the board is open), else `onFoot`.
-  `leapsIn` is true only for `onFoot` and `fielding`; `Game` passes it to
+  `batting` in the stance, `board` while the board is open), else `indoors`
+  (inside an enterable building) or `onFoot`.
+  `leapsIn` is true only for `onFoot`, `indoors` and `fielding`; `Game` passes it to
   `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
   everywhere else, so those contexts keep the keys for their own meaning,
   such as Space as the handbrake) and to `GameStatus.leaps`, which shows the
@@ -807,6 +811,77 @@ through the fielding controllers, so either can later be a bot or the player.
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
 - The connector's `get_profile` returns `playerStats`.
 
+## Downtown buildings and stores (`app/src/game/buildings/`, `streets/`, `stores/`)
+
+- `buildings/registry.ts` is the one building registry: a `BuildingRecord`
+  per city building (stable `id` from `City`, the `CityBuilding` footprint and
+  height, `role`, `floors`, `usable`, `seed`). `usable` is false for any
+  building overlapping a buyable area, worked out at runtime from
+  `PLOT_SPECS` and every `TIER_EXPANSIONS` area, so new plots are excluded
+  without edits. From the usable core blocks it picks the dealership (largest
+  building at least 14 m square, `carStore`, one tall floor), Misters Pizza and
+  the mechanic (nearest the park, the mechanic needing an 11 by 13 m
+  footprint), then marks plain buildings as `store` by chance (18% next to the
+  park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
+  `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
+  here and reuse the rest.
+- `buildings/frame.ts`: a `BuildingFrame` puts the door face on `s`, depth on
+  `v`, the door at the origin and a heading that is a multiple of a quarter
+  turn. `planning.ts` (`planBuilding`) lays out each floor: lobby, corridor,
+  elevator, store fronts with their wall `SlotPlan`s (two rows, at most 24),
+  a ground-floor garage for the mechanic and showroom bays for cars.
+  `cityPlan.ts` plans every enterable building and then makes sure each
+  `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
+  every kind is reachable outside the buyable plots.
+- `City.openBuilding(id)` collapses the building's box and door (its bake tag
+  ranges) and returns its collider; `Downtown` drops it from the grid (it stays
+  in `city.colliders` for the minimap). `shell.ts` builds walls with a
+  doorway and a roof for each opened building; all shells bake together (12
+  draw calls).
+- Interiors stream: only one floor is built at a time, for the building the
+  player is in or the nearest door within 26 m. `InteriorBuilder` places
+  boxes and panels in the frame, collects colliders and `bake`s, converting
+  `interiorPaint`/`interiorGlow` materials into shared vertex-coloured finishes
+  (`paintedFinish`, quantised roughness, metalness and glow), so a loaded floor
+  is 9 to 11 draw calls and builds in about 25 ms. `floorStructure.ts`
+  (floor, ceiling and its collider, slabs, front walls and doorways, the
+  elevator, lights, plants) is shared by every floor; `decor.ts`, `SignAtlas.ts`
+  and `stores/dressStore.ts`, `garage.ts`, `showroom.ts` dress them by tier.
+  Interior meshes cast no shadows.
+- `packages/shared/src/stores.ts` holds the kinds, names, `STORE_ITEMS` and
+  `CAR_STATS`; `storeEconomics.ts` the prices and formulas (see ECONOMY.md);
+  `storesState.ts` the saved state (`snapshot.stores`: owned stores with
+  tier, spent, stock and items per slot, restocks, marketing, the pizza job and
+  `savedAt`).
+- `stores/StoreLedger.ts` keeps every front's stock and money. Unowned
+  stores are always full and rotate each slot every 600 s on its own clock
+  (a car or jewel bought there stays gone until it rotates). Owned stores
+  sell one unit every `saleInterval` seconds, refill only by restock (paid per
+  empty unit at wholesale) and catch up for up to 8 h of time away.
+  `ItemShelves` merges the wall items into one mesh per material, rebuilt when
+  the ledger's version moves; `items.ts` holds the procedural models.
+- `streets/RoadGraph.ts`: road nodes and edges (skipping `BALLPARK_LOT` and
+  the expansions), BFS `route`, `curb` stops for north or south doors and
+  right-hand `lane` paths. `RestockTrucks` drives a scripted semi (a
+  kinematic `Vehicle` moved with `moveTo`) in from 45 m outside the map to the
+  curb, unloads crates for 7 s, fills the store and drives off the map; a
+  knocked, wrecked or burning truck still counts as delivered.
+- `stores/PizzaJob.ts`: hire, quit, start and cancel; a run picks a customer
+  160 to 700 m away by road and pays from `PIZZA_JOB`, ticking down to 0. The
+  route is self-contained in `Downtown.guide()` and `PizzaJob`, so it can move
+  onto a shared navigation module later. At the customer (12 m, under 7 m/s)
+  the player gets out and walks to the door (`delivering`), then is paid.
+- `stores/Downtown.ts` owns all of it for `Game`: `update` (sales, trucks,
+  streaming), `walk` and `drive` (prompts, E to open a store screen, the
+  elevator, the delivery), `view`/`act` (the `StoreView` and `StoreAction`s the
+  `StorePanel` shows and sends), `state`/`restore`, and `places()`, the
+  `PlaceOfInterest` list (id, kind, name, building, floor, position, owned)
+  that `Game.places()` exposes for a map. Buying a car calls `Fleet.adopt`
+  (after the seeded vehicles, so their ids stay put) in its bay facing the
+  door and seats the player; the mechanic calls `Vehicle.repair()` for the
+  vehicle in its bay.
+- The connector's `get_profile` returns `stores`, `cars` and `pizzaJob`.
+
 ## Crashes and damage (`app/src/game/crash/`)
 
 `Game` owns one `Crashes`. Each frame `simulate()` collects the movers (the
@@ -913,7 +988,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities and player stats |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars and the pizza job |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

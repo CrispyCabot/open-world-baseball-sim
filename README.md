@@ -41,7 +41,20 @@ by the backstop), walk-in dugouts with a bat in each, a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
-treadmill and in the batting cages, and see them in the pause menu's Stats tab. A new
+treadmill and in the batting cages, and see them in the pause menu's Stats tab.
+Some city buildings can be walked into: each has 1 to as many floors as fit
+its height (an elevator by the lobby), corridors with plants and benches, and
+store fronts selling gloves, bats, groceries or jewelry off the wall, with
+new stock every so often. Buy a store with E at its counter to get its
+management screen: sell it back for everything you put in, upgrade it to a
+better look that earns more, restock it (a semi drives to the curb, unloads
+and drives off the map) and run a marketing campaign to sell faster; what is
+on the wall sells over time, even while the game is closed (up to 8 hours).
+A car dealership fills a whole building with cars to buy and drive straight
+out the door; a mechanic restores a damaged vehicle parked in its bay to full
+health; Misters Pizza (look for the black and white dog with a slice) hires
+you to deliver pizzas by a GPS route on the minimap, paying less the longer
+you take, with a bonus per pizza once you own the shop. A new
 game starts with $5,000,000. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
@@ -53,7 +66,7 @@ ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 and world positions, so saves and plot purchases stay valid when it changes.
 
 Esc pauses while you play. On any open screen (the pause menu, the board and
-its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
+its Difficulty screen, Ballpark Management, a store screen, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
