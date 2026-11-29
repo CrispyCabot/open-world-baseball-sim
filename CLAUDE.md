@@ -575,8 +575,15 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     spot; timing (window 0.1 s) and inside contact turn the bat toward the
     pull field. Friction leaves part of the sliding speed and makes the spin.
   - `PlayerSwing.ts`: the player's swing (aim, the load that rises and falls,
-    the bat coming through square) and `swingAtPitch`, shared by batting
-    practice and the practice game.
+    the bat coming through square) and `swingAtPitch`.
+  - `PlayerAtBat.ts`: the player at the plate, the one piece batting practice
+    and the practice game both bat through: a `PlayerSwing`, the
+    `StrikeZoneView` overlay (aimed bat, power meter, pitch marker 0.08 s
+    before the crossing via `markPitch`), `meet` (`swingAtPitch` plus the
+    swing's `SwingSnapshot`) and `holdStance`, which puts a bat in the avatar's
+    `grip` and returns the stance step (spot, heading, focus, the view from
+    behind the catcher). `STANCE_PROMPT` is the shared prompt. Its `group` is in
+    field space, so the owner's group must sit at `HOME`.
   - `BattingPractice.ts`: the pitcher, the swing and play. Mouse movement
     (or touch drags) in the stance moves the aim (right and up on screen move
     the bat right and up). Holding the click (or Swing) loads power, which
@@ -909,11 +916,15 @@ itself is plain data.
   `cameraYaw`. The player's figure and every bot raise the glove over the
   head in a jump (`Avatar.reaching`, from `jumpAmount`). `FieldingView` draws every bot (`setFielders`), the batter's
   swing and dropped bat, the ball (parented to a holder's hand) and the catch
-  circle (an outline that becomes a solid disc as it shrinks). `ThrowSight`
+  circle. `CatchCircle.ts` draws a play's `CatchZone` (an outline that becomes
+  a solid disc as it shrinks) from its `delay` after contact until the ball is
+  held or lands; `catchZoneFor` centres a `ZoneSpec` on a batted ball's first
+  landing, and `drills.ts` `flyBallZone(difficulty)` is the fly drill's spec
+  (radius, delay, reach from `FLY_BALL_TUNING`). `ThrowSight`
   draws the sight, a 3D power meter right of the thrower in manual, and rings
   under the fielders an automatic throw can pick, gold under the one pointed
-  at; `throwCamera` is the view behind the thrower. Both are shared with the
-  practice game.
+  at; `throwCamera` is the view behind the thrower. `ThrowSight`, `throwCamera`
+  and `CatchCircle` are shared with the practice game.
 - Practice time is one clock (`Economy.buyPractice`, `canPractice`); the
   snapshot keeps `drill` so a saved drill resumes.
 - The practice game (below) builds the full nine on the same `FieldingPlay`.
@@ -1025,6 +1036,17 @@ Nothing of it is saved, and it pays nothing.
   puts the game on hold: Use away from the board goes back, and End practice
   game at the board ends it. The end shows the final score (`ruling` FINAL)
   until Use or the board.
+- `PracticeGame.group` sits at `HOME` like every practice's group, so
+  everything under it (`GameView`, the `PlayerAtBat` overlay, the mound's
+  `TargetView`) is in field space. The player's at-bats run through the same
+  `PlayerAtBat` as batting practice: the aimed bat icon, power meter, pitch
+  marker, the 3D bat in the avatar's grip and the swing snapshot, which
+  `Ballpark.hud` passes as `swing` (`game.snapshot ?? practice.snapshot`) and
+  which stays until the next swing or the end of the at-bat. Whenever the
+  player's team is in the field, a batted ball classed `fly` gets the fly
+  drill's catch circle (`flyBallZone` at the fly ball difficulty, passed to
+  `start` as `fieldLevel`), so it is caught by touch and drawn by
+  `GameView.circle` exactly as in fly ball practice.
 - `GameView` draws both teams (away red, home blue, by slot), the batter's
   bat, runners and the ball; the player's slot is the game's own avatar.
   `catcherHidden` (set from `PracticeGame.batting`, so only while the player

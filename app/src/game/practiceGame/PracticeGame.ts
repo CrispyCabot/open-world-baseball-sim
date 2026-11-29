@@ -1,16 +1,19 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import type { ControlContext } from '../onFoot/ControlContext.js';
 import { LEAP_HINT } from '../onFoot/leaps.js';
 import type { BallparkStep } from '../ballpark/BallparkStep.js';
 import { createBat, reshapeBat } from '../ballpark/bat.js';
 import type { BatPose } from '../ballpark/BatPose.js';
 import type { BattedBall } from '../ballpark/BattedBall.js';
-import { BatShape } from '../ballpark/BatShape.js';
+import type { BatShape } from '../ballpark/BatShape.js';
 import { chargeTime, planPitch } from '../ballpark/difficulty.js';
-import { CONTACT_Z, STANCE, toWorld } from '../ballpark/field.js';
+import { HOME, toWorld } from '../ballpark/field.js';
+import { catchZoneFor } from '../ballpark/fielding/CatchCircle.js';
 import { alongBases, bagPoint } from '../ballpark/fielding/diamond.js';
+import { flyBallZone } from '../ballpark/fielding/drills.js';
 import type { FieldingPlay } from '../ballpark/fielding/FieldingPlay.js';
 import { diveAmount, jumpAmount, throwPose } from '../ballpark/fielding/FieldingView.js';
 import type { PlayerFielder } from '../ballpark/fielding/PlayerFielder.js';
@@ -27,10 +30,8 @@ import { pitcherView, swingPose } from '../ballpark/pitching/PitchingPractice.js
 import { PlayerPitcher } from '../ballpark/pitching/PlayerPitcher.js';
 import { TargetView } from '../ballpark/pitching/TargetView.js';
 import { PITCH_MENU } from '../ballpark/pitching/tuning.js';
-import { PlayerSwing, swingAtPitch } from '../ballpark/PlayerSwing.js';
-import { StrikeZoneView } from '../ballpark/StrikeZoneView.js';
+import { PlayerAtBat, STANCE_PROMPT, holdStance } from '../ballpark/PlayerAtBat.js';
 import type { SwingDecision } from '../ballpark/SwingDecision.js';
-import { ZONE } from '../ballpark/zone.js';
 import type { BaseRunner } from './BaseRunner.js';
 import { Defence } from './Defence.js';
 import type { GamePosition } from './GamePosition.js';
@@ -57,15 +58,12 @@ const DELIVERY_TIME = 0.3;
 const RELEASE_POSE = 0.72;
 const SWING_TIME = 0.3;
 const CONTACT_AT = 0.4;
-const MARKER_LEAD = 0.08;
 const AFTER_PITCH = 0.9;
 /** Seconds of real time each simulated plate appearance takes, so the calls can be read as they go by. */
 const SIM_PACE = 0.5;
 const MAX_PITCHES = 40;
 const MPH = 2.23694;
 const HIT_BY_PITCH_X = 0.62;
-const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
-const ZONE_CENTRE = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
 const PLAY_VIEW_FROM = new THREE.Vector3(0, 7.5, -10);
 const PLAY_FOV = 45;
 const ORDINALS = ['1st', '2nd', '3rd', '4th'];
@@ -90,13 +88,12 @@ export class PracticeGame {
   bench = homeBench('sandlot', false);
   private batLevel = DEFAULT_DIFFICULTY;
   private pitchLevel = DEFAULT_DIFFICULTY;
-  private bat = new BatShape();
+  private fieldLevel = DEFAULT_DIFFICULTY;
   private readonly view = new GameView();
-  private readonly zone = new StrikeZoneView();
+  private readonly atBat = new PlayerAtBat(() => chargeTime(this.batLevel));
   private readonly target = new TargetView();
   private readonly pitcher = new PlayerPitcher();
   private readonly bots = new BatterBot();
-  private readonly swing = new PlayerSwing(() => chargeTime(this.batLevel));
   private readonly playerBat = createBat();
   private fielder: PlayerFielder | null = null;
   private runner: PlayerRunner | null = null;
@@ -132,9 +129,9 @@ export class PracticeGame {
   private readonly lastBody = new THREE.Vector3();
 
   constructor() {
-    this.zone.group.visible = false;
+    this.group.position.copy(HOME);
     this.target.setVisible(false);
-    this.group.add(this.view.group, this.zone.group, this.target.group);
+    this.group.add(this.view.group, this.atBat.group, this.target.group);
   }
 
   setController(controller: PlayerFielder) {
@@ -204,11 +201,16 @@ export class PracticeGame {
   }
 
   get charge(): number | null {
-    return this.swing.charge;
+    return this.atBat.charge;
+  }
+
+  /** The player's last swing in this at-bat, for the same snapshot panel as batting practice. */
+  get snapshot(): SwingSnapshot | null {
+    return this.atBat.snapshot;
   }
 
   aim(dx: number, dy: number) {
-    if (this.batting) this.swing.aim(dx, dy);
+    if (this.batting) this.atBat.aim(dx, dy);
     else if (this.role === 'pitcher' && !this.contact) this.pitcher.steer(dx, dy);
     else this.fielder?.aim(dx, dy);
   }
@@ -222,18 +224,21 @@ export class PracticeGame {
     return true;
   }
 
-  /** batLevel sets the bot pitchers and the player's bat; pitchLevel the bot batters and the player's pitching. */
-  start(position: GamePosition, batLevel: number, pitchLevel: number, bat: BatShape) {
+  /**
+   * batLevel sets the bot pitchers and the player's bat; pitchLevel the bot batters and the player's pitching;
+   * fieldLevel the catch circle round a fly's landing, as in fly ball practice.
+   */
+  start(position: GamePosition, batLevel: number, pitchLevel: number, fieldLevel: number, bat: BatShape) {
     this.position = position;
     this.me = { team: PLAYER_TEAM, slot: BATTING_ORDER.indexOf(position) };
     this.view.player = this.me;
     this.batLevel = batLevel;
     this.pitchLevel = pitchLevel;
+    this.fieldLevel = fieldLevel;
     this.pitcher.difficulty = pitchLevel;
     this.pitcher.stats = this.stats;
-    this.bat = bat;
     reshapeBat(this.playerBat, bat);
-    this.zone.setBat(bat);
+    this.atBat.setBat(bat);
     this.score = new GameScore();
     this.lastPlay = '';
     this.batterUp = '';
@@ -256,7 +261,8 @@ export class PracticeGame {
     this.play = null;
     this.benched = false;
     this.view.setVisible(false);
-    this.zone.setVisible(false);
+    this.atBat.hide();
+    this.atBat.snapshot = null;
     this.target.setVisible(false);
     this.playerBat.removeFromParent();
   }
@@ -332,9 +338,9 @@ export class PracticeGame {
     this.hit = null;
     this.swung = false;
     this.judged = false;
-    this.swing.reset();
+    this.atBat.reset();
     this.target.showMarker(null);
-    this.zone.showMarker(null);
+    this.atBat.clearMarker();
     this.meetBatter();
     this.enter('ready');
   }
@@ -366,11 +372,11 @@ export class PracticeGame {
     const since = this.clock - this.phaseAt;
     let botSwing: BatPose | null = swingPose(0);
     let pose: number | null = null;
-    let batPose: BatPose | null = null;
     const wasLoading = this.pitcher.loadingPitch;
     if (this.role === 'pitcher') this.pitcher.update(dt, held, this.phase === 'set');
     if (this.pitcher.loadingPitch && !wasLoading) this.loadAt = this.clock;
-    if (this.role === 'batter') batPose = this.swing.update(this.clock, this.batting, held, (at, aim, power) => this.tryContact(at, aim, power));
+    if (this.role !== 'batter') this.atBat.snapshot = null;
+    const batPose = this.atBat.update(this.clock, this.batting, held, (at, aim, power) => this.tryContact(at, aim, power), this.batting && this.phase !== 'result');
 
     switch (this.phase) {
       case 'over':
@@ -505,7 +511,7 @@ export class PracticeGame {
   private flyPitch(since: number): number | null {
     const { pitch } = this;
     if (!pitch) return null;
-    if (this.role === 'batter' && since >= pitch.crossAt - MARKER_LEAD) this.zone.showMarker(pitch.marker);
+    if (this.role === 'batter') this.atBat.markPitch(pitch, since);
     if (!this.judged && (since >= pitch.crossAt || !Number.isFinite(pitch.crossAt))) {
       this.judged = true;
       if (this.role === 'pitcher') this.target.showMarker(pitch.marker);
@@ -531,7 +537,7 @@ export class PracticeGame {
   private tryContact(squareAt: number, aim: THREE.Vector2, power: number) {
     const { pitch } = this;
     if (this.phase !== 'pitch' || !pitch || this.pending) return;
-    const met = swingAtPitch(pitch, squareAt - (this.phaseAt + pitch.crossAt), aim, power, this.stats.strength, this.bat);
+    const met = this.atBat.meet(pitch, squareAt - (this.phaseAt + pitch.crossAt), aim, power, this.stats.strength);
     if (!met) return;
     this.swung = true;
     if (met.contact) this.pending = { ball: met.ball, contact: met.contact };
@@ -548,7 +554,7 @@ export class PracticeGame {
         return;
       }
     }
-    this.play?.hit(result);
+    this.play?.hit(result, this.fielding && result.kind === 'fly' ? catchZoneFor(result, flyBallZone(this.fieldLevel)) : null);
     this.enter('live');
   }
 
@@ -660,10 +666,6 @@ export class PracticeGame {
   }
 
   private showOverlays() {
-    const batting = this.batting && this.phase !== 'result';
-    this.zone.setVisible(batting);
-    this.zone.setAim(this.swing.aimPoint);
-    this.zone.setPower(this.swing.charge);
     const mound = this.role === 'pitcher' && this.drivesBody && !this.contact && this.phase !== 'result';
     this.target.setVisible(mound);
     const { pitcher } = this;
@@ -672,19 +674,10 @@ export class PracticeGame {
   }
 
   /** Where the game holds the player this frame, the camera that goes with it, and the prompt. */
-  private placeBody(step: BallparkStep, avatar: Avatar, pose: number | null, batPose: BatPose | null, dt: number) {
+  private placeBody(step: BallparkStep, avatar: Avatar, pose: number | null, batPose: BatPose, dt: number) {
     if (this.batting) {
-      if (this.playerBat.parent !== avatar.grip) avatar.grip.add(this.playerBat);
-      this.playerBat.position.set(0, 0, 0);
-      this.playerBat.rotation.set(0, 0, 0);
-      avatar.batting(batPose);
-      step.stance = {
-        spot: toWorld(STANCE),
-        heading: -Math.PI / 2,
-        focus: toWorld(new THREE.Vector3(0.45, 0, -0.4)),
-        view: { from: toWorld(CATCHER_EYE), at: toWorld(ZONE_CENTRE) },
-      };
-      if (this.phase !== 'result') step.prompt = 'Aim the bat with the mouse, hold left click to load, let go to swing';
+      step.stance = holdStance(avatar, this.playerBat, batPose);
+      if (this.phase !== 'result') step.prompt = STANCE_PROMPT;
       return;
     }
     this.playerBat.removeFromParent();
