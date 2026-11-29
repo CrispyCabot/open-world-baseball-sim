@@ -37,7 +37,7 @@ export function gameModesArticle({ mode }: WikiContext): WikiArticle {
         title: 'The Sandbox tab',
         blocks: [
           text('Sandbox games get an extra pause menu tab with:'),
-          list('A slider for each player stat, with a reset to the starting value.', 'The Automatic day and night switch, which stops or starts the clock.', 'The Time accelerator, which runs the game clock faster without speeding up anything else.'),
+          list('A slider for each player stat, with a reset to the starting value.', 'The Automatic day and night switch, which stops or starts the clock.', 'The Time accelerator, which runs the game clock faster without speeding up anything else.', 'Buy all plots, which buys every ballpark plot still for sale at once, at full price, once you own the ballpark.'),
         ],
       },
       {

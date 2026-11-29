@@ -120,7 +120,8 @@ shows the game time. The Day or Night chip (or N) jumps to just after sunrise
 or to nightfall. In Standard the cycle always runs. Sandbox games get an
 Automatic day and night switch in the Sandbox tab that stops or starts the
 clock, and a Time accelerator there that runs the clock up to 100 times faster
-without speeding up anything else.
+without speeding up anything else. The same tab can buy every ballpark plot left
+in one go, once the ballpark is owned.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in

@@ -850,7 +850,10 @@ export function App() {
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
             {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
             {tab === 'sandbox' && rules.sandboxSettings && statValues && (
-              <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)} />
+              <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)}
+                plotSale={() => game.plotSale()}
+                onBuyAllPlots={() => game.buyAllPlots()}
+              />
             )}
             {tab === 'wiki' && <WikiPanel controls={controls} mode={gameMode} touch={touchDevice} />}
           </div>

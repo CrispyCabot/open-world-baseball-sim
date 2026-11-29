@@ -50,8 +50,10 @@ when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
 Automatic day and night switch (`ui/DayNightSetting.tsx`, a `menu__switch`
 label with the text on the left and a `role="switch"` checkbox drawn as a pill
 on the right, through `Game.setAutomaticTime`), then the Time accelerator,
-`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`; `SandboxPanel` holds
-the switch's state and passes it to the accelerator's hint). Add a
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`, then Ballpark plots,
+`ui/BuyAllPlots.tsx`, which buys every plot left in one go through
+`Game.buyAllPlots` and `BallparkManagement.buyAllPlots`, still needing the ballpark owned
+and the whole total; `SandboxPanel` holds the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. The last tab is Wiki
 (`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
@@ -1270,7 +1272,7 @@ returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
 Sandbox tab, `canStopClock` for switching off automatic day and night). A new rule goes on that interface.
 
 - Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
-  from sliders there, automatic day and night on or off, time speed), special
+  from sliders there, automatic day and night on or off, time speed, buy all plots), special
   cars drivable from the start. Standard: `STANDARD_STARTING_MONEY` ($15,000),
   stats only from training, the day and night cycle always running, special cars
   bought first.
