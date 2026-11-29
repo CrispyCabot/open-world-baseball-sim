@@ -4,7 +4,9 @@ import type { CityBuilding } from '../CityBuilding.js';
 import { BALLPARK_LOT, LANE_OFFSET, ROAD_INDICES, roadCenter } from '../layout.js';
 import { TIER_EXPANSIONS } from '../plots/plots.js';
 import type { CurbStop } from './CurbStop.js';
+import type { Random } from '../random.js';
 import type { RoadNode } from './RoadNode.js';
+import type { Tour } from './Tour.js';
 
 const FIRST = ROAD_INDICES[0] ?? 0;
 const LAST = ROAD_INDICES[ROAD_INDICES.length - 1] ?? 0;
@@ -101,6 +103,84 @@ export class RoadGraph {
     const hi = Math.max(from.x, to.x) - CORNER_CLEARANCE;
     const x = THREE.MathUtils.clamp(building.door.x, lo, hi);
     return { from, to, x, z: roadCenter(road) + (north ? LANE_OFFSET : -LANE_OFFSET), heading: north ? Math.PI / 2 : -Math.PI / 2 };
+  }
+
+  /**
+   * The lane stop on whichever street puts the point on the right closest by, a little past it so a truck's back end lines
+   * up with it; null when no open street runs within reach.
+   */
+  stopNear(x: number, z: number, reach: number, past: number): CurbStop | null {
+    let best: CurbStop | null = null;
+    let bestDistance = reach;
+    for (const from of this.nodes.values()) {
+      for (const to of this.neighbours(from)) {
+        const length = Math.hypot(to.x - from.x, to.z - from.z);
+        const dx = (to.x - from.x) / length;
+        const dz = (to.z - from.z) / length;
+        const along = (x - from.x) * dx + (z - from.z) * dz;
+        const across = (x - from.x) * -dz + (z - from.z) * dx;
+        if (across < 0 || along < 0 || along > length) continue;
+        const t = THREE.MathUtils.clamp(along + past, CORNER_CLEARANCE, length - CORNER_CLEARANCE);
+        const lx = from.x + dx * t - dz * LANE_OFFSET;
+        const lz = from.z + dz * t + dx * LANE_OFFSET;
+        const distance = Math.hypot(x - lx, z - lz);
+        if (distance >= bestDistance) continue;
+        bestDistance = distance;
+        best = { from, to, x: lx, z: lz, heading: Math.atan2(dx, dz) };
+      }
+    }
+    return best;
+  }
+
+  /** In from the nearest edge of the map to a lane stop and back out by another edge, along the streets; null when cut off. */
+  tour(curb: CurbStop, offMap: number): Tour | null {
+    const edges = this.edges();
+    const near = (skip: RoadNode | null) => edges.filter((node) => node !== skip).sort((a, b) => Math.hypot(a.x - curb.x, a.z - curb.z) - Math.hypot(b.x - curb.x, b.z - curb.z));
+    const ban: [RoadNode, RoadNode] = [curb.from, curb.to];
+    let into: RoadNode[] | null = null;
+    let entry: RoadNode | null = null;
+    for (const node of near(null)) {
+      into = this.route(node, curb.from, ban);
+      if (into) {
+        entry = node;
+        break;
+      }
+    }
+    let out: RoadNode[] | null = null;
+    let exit: RoadNode | null = null;
+    for (const node of near(entry)) {
+      out = this.route(curb.to, node, ban);
+      if (out) {
+        exit = node;
+        break;
+      }
+    }
+    if (!into || !out || !entry || !exit) return null;
+    const first = this.lane([...into, curb.to]);
+    first.pop();
+    const second = this.lane([curb.from, ...out]);
+    second.shift();
+    const path = [this.offMap(entry, first[0], offMap), ...first, new THREE.Vector2(curb.x, curb.z), ...second, this.offMap(exit, second[second.length - 1], offMap)];
+    return { path, stop: first.length + 1 };
+  }
+
+  /** Across the city from one edge of the map to another, along the streets. */
+  pass(random: Random, offMap: number): THREE.Vector2[] | null {
+    const edges = this.edges();
+    const entry = edges[Math.floor(random() * edges.length)];
+    const exit = edges[Math.floor(random() * edges.length)];
+    if (!entry || !exit || entry === exit) return null;
+    const route = this.route(entry, exit);
+    if (!route || route.length < 3) return null;
+    const lane = this.lane(route);
+    return [this.offMap(entry, lane[0], offMap), ...lane, this.offMap(exit, lane[lane.length - 1], offMap)];
+  }
+
+  /** Off the map straight out from an edge intersection, in the lane the waypoint beside it is in. */
+  private offMap(node: RoadNode, lane: THREE.Vector2 | undefined, distance: number): THREE.Vector2 {
+    const point = this.outward(node, distance);
+    if (lane) point.add(lane).sub(new THREE.Vector2(node.x, node.z));
+    return point;
   }
 
   /** Waypoints along the right-hand lane through a list of intersections, turning on the corner where both lanes meet. */

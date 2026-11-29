@@ -185,6 +185,11 @@ export class Vehicle {
     return this.wreckTime >= 0;
   }
 
+  /** Whether the model has wheels that spin and steer, which a vehicle needs to drive. */
+  get articulated(): boolean {
+    return this.wheels.length > 0;
+  }
+
   get moving(): boolean {
     return Math.abs(this.speed) > REST || Math.abs(this.slip) > REST || Math.abs(this.spin) > REST;
   }
@@ -468,8 +473,16 @@ export class Vehicle {
   restyle(look: CarLook) {
     this.look = look;
     const parent = this.object?.parent ?? null;
-    if (!parent) return;
-    const articulated = this.wheels.length > 0;
+    if (parent) this.rebuild(parent, this.wheels.length > 0);
+  }
+
+  /** Swaps a model with baked-in wheels for one whose wheels turn, keeping its dents and scorching. */
+  articulate() {
+    const parent = this.object?.parent ?? null;
+    if (parent && !this.articulated) this.rebuild(parent, true);
+  }
+
+  private rebuild(parent: THREE.Object3D, articulated: boolean) {
     const dents = this.dents.splice(0);
     const scorched = this.scorched;
     this.dispose();

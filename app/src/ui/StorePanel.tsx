@@ -236,10 +236,14 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
         )}
 
         {view.rebuild.map((wreck) => (
-          <section className="manage__section" key={wreck.car}>
-            <h3>Tow and rebuild</h3>
-            <p>Your {wreck.name.toLowerCase()} is a wreck. The mechanic tows it into the bay and rebuilds it to 100%.</p>
-            <Button label={`Tow and rebuild for ${formatMoney(wreck.price)}`} disabled={money < wreck.price} onPress={() => onAction({ kind: 'rebuild', car: wreck.car })} />
+          <section className="manage__section" key={wreck.id}>
+            <h3>{wreck.towed ? 'Buy it back' : 'Tow and rebuild'}</h3>
+            <p>
+              {wreck.towed
+                ? `Your ${wreck.name} was towed off. The mechanic finds the same car and has it waiting in the bay.`
+                : `Your ${wreck.name} is a wreck. The mechanic tows it into the bay and rebuilds it to 100%.`}
+            </p>
+            <Button label={`${wreck.towed ? 'Buy it back' : 'Tow and rebuild'} for ${formatMoney(wreck.price)}`} disabled={money < wreck.price} onPress={() => onAction({ kind: 'rebuild', car: wreck.id })} />
           </section>
         ))}
 

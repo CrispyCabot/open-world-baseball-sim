@@ -5,7 +5,6 @@ import {
   CONCESSION_MENU,
   DEFAULT_DIFFICULTY,
   DEFAULT_PLAYER_STATS,
-  CAR_STATS,
   HOME_TIER_SPECS,
   PROPERTIES,
   STORE_KIND_NAMES,
@@ -15,6 +14,7 @@ import {
   gameModeRules,
   momentumName,
   momentumValue,
+  ownedCarName,
   wantedLevel,
   type Profile,
   type ProfileSummary,
@@ -96,7 +96,7 @@ function describeProfile(p: Profile) {
       spent: formatMoney(store.spent),
       manager: store.manager.hired ? store.manager.name : null,
     })),
-    cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
+    cars: (snapshot.stores?.cars ?? []).map((car) => `${ownedCarName(car.model)}${car.lost ? ' (towed, waiting at the mechanic)' : ''}`),
     homes: (snapshot.homes?.owned ?? []).map((home) => ({ level: HOME_TIER_SPECS[home.tier].name, spent: formatMoney(home.spent) })),
     pizzaJob: { hired: snapshot.stores?.job.hired ?? false, deliveries: snapshot.stores?.job.deliveries ?? 0 },
     concessionStands: (snapshot.concessions?.stands ?? []).map((stand) => ({
@@ -162,7 +162,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the ballpark's concession stands with their level, menu, cash and takings (they sell only during season and playoff games), the team with its championships and momentum (-100 to 100, which fills the stands and sets concession sales), their wanted level, stolen goods carried, gun and any bail owed in jail, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, the cars they own (bought at the dealership, the starter car, or claimed by parking in their garage, marked when towed away), the Misters Pizza delivery job, the ballpark's concession stands with their level, menu, cash and takings (they sell only during season and playoff games), the team with its championships and momentum (-100 to 100, which fills the stands and sets concession sales), their wanted level, stolen goods carried, gun and any bail owed in jail, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },
