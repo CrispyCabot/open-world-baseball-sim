@@ -13,6 +13,7 @@ import type { ManagementAction } from './game/ballpark/management/ManagementActi
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { PitchingBoard } from './ui/PitchingBoard.js';
 import { GameScoreboard } from './ui/GameScoreboard.js';
+import { audio } from './game/audio/audio.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
@@ -20,6 +21,8 @@ import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { WantedStars } from './ui/WantedStars.js';
 import { pressHandlers } from './ui/pressHandlers.js';
+import { installButtonSounds } from './ui/buttonSounds.js';
+import { deniedNote } from './ui/deniedNote.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
 import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
@@ -34,6 +37,7 @@ import type { StoreAction } from './game/stores/StoreAction.js';
 import type { StoreView } from './game/stores/StoreView.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 import { SandboxPanel } from './ui/SandboxPanel.js';
+import { SoundPanel } from './ui/SoundPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
 import { SwingSnapshotPanel } from './ui/SwingSnapshotPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
@@ -41,11 +45,12 @@ import { WikiPanel } from './ui/WikiPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
 type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map' | 'concession';
-type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox' | 'wiki';
+type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox' | 'sound' | 'wiki';
 
-const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox', wiki: 'Wiki' };
+const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox', sound: 'Sound', wiki: 'Wiki' };
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+if (typeof window !== 'undefined') installButtonSounds(window);
 const ESCAPE_PRESS_MS = 300;
 const ARRIVED_MS = 3600;
 const LAST_PROFILE_KEY = 'owbs:last-profile';
@@ -211,6 +216,25 @@ export function App() {
     if (mode === 'playing') setStarted(true);
   }, [game, mode]);
 
+  const lastMode = useRef(mode);
+  useEffect(() => {
+    const was = lastMode.current;
+    lastMode.current = mode;
+    if (was === 'playing' && mode !== 'home') audio.play('ui.open');
+    else if (was !== 'home' && mode === 'playing') audio.play('ui.close');
+  }, [mode]);
+
+  const boardOpen = !!park?.board;
+  const lastBoard = useRef(boardOpen);
+  useEffect(() => {
+    if (boardOpen !== lastBoard.current && mode === 'playing') audio.play(boardOpen ? 'ui.open' : 'ui.close');
+    lastBoard.current = boardOpen;
+  }, [boardOpen]);
+
+  const turnedDown = (note: string, moneyBefore: number) => {
+    if (note && game?.economy.money === moneyBefore && deniedNote(note)) audio.play('ui.denied');
+  };
+
   useEffect(() => {
     game?.input.setControls(controls);
   }, [game, controls]);
@@ -343,7 +367,10 @@ export function App() {
 
   const standAct = (action: ConcessionAction) => {
     if (!game) return;
-    setStandNote(game.concessionAct(action));
+    const before = game.economy.money;
+    const note = game.concessionAct(action);
+    turnedDown(note, before);
+    setStandNote(note);
     setStand(game.concessionView());
   };
 
@@ -355,7 +382,9 @@ export function App() {
 
   const storeAct = (action: StoreAction) => {
     if (!game) return;
+    const before = game.economy.money;
     const result = game.storeAct(action);
+    turnedDown(result.note, before);
     if (result.close) {
       closeStore();
       return;
@@ -366,7 +395,9 @@ export function App() {
 
   const buyLook = (look: Appearance) => {
     if (!game) return;
+    const before = game.economy.money;
     const result = game.buyLook(look);
+    turnedDown(result.note, before);
     if (result.close) {
       closeStore();
       return;
@@ -377,7 +408,9 @@ export function App() {
 
   const buyCarLook = (look: CarLook) => {
     if (!game) return;
+    const before = game.economy.money;
     const result = game.buyCarLook(look);
+    turnedDown(result.note, before);
     if (result.close) {
       closeStore();
       return;
@@ -388,7 +421,10 @@ export function App() {
 
   const manageAct = (action: ManagementAction) => {
     if (!game) return;
-    setManageNote(game.manage(action));
+    const before = game.economy.money;
+    const note = game.manage(action);
+    turnedDown(note, before);
+    setManageNote(note);
     setManage(game.management());
   };
 
@@ -626,7 +662,7 @@ export function App() {
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{steal}', keyLabel(controls.keys.steal[0] ?? 'KeyT')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
   const swing = park?.swing ?? training?.swing ?? null;
-  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'wiki'];
+  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'sound', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'sound', 'wiki'];
   const statsHint = rules.canEditStats
     ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
     : 'In a Standard game stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
@@ -894,11 +930,17 @@ export function App() {
             {tab === 'sandbox' && rules.sandboxSettings && statValues && (
               <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)}
                 plotSale={() => game.plotSale()}
-                onBuyAllPlots={() => game.buyAllPlots()}
+                onBuyAllPlots={() => {
+                  const before = game.economy.money;
+                  const note = game.buyAllPlots();
+                  turnedDown(note, before);
+                  return note;
+                }}
                 momentum={() => game.momentum()}
                 onMomentumChange={(value) => game.setMomentum(value)}
               />
             )}
+            {tab === 'sound' && <SoundPanel />}
             {tab === 'wiki' && <WikiPanel controls={controls} mode={gameMode} touch={touchDevice} />}
           </div>
         </div>

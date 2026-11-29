@@ -14,11 +14,23 @@ import {
 /** The player's money, what they own, the practice time they have paid for and the game mode's rules on spending. */
 export class Economy {
   mode: GameMode = DEFAULT_GAME_MODE;
-  money = gameModeRules(DEFAULT_GAME_MODE).startingMoney;
+  private cash = gameModeRules(DEFAULT_GAME_MODE).startingMoney;
+  /** Told of every change to the money, by how much, for the money sounds. */
+  onChange: (delta: number) => void = () => {};
   readonly owned = new Set<Property>();
   /** Special cars bought in a mode that does not unlock them. */
   readonly cars = new Set<SpecialCar>();
   practiceSecondsLeft = 0;
+
+  get money(): number {
+    return this.cash;
+  }
+
+  set money(value: number) {
+    const delta = value - this.cash;
+    this.cash = value;
+    if (delta !== 0) this.onChange(delta);
+  }
 
   get rules(): Readonly<GameModeRules> {
     return gameModeRules(this.mode);
@@ -27,7 +39,7 @@ export class Economy {
   /** Fixes the mode of a new game and hands out its starting money; a restored save then sets its own money. */
   begin(mode: GameMode) {
     this.mode = mode;
-    this.money = this.rules.startingMoney;
+    this.cash = this.rules.startingMoney;
   }
 
   owns(property: Property): boolean {
