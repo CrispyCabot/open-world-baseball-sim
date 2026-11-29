@@ -1,3 +1,4 @@
+import type { TeamView } from '../../team/TeamView.js';
 import type { FacilityRow } from './FacilityRow.js';
 import type { TierRow } from './TierRow.js';
 
@@ -11,4 +12,6 @@ export interface ManagementView {
   lightsOn: boolean;
   /** True once the auto lights upgrade switches the lights at dusk and dawn. */
   autoLights: boolean;
+  /** The Team tab, or null before the ballpark and its team are owned. */
+  team: TeamView | null;
 }

@@ -61,10 +61,11 @@ export function gloveOverWall(): number {
   return (lift * lift) / (2 * GRAVITY) + JUMP_GLOVE - FENCE_HEIGHT;
 }
 
-export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85, stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS): FielderState {
+export function newFielder(id: string, spot: THREE.Vector3, heading: number, reach = 0.85, stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS, range = 1): FielderState {
   return {
     id,
     stats,
+    range,
     position: spot.clone(),
     velocity: new THREE.Vector3(),
     heading,
