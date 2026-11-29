@@ -1,4 +1,4 @@
-import type { StadiumTier } from '@owbs/shared';
+import type { ConcessionSign, StadiumTier } from '@owbs/shared';
 import { SANDLOT_FIELD } from '../BallparkField.js';
 import { FOOT, REGULATION_BASES, SANDLOT_SHAPE, shapeReach } from '../field.js';
 import { GLOW_POLE, LIT_POLE, PAINTED_POLE, SCREEN_POLE, TALL_SCREEN_POLE } from '../foulPoles.js';
@@ -44,10 +44,10 @@ function lineDeck(a0: number, a1: number, o0: number, o1: number, height: number
 }
 
 /** Concession stands down one line at `out` off it, their counters facing the field. */
-function lineStalls(side: number, out: number, y: number, stalls: [number, string][]): StadiumPiece[] {
-  return stalls.map(([along, text]) => {
+function lineStalls(side: number, out: number, y: number, stalls: [number, ConcessionSign][]): StadiumPiece[] {
+  return stalls.map(([along, text], n) => {
     const [x, z] = offLine(side, along, out);
-    return { kind: 'stall', x, z, turn: -side * (Math.PI / 4), y, text };
+    return { kind: 'stall', spot: `${side < 0 ? 'first' : 'third'}-concourse-${n + 1}`, x, z, turn: -side * (Math.PI / 4), y, text };
   });
 }
 
@@ -151,8 +151,8 @@ const LINE_BOWL: StadiumPiece[] = [
 ];
 
 /** A food court of three stalls in a row along x on one side, their counters facing home. */
-function foodCourt(side: number, x: number, z: number, texts: string[]): StadiumPiece[] {
-  return texts.map((text, n): StadiumPiece => ({ kind: 'stall', x: side * (x + n * 6), z, turn: Math.PI, y: 0, text }));
+function foodCourt(side: number, x: number, z: number, texts: ConcessionSign[]): StadiumPiece[] {
+  return texts.map((text, n): StadiumPiece => ({ kind: 'stall', spot: `${side < 0 ? 'right' : 'left'}-court-${n + 1}`, x: side * (x + n * 6), z, turn: Math.PI, y: 0, text }));
 }
 
 /** Major Leagues: corner seats that step up from the ground, a food court by each outfield corner and outfield bleachers. */

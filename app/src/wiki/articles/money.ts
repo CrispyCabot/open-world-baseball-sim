@@ -1,5 +1,6 @@
 import {
   BALLPARK_PRICE,
+  CONCESSION_LEVELS,
   FACILITY_PRICES,
   GAME_MODES,
   OFFLINE_CAP_SECONDS,
@@ -52,6 +53,7 @@ export function moneyArticle(): WikiArticle {
             `Owning stores: each one sells off its walls on its own, faster when time is sped up, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}). The takings stay in the store's cash until you take the profits at its counter.`,
             `A store manager restocks for you from the store's cash and keeps ${percent(STORE_MANAGER.cut)} of what each sale makes over wholesale, so a managed store earns less than one you run yourself.`,
             `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
+            'Concession stands in the Major and Space Leagues parks: they come with the park, sell a little to passers-by and a lot to the crowd at a game, and hold their takings until you take them at any counter.',
             'Selling a store back refunds everything you spent on it, plus the cash it holds.',
           ),
           text('Practice, the practice game and training pay nothing.'),
@@ -66,11 +68,12 @@ export function moneyArticle(): WikiArticle {
               ['Practice time at the ballpark', `${formatMoney(PRACTICE_PRICE)} for ${PRACTICE_MINUTES} min`],
               ['The ballpark', formatMoney(BALLPARK_PRICE)],
               ['Every ballpark tier, plot and facility', formatMoney(ballpark)],
+              ['Every concession stand upgrade, per stand', formatMoney(CONCESSION_LEVELS.price.reduce((total, price) => total + price, 0))],
               ['The super car', formatMoney(SPECIAL_CAR_PRICES.superCar)],
               ...stores.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(STORE_ECONOMY[kind].price)]),
             ],
           ),
-          text('Other costs: homes and their upgrades, dealership cars, wall items, restocks, store managers, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
+          text('Other costs: homes and their upgrades, concession stand menu kit, dealership cars, wall items, restocks, store managers, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
         ],
       },
       {
@@ -85,6 +88,6 @@ export function moneyArticle(): WikiArticle {
         ],
       },
     ],
-    related: ['owning-stores', 'pizza', 'ballpark', 'game-modes'],
+    related: ['owning-stores', 'pizza', 'ballpark', 'concessions', 'game-modes'],
   };
 }
