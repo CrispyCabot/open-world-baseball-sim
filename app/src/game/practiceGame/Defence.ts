@@ -197,7 +197,7 @@ export class Defence {
   private loose(play: PlayState) {
     this.planned = play.ball.startAt;
     const bots = play.fielders.filter((fielder) => fielder.id !== this.player);
-    this.chaser = this.best(play, bots, 0, true)?.fielder.id ?? null;
+    this.chaser = this.best(play, bots, 0, true)?.fielder.id ?? this.nearestToRest(play)?.id ?? null;
     this.backup = null;
   }
 
