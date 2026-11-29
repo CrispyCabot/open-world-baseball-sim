@@ -8,4 +8,6 @@ export interface GameStatus {
   /** 0 to 1 while driving something with a boost, null otherwise. */
   boost: number | null;
   boosting: boolean;
+  /** The destination being guided to and the metres left along its route, or null with none. */
+  route: { label: string; metres: number } | null;
 }
