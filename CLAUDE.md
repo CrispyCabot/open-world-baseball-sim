@@ -193,7 +193,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
-  Speed, each defaulting to 20), stats and play time. The damage
+  Speed, Control, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves an older save to `STADIUM_LAYOUT`
@@ -651,8 +651,8 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   zoom at which its icon and label show. `Game.mapPoints()` gathers
   `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
   board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
-  at its sale sign, for sale or owned, and the weight room, batting cages and
-  executive offices once built). A new kind of place is one entry in
+  at its sale sign, for sale or owned, and the weight room, batting cages,
+  executive offices and bullpen once built). A new kind of place is one entry in
   `POI_KINDS` and the points that use it; `owned` adds a green badge.
 - `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
   (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
@@ -915,8 +915,8 @@ through the fielding controllers, so either can later be a bot or the player.
 - The data is in `packages/shared/src/stadium.ts`: `STADIUM_TIERS` (Sandlot,
   High School, College, Minor Leagues, Major Leagues, Space Leagues), `PLOTS`,
   `FACILITIES` (lights, dugouts, weight room, batting cages, executive
-  offices), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
-  (executive offices need Minor Leagues). Prices are in `economy.ts`
+  offices, bullpen), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
+  (executive offices need Minor Leagues, the bullpen High School). Prices are in `economy.ts`
   (`TIER_PRICES`, `PLOT_PRICES`, `FACILITY_PRICES`) and `ECONOMY.md`.
 - Board option 9 bumps `BallparkHud.manageId`; `App` exits pointer lock, sets
   mode `managing` and shows `ui/ManagementPanel.tsx` from
@@ -1003,6 +1003,17 @@ through the fielding controllers, so either can later be a bot or the player.
   walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
   (staff, contracts and the like) go inside it; the prompt shown while
   standing in `officeRoom.floor` is where to hook them in.
+- The bullpen (`bullpen.ts`, `buildBullpen`) is a 3.6 m wide walled lane past
+  the outfield fence, out of the field of play: a regulation 60.5 ft mound and
+  plate whatever the infield scale (`training/bullpenLayout.ts`), a backstop
+  behind the plate, a bench and the end past the mound left open to walk in.
+  It sits at `TierLook.spots.bullpen` (`BullpenSpot`: the plate and a turn,
+  the rubber up local +Z): behind the right field fence along the lot's north
+  edge for Sandlot to College, behind deep centre for Minor and Major and
+  behind the hologram board in Space. `TierLook.bullpenStyle` (`BullpenStyle`)
+  dresses it: chain-link and a plank bench (High School, with a painted sign),
+  padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
+  sign (Major) and glass with glow rings and a hologram sign (Space).
 
 ## Game modes (`packages/shared/src/gameModes.ts`)
 
@@ -1046,7 +1057,7 @@ Sandbox tab). A new rule goes on that interface.
 ## Player stats and training (`app/src/game/stats/`, `app/src/game/training/`)
 
 - `packages/shared/src/playerStats.ts` holds `STATS` (strength, contact,
-  speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
+  speed, control), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
   names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
   base tuning is the default player, a straight line down to 1 and a power
@@ -1060,7 +1071,9 @@ Sandbox tab). A new rule goes on that interface.
   `runSpeedFactor` (0.9 to 2.5: a sprint is 8 m/s at 20 and 20 at 100, on
   foot, fielders, runners; `Player` already splits moves into 0.25 m steps,
   so nothing tunnels through walls) and `diveSpeedFactor` (0.95 to 2.2, so a
-  dive still outruns the sprint it comes out of).
+  dive still outruns the sprint it comes out of). Control:
+  `pitchSpreadFactor` (1.15 to 0.2) scales `PlayerPitcher`'s aim knock on
+  pressing and its release scatter; Strength stays the pitch speed.
 - `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
   max carry (worked out with `batContact` and `flyBall`, cached per value),
   pitch and throw speeds, bat size and sprint speed.
@@ -1075,7 +1088,10 @@ Sandbox tab). A new rule goes on that interface.
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches: the bat starts off to one side of where
   the ball will arrive, and the player moves it onto the ball and clicks as
-  the closing ring meets it; the bat is locked in the 0.9 s between pitches).
+  the closing ring meets it; the bat is locked in the 0.9 s between pitches),
+  `BullpenSet` (Control, 8 pitches on the bullpen mound to a glove spot the
+  bot catcher calls, with `PlayerPitcher`'s controls; `MiniGame.update` gets
+  the held state for it).
   Each cage swing also takes a `SwingSnapshot` in the cage's own -1..1 units
   (no zone, a round bat, no power, the set's timing window and 0.03 s
   perfect), which `Training` keeps between sets until the next swing or
@@ -1105,6 +1121,9 @@ Sandbox tab). A new rule goes on that interface.
   random parts are the bench band's spot, the ball's spot and the side the
   bat starts on. Labels: easy to 0.6, normal to 1.05 (about level 40), hard
   to 1.25 (59), very hard to 1.5 (75), brutal to 1.8 (90), then elite.
+  Bullpen: the glove's radius 0.15 to 0.1 to 0.05 m, the miss that still
+  scores 0.55 to 0.45 to 0.3 m and the delivery at pitching difficulty 8 to
+  25 to 75.
   The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
   not tapered further: at 98, `gains.ts` gives little more than its 0.1
   floor, and the floor only for a set scoring 0.5 or more, which the harder

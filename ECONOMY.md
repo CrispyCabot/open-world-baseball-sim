@@ -46,14 +46,15 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | Batting cages | $12,000 | Two netted cages in the foul ground down the first base line, inside the walls |
 | Executive offices | $15,000 | An office building past the right-centre fence with a room you can walk into, Minor Leagues and up |
 | Auto lights | $6,000 | Needs the lights: they switch on by themselves at dusk and off at dawn (the switch box still works in between) |
+| Bullpen | $14,000 | A walled bullpen past the outfield fence with a regulation mound, plate and bot catcher; trains Control, High School and up |
 
 Every facility is bought once and restyles itself to match each new tier.
 Auto lights builds nothing; it needs the lights first.
-Everything above adds up to $986,000. With the ballpark that is $1,236,000,
+Everything above adds up to $1,000,000. With the ballpark that is $1,250,000,
 so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
 is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
-ballpark's weight room and batting cages). The rules for each mode live in
+ballpark's weight room, batting cages and bullpen). The rules for each mode live in
 `gameModeRules` in `packages/shared/src/gameModes.ts`. Income comes from the
 stores and the Misters Pizza delivery job below.
 

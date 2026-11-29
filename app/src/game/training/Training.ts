@@ -1,6 +1,7 @@
 import { MAX_STAT, STAT_NAMES, formatMoney, type PlayerStats, type Stat } from '@owbs/shared';
 import * as THREE from 'three';
-import { benchHands, type Avatar } from '../Avatar.js';
+import { Avatar, benchHands } from '../Avatar.js';
+import type { AvatarLook } from '../AvatarLook.js';
 import { createBat } from '../ballpark/bat.js';
 import type { BatPose } from '../ballpark/BatPose.js';
 import { toWorld } from '../ballpark/field.js';
@@ -9,6 +10,8 @@ import type { CameraView } from '../CameraView.js';
 import { batSizeFactor } from '../stats/effects.js';
 import { BenchPress } from './BenchPress.js';
 import { CageSwing } from './CageSwing.js';
+import { BULLPEN_CATCHER, fromPlate, plateTurn } from './bullpenLayout.js';
+import { BullpenSet } from './BullpenSet.js';
 import { BAR_REST } from './equipment.js';
 import { RECOVER_SECONDS, setGain } from './gains.js';
 import type { MiniGame } from './MiniGame.js';
@@ -26,6 +29,7 @@ const REST = 1.5;
 const CAGE_BAT = 0.16;
 const STANCE_ANGLE = -1.9;
 const lerp = THREE.MathUtils.lerp;
+const CATCHER_LOOK: AvatarLook = { skin: '#a8754f', shirt: '#26282b', pants: '#9aa0a6', shoes: '#26282b', hair: '#2a1d14' };
 
 function swingPose(p: number): BatPose {
   if (p <= 0) return { angle: STANCE_ANGLE, lift: 1 };
@@ -51,7 +55,7 @@ function barbell(): THREE.Group {
   return bar;
 }
 
-/** The weight room and batting cage stations: offers them, runs their mini games and turns a set into stat gains. */
+/** The weight room, batting cage and bullpen stations: offers them, runs their mini games and turns a set into stat gains. */
 export class Training {
   readonly group = new THREE.Group();
   /** The built facilities' stations, read live every frame. */
@@ -70,7 +74,8 @@ export class Training {
   private aimY = 0;
   private toast = '';
   private toastId = 0;
-  private readonly recent: Record<Stat, number> = { strength: 0, contact: 0, speed: 0 };
+  private readonly recent: Record<Stat, number> = { strength: 0, contact: 0, speed: 0, control: 0 };
+  private readonly catcher = new Avatar(CATCHER_LOOK);
   private readonly bar = barbell();
   private readonly ball = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
   private readonly bat = createBat();
@@ -87,16 +92,17 @@ export class Training {
     this.ball.castShadow = true;
     this.ball.visible = false;
     this.bar.visible = false;
-    this.group.add(this.bar, this.ball);
+    this.catcher.root.visible = false;
+    this.group.add(this.bar, this.ball, this.catcher.root);
   }
 
   get active(): boolean {
     return this.spot !== null;
   }
 
-  /** True while screen movement aims the cage's bat instead of turning the camera. */
+  /** True while screen movement aims the cage's bat or the bullpen pitch instead of turning the camera. */
   get aiming(): boolean {
-    return this.spot?.station === 'cage' && this.game !== null;
+    return (this.spot?.station === 'cage' || this.spot?.station === 'mound') && this.game !== null;
   }
 
   aim(dx: number, dy: number) {
@@ -111,6 +117,17 @@ export class Training {
     const bench = this.spots.find((spot) => spot.station === 'bench');
     this.bar.visible = !!bench;
     if (bench && this.spot !== bench) this.placeBar(bench, null);
+    const mound = this.spots.find((spot) => spot.station === 'mound');
+    this.catcher.root.visible = !!mound;
+    if (mound) this.placeCatcher(mound, dt);
+  }
+
+  /** The bullpen's bot catcher, crouched behind its plate facing the mound. */
+  private placeCatcher(mound: TrainingSpot, dt: number) {
+    const turn = plateTurn(mound);
+    toWorld(fromPlate(mound.target, turn, BULLPEN_CATCHER, this.local), this.catcher.root.position);
+    this.catcher.root.rotation.y = turn;
+    this.catcher.update(dt, 0, true, false);
   }
 
   /** While walking: the prompt for the station in reach, which interact starts. */
@@ -140,16 +157,17 @@ export class Training {
     this.released = false;
     this.seated = 0;
     this.result = '';
-    this.start();
+    this.start(swinging);
     return { prompt: '', used: true };
   }
 
-  private start() {
+  private start(held: boolean) {
     const station = this.spot?.station;
     this.aimX = 0;
     this.aimY = 0;
-    const { strength, speed, contact } = this.stats;
-    this.game = station === 'bench' ? new BenchPress(strength) : station === 'treadmill' ? new Treadmill(speed) : new CageSwing(CAGE_BAT * batSizeFactor(contact), contact);
+    const { strength, speed, contact, control } = this.stats;
+    if (station === 'mound') this.game = new BullpenSet(this.stats, control, held);
+    else this.game = station === 'bench' ? new BenchPress(strength) : station === 'treadmill' ? new Treadmill(speed) : new CageSwing(CAGE_BAT * batSizeFactor(contact), contact);
   }
 
   /** At a station: runs the set, poses the body and the props, and steps off on interact or once moving. */
@@ -164,14 +182,14 @@ export class Training {
 
     const game = this.game;
     if (game) {
-      game.update(dt, press, this.aimX, this.aimY);
+      game.update(dt, press, this.aimX, this.aimY, swinging);
       if (game instanceof CageSwing && game.swing) this.swing = game.swing;
       if (game.done) this.finish(spot, game);
     } else {
       this.rest = Math.max(0, this.rest - dt);
       if (press && this.rest === 0) {
         this.result = '';
-        this.start();
+        this.start(swinging);
       }
     }
     this.aimX = 0;
@@ -181,6 +199,8 @@ export class Training {
     this.body.heading = spot.heading;
     toWorld(spot.view.from, this.view.from);
     toWorld(spot.view.at, this.view.at);
+    if (spot.view.fov === undefined) delete this.view.fov;
+    else this.view.fov = spot.view.fov;
     this.pose(spot, avatar, dt);
     return { prompt: '', used: interact, body: this.body, view: this.view };
   }
@@ -191,6 +211,13 @@ export class Training {
     avatar.root.rotation.y = spot.heading;
     if (spot.station === 'treadmill') {
       avatar.update(dt, pose ?? 0, false, false);
+      return;
+    }
+    if (spot.station === 'mound') {
+      const throwing = this.game instanceof BullpenSet ? this.game.pose : -1;
+      avatar.update(dt, 0, false, false);
+      avatar.throwing(throwing < 0 ? null : throwing);
+      this.placePitch(spot, avatar);
       return;
     }
     if (spot.station === 'bench') {
@@ -211,6 +238,20 @@ export class Training {
     this.local.set(BAR_REST.x, lift === null ? BAR_REST.y : benchHands(lift), BAR_REST.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, spot.heading);
     this.bar.position.copy(toWorld(spot.position, this.from)).add(this.local);
     this.bar.rotation.y = spot.heading;
+  }
+
+  /** The ball in the pitching hand until release, then along the pitch to the catcher's glove. */
+  private placePitch(spot: TrainingSpot, avatar: Avatar) {
+    const game = this.game;
+    if (!(game instanceof BullpenSet) || game.inHand) {
+      if (this.ball.parent !== avatar.hand) avatar.hand.add(this.ball);
+      this.ball.position.set(0, 0, 0);
+      this.ball.visible = game instanceof BullpenSet;
+      return;
+    }
+    if (this.ball.parent !== this.group) this.group.add(this.ball);
+    this.ball.visible = game.ballFlying;
+    toWorld(fromPlate(spot.target, plateTurn(spot), game.ball, this.local), this.ball.position);
   }
 
   /** The machine's pitch on its way in, and back out off the bat on a good swing. */
@@ -266,6 +307,8 @@ export class Training {
     this.ball.visible = false;
     avatar.benching(null);
     avatar.batting(null);
+    avatar.throwing(null);
+    if (this.ball.parent !== this.group) this.group.add(this.ball);
     this.bat.removeFromParent();
     toWorld(spot.exit, this.body.position);
     this.body.heading = spot.heading;
