@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { difficultyLabel, trainingKnob, type TrainingKnob } from './difficulty.js';
 import type { MiniGame } from './MiniGame.js';
 import type { MiniGameHud } from './MiniGameHud.js';
 
@@ -6,7 +7,12 @@ const DURATION = 15;
 const WARM_UP = 2;
 /** Strides a second for the top of the gauge. */
 const TOP_RATE = 4;
-const BAND = 0.08;
+/** Half the width of the belt's band, as a share of the gauge. */
+const BAND: TrainingKnob = [0.13, 0.08, 0.045];
+/** How far off the band the pace still earns some credit. */
+const SLACK: TrainingKnob = [0.18, 0.12, 0.05];
+/** The belt's pace at the end of the set; it starts at 0.3. */
+const TOP_PACE: TrainingKnob = [0.65, 0.8, 0.95];
 const SLOWEST = 2;
 const FASTEST = 10;
 
@@ -17,6 +23,16 @@ export class Treadmill implements MiniGame {
   private rate = 0;
   private lastStride = -Infinity;
   private credit = 0;
+  private readonly band: number;
+  private readonly slack: number;
+  private readonly top: number;
+
+  /** level is the Speed being trained, which sets how hard the set is. */
+  constructor(private readonly level: number) {
+    this.band = trainingKnob(BAND, level);
+    this.slack = trainingKnob(SLACK, level);
+    this.top = trainingKnob(TOP_PACE, level);
+  }
 
   get done(): boolean {
     return this.clock >= DURATION;
@@ -31,7 +47,7 @@ export class Treadmill implements MiniGame {
   }
 
   private get belt(): number {
-    return THREE.MathUtils.lerp(0.3, 0.8, THREE.MathUtils.clamp(this.clock / DURATION, 0, 1));
+    return THREE.MathUtils.lerp(0.3, this.top, THREE.MathUtils.clamp(this.clock / DURATION, 0, 1));
   }
 
   update(dt: number, press: boolean) {
@@ -46,21 +62,22 @@ export class Treadmill implements MiniGame {
     this.pace += (THREE.MathUtils.clamp(rate / TOP_RATE, 0, 1) - this.pace) * Math.min(1, dt * 6);
     if (this.clock < WARM_UP) return;
     const off = Math.abs(this.pace - this.belt);
-    this.credit += (off <= BAND ? 1 : Math.max(0, 1 - (off - BAND) / 0.12)) * dt;
+    this.credit += (off <= this.band ? 1 : Math.max(0, 1 - (off - this.band) / this.slack)) * dt;
   }
 
   private feedback(): string {
     if (this.clock < WARM_UP) return 'Get up to speed';
     const off = this.pace - this.belt;
-    return Math.abs(off) <= BAND ? 'On pace' : off < 0 ? 'Faster!' : 'Ease off';
+    return Math.abs(off) <= this.band ? 'On pace' : off < 0 ? 'Faster!' : 'Ease off';
   }
 
   hud(): MiniGameHud {
     return {
       hint: 'Click to stride. Keep the marker in the green band as the belt speeds up.',
+      level: difficultyLabel(this.level),
       progress: `${Math.max(0, Math.ceil(DURATION - this.clock))} s left`,
       feedback: this.feedback(),
-      meter: { vertical: false, value: this.pace, band: [this.belt - BAND, this.belt + BAND] },
+      meter: { vertical: false, value: this.pace, band: [this.belt - this.band, this.belt + this.band] },
       target: null,
     };
   }

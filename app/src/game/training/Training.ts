@@ -135,7 +135,8 @@ export class Training {
     const station = this.spot?.station;
     this.aimX = 0;
     this.aimY = 0;
-    this.game = station === 'bench' ? new BenchPress() : station === 'treadmill' ? new Treadmill() : new CageSwing(CAGE_BAT * batSizeFactor(this.stats.contact));
+    const { strength, speed, contact } = this.stats;
+    this.game = station === 'bench' ? new BenchPress(strength) : station === 'treadmill' ? new Treadmill(speed) : new CageSwing(CAGE_BAT * batSizeFactor(contact), contact);
   }
 
   /** At a station: runs the set, poses the body and the props, and steps off on interact or once moving. */

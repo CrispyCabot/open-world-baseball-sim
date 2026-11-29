@@ -943,6 +943,12 @@ body {
   font-size: 0.85rem;
 }
 
+.training__level {
+  color: var(--cw-gold);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 .training__feedback {
   font-weight: 700;
 }

@@ -48,7 +48,9 @@ Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
-fastballs, a bat twice the size and a sprint two and a half times as fast. A new
+fastballs, a bat twice the size and a sprint two and a half times as fast. The
+mini games get harder as the stat they train rises, so the last few levels
+take real skill. A new
 game starts with $5,000,000. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a

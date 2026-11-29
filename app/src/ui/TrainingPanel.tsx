@@ -21,6 +21,7 @@ export function TrainingPanel({ hud, touch, useKey }: TrainingPanelProps) {
       {game ? (
         <>
           <p className="training__hint">{game.hint.replace(/^Click/, press.charAt(0).toUpperCase() + press.slice(1)).replace(' click ', ` ${press} `)}</p>
+          <p className="training__level">{game.level}</p>
           <div className="training__row">
             <span>{game.progress}</span>
             <span className="training__feedback">{game.feedback}</span>
