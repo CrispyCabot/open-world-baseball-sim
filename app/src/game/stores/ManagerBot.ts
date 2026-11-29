@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Avatar } from '../Avatar.js';
+import { torsoFront, torsoGeometry } from '../avatar/body.js';
 import type { AvatarLook } from '../AvatarLook.js';
 import { bake } from '../bake.js';
 import type { BuildingFrame } from '../buildings/BuildingFrame.js';
@@ -17,40 +18,42 @@ const GIVE_WAY = 1;
 const PATIENCE = 1.4;
 const SAME_FLOOR = 1.5;
 
-/** A box's size and centre: in the torso's space for the uniform, below the hand for the clipboard. */
+/** A box's size and centre below the hand, for the clipboard. */
 type Box = [w: number, h: number, d: number, x: number, y: number, z: number];
 
-const VEST: Box[] = [
-  [0.53, 0.5, 0.3, 0, 0.29, 0],
-  [0.11, 0.014, 0.004, 0.14, 0.448, 0.161],
-];
-const SHIRT: Box[] = [
-  [0.3, 0.05, 0.3, 0, 0.645, 0],
-  [0.12, 0.22, 0.004, 0, 0.43, 0.152],
-  [0.11, 0.05, 0.008, 0.14, 0.43, 0.155],
-];
-const TIE: Box[] = [
-  [0.075, 0.05, 0.012, 0, 0.585, 0.156],
-  [0.05, 0.4, 0.008, 0, 0.36, 0.158],
+const VEST_LAYER = 0.012;
+/** Pieces worn on the vest's front: size, the point across and up they sit on, and how far out from it. */
+type Front = [w: number, h: number, d: number, x: number, y: number, out: number];
+const BADGE: Front[] = [[0.1, 0.014, 0.004, 0.11, 0.45, 0.002]];
+const PLACKET: Front[] = [[0.085, 0.2, 0.004, 0, 0.46, 0.002]];
+const TIE: Front[] = [
+  [0.07, 0.05, 0.014, 0, 0.575, 0.008],
+  [0.05, 0.38, 0.008, 0, 0.37, 0.007],
 ];
 const BOARD: Box[] = [[0.02, 0.3, 0.23, 0, -0.13, 0.02]];
 const PAPER: Box[] = [[0.004, 0.23, 0.19, -0.012, -0.15, 0.02]];
 const CLIP: Box[] = [[0.03, 0.03, 0.08, -0.008, 0.005, 0.02]];
 
-function pieces(boxes: readonly [THREE.Material, Box[]][]): THREE.Group {
+function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const made = new THREE.Mesh(geometry, material);
+  made.position.set(x, y, z);
+  return made;
+}
+
+/** Turns a flat piece to lie on the vest's curved front at its point. */
+function onVest([w, h, d, x, y, out]: Front, material: THREE.Material): THREE.Mesh {
+  const z = torsoFront(x, y, VEST_LAYER) + out + d / 2;
+  const piece = mesh(new THREE.BoxGeometry(w, h, d), material, x, y, z);
+  const step = 0.01;
+  piece.rotation.set(Math.atan2(torsoFront(x, y + step, VEST_LAYER) - torsoFront(x, y - step, VEST_LAYER), 2 * step), Math.atan2(torsoFront(x - step, y, VEST_LAYER) - torsoFront(x + step, y, VEST_LAYER), 2 * step), 0);
+  return piece;
+}
+
+function baked(meshes: THREE.Mesh[]): THREE.Group {
   const group = new THREE.Group();
-  const made: THREE.BufferGeometry[] = [];
-  for (const [material, list] of boxes) {
-    for (const [w, h, d, x, y, z] of list) {
-      const geometry = new THREE.BoxGeometry(w, h, d);
-      made.push(geometry);
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(x, y, z);
-      group.add(mesh);
-    }
-  }
+  group.add(...meshes);
   bake(group);
-  for (const geometry of made) geometry.dispose();
+  for (const made of meshes) made.geometry.dispose();
   return group;
 }
 
@@ -79,17 +82,20 @@ export class ManagerBot {
   constructor() {
     this.root = this.avatar.root;
     const shirt = new THREE.MeshStandardMaterial({ color: LOOK.shirt, roughness: 0.8 });
+    const tie = interiorPaint('#8c1d2b', 0.6);
     this.avatar.wear(
-      pieces([
-        [this.vest, VEST],
-        [shirt, SHIRT],
-        [interiorPaint('#8c1d2b', 0.6), TIE],
+      baked([
+        mesh(torsoGeometry(VEST_LAYER, 0.05, 0.58), this.vest),
+        ...BADGE.map((piece) => onVest(piece, shirt)),
+        ...PLACKET.map((piece) => onVest(piece, shirt)),
+        ...TIE.map((piece) => onVest(piece, tie)),
       ]),
     );
-    const clipboard = pieces([
-      [interiorPaint('#8a5a3c', 0.7), BOARD],
-      [shirt, PAPER],
-      [interiorPaint('#9aa0a6', 0.4, 0.6), CLIP],
+    const box = ([w, h, d, x, y, z]: Box, material: THREE.Material) => mesh(new THREE.BoxGeometry(w, h, d), material, x, y, z);
+    const clipboard = baked([
+      ...BOARD.map((piece) => box(piece, interiorPaint('#8a5a3c', 0.7))),
+      ...PAPER.map((piece) => box(piece, shirt)),
+      ...CLIP.map((piece) => box(piece, interiorPaint('#9aa0a6', 0.4, 0.6))),
     ]);
     clipboard.rotation.x = -this.avatar.hand.rotation.x;
     this.avatar.hand.add(clipboard);
