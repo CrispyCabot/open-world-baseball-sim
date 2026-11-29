@@ -38,12 +38,15 @@ and runs three modes: `home` (Play or Continue, New game, both of which open
 the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save, Home, the Automatic day and night switch (`ui/DayNightSetting.tsx`)
-and, when signed in, Sign out, which autosaves first; Profiles;
+Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
 Controls; Stats, every player stat as a read-only bar with its note; and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
-`menu__section` per setting: a slider per stat, then the Time accelerator,
-`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`). Add a
+`menu__section` per setting: a slider per stat, then Day and night, the
+Automatic day and night switch (`ui/DayNightSetting.tsx`, a `menu__switch`
+label with the text on the left and a `role="switch"` checkbox drawn as a pill
+on the right, through `Game.setAutomaticTime`), then the Time accelerator,
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`; `SandboxPanel` holds
+the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
@@ -147,6 +150,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   forward, into the next day if needed), `START_TIME` 8:00 for a new game.
   `Game.setNight` is the toggle (N, the Day or Night chip); with automatic on
   the cycle carries on from there, with it off the time stays put.
+- `automatic` can only be off in a mode whose `canStopClock` rule allows it
+  (Sandbox, from the Sandbox tab's switch). `Game.setAutomaticTime` refuses
+  otherwise, and `Game.restore` turns it back on for a Standard save that was
+  written with it off, so Standard's clock always runs.
 - `time/sun.ts`: `sunDirection` rises in the east (+x), peaks about 60 degrees
   up towards +z at noon and sets in the west; the moon is always opposite.
   `darkness(height)` runs 0 to 1 as the sun goes from 0.05 to -0.15.
@@ -162,7 +169,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `Game.night`, `GameStatus.night` and the toggle's label.
 - The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
   `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
-  was set and `START_TIME` otherwise). `night` is still written. The time
+  was set and `START_TIME` otherwise); `automatic` is kept only for Sandbox. `night` is still written. The time
   scale is not saved; it starts at 1x.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
@@ -625,7 +632,7 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   with the ball in hand, `fielding` while an attempt drives the body,
   `batting` in the stance, `baserunning` while a practice game carries the
   player round the bases, `board` while the board is open), else `indoors`
-  (inside an enterable building) or `onFoot`.
+  (inside an enterable building downtown or the ballpark's hall of fame) or `onFoot`.
   `leapsIn` is true only for `onFoot`, `indoors` and `fielding`; `Game` passes it to
   `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
   everywhere else, so those contexts keep the keys for their own meaning,
@@ -656,6 +663,11 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
   it there with the place's name, elsewhere sets a plain Waypoint inside the
   wall. Legend toggles each kind on and off for this opening.
+- `placePoints` gives each shown point its icon spot: points within half a
+  metre of each other, such as the floors of one building (`PointOfInterest.floor`),
+  stack in a column centred on the spot, top floor first, with labels to the
+  right of the icons; a lone point keeps its label under the icon. Drawing and
+  `pointAt` both use it, so a tap hits the icon that is drawn.
 - Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
   legend name, colour, icon (an SVG path in a 24 box, filled even-odd) and the
   zoom at which its icon and label show. `Game.mapPoints()` gathers
@@ -1014,7 +1026,11 @@ Nothing of it is saved, and it pays nothing.
   field, the roofed upper deck is one step above it, and `stairs` (solid steps,
   parapets, a landing) climb from the plaza through gates A to D to each end of
   the concourse. Every `arch` stands at the foot of stairs or opens a road
-  into the plaza. Major adds corner seats, two food courts and outfield
+  into the plaza. Roofed seats and stands (`seats` and `stand` with `roof`)
+  hold their roof on posts that stand on the top row, inset 0.07 m from its
+  back edge, under a header beam, so no post passes through the seating or
+  shares a face with it (they used to run from the ground through the rows and
+  flicker against the back face). Major adds corner seats, two food courts and outfield
   bleachers; Space adds long outfield bleachers, food courts in the deep
   corners, gates from the south road and offices in deep right field. `stadium.ts` builds the pieces, `facilities.ts` builds
   each facility in the tier's `FacilityStyle`. The weight room (third base
@@ -1038,8 +1054,24 @@ Nothing of it is saved, and it pays nothing.
   posed at the rack's lean; only the rack's own bat can be picked up.
 - Lights: the scene always holds 4 spot lights (intensity 0 when off), so the
   shader's light count never changes; `applyLights` aims them from the two
-  nearest and two farthest towers. Lamp heads use an emissive material and
-  additive halo sprites so lights read as on in daylight. The switch box is
+  nearest and two farthest towers. `lightTowers.ts` (`buildLights`) builds the
+  towers from `TierLook.lights` (`LightTowerStyle`): height, `mast`, the lamp
+  bank's `columns` and `rows`, the `halo` sprite size, a `catwalk` and a night
+  `beam`. Sandlot is a 14 m wooden pole with two lamps, High School and College
+  steel poles (18 and 24 m, 3x2 and 4x2), Minor a 30 m monopole with a ladder
+  and catwalk (5x3), Major a 40 m braced lattice (7x4) and Space a 48 m white
+  hexagonal pylon with fins and glow rings (8x4, glow trim on the bank and
+  catwalk). Each bank is a housing per lamp with a round emissive lens, framed
+  and tilted 0.35 rad down at the field, on a brace back to the mast. Lenses
+  share the one `LightRig.lamp` material and halos the one sprite material,
+  so switching never rebuilds; the whole rig bakes to about 8 to 10 draw calls
+  (Major's 6 lattice towers are about 58k vertices). Major and Space add an
+  additive, vertex-faded cone per bank (`LightRig.beam`, a material toggled
+  with `visible`), shown only while the lights are on after dark
+  (`BallparkManagement.setDark` re-applies it as dusk and dawn pass). Masts
+  keep at least 0.4 m clear of the seat backs at every tower spot. Space lamps
+  are tinted cool white. Lamp heads read as on in daylight through the emissive
+  lenses and halos. The switch box is
   just past the backstop on the first base side (`LIGHTS_SWITCH`). The Auto
   lights facility (`autoLights`, which needs `lights` by `FACILITY_NEEDS` and
   builds nothing) makes `BallparkManagement.setDark`, called every frame with
@@ -1049,6 +1081,28 @@ Nothing of it is saved, and it pays nothing.
   is on. The
   offices' ceiling light is a fifth light that is always there (intensity 0
   without offices).
+- Hall of Fame (`hallBuilder.ts`): the `hall` piece in `LINE_BOWL` (Major and
+  Space, 18 by 10 m at field x 80 to 98, z -13 to -3) is a walk-in building
+  with a 2.4 by 3 m doorway in the middle of its north face, onto the plaza by
+  the north road. `buildHallShell` builds the outside with the park (walls,
+  a filled void between the 5.6 m ceiling and the roof so the camera stops
+  under it, a portico, the sign); `buildHallInterior` builds the inside the
+  way the city's interiors are built, with `InteriorBuilder`,
+  `interiorPaint`/`interiorGlow` self-lit finishes, no shadows and no extra
+  lights, and bakes to 11 draw calls. Inside: a red carpet, legends' bronze
+  plaques down the left wall (one `SignAtlas`), a lit trophy case down the
+  right, four retired jerseys on pedestals either side of the carpet, a 4.4 m
+  giant bat and a giant ball with a real seam curve behind a rope, pennants,
+  a welcome banner and a bench facing the `CareerBoard` on the back wall.
+  `BallparkManagement` keeps it as `HallOfFame` (frame, builder, `HallExhibit`
+  captions, board, atlases) beside the park and clears it on rebuild,
+  disposing only geometry and its own textures, since interior paints are
+  shared with the city. Inside, `update` shows the caption of the exhibit the
+  player stands by (no interaction) and redraws the board from the `career`
+  callback `Game` passes in (`careerRows`: home runs, longest home run and
+  each stat) only when a row changes. `indoors` makes `Game.controlContext`
+  read `indoors` there; walking back out of the doorway is the exit. The map
+  shows it as a `hallOfFame` point at the door.
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
   neighbouring block; `PlotMarkers` draws the sign and an outline, gold when a
   plot is needed for the next tier, green once owned. Minor Leagues needs the
@@ -1091,11 +1145,12 @@ Every game is Sandbox or Standard, picked on Home when a fresh game starts
 Features read the mode's rules, never the mode string: `gameModeRules(mode)`
 returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
 `canEditStats`, `specialCarsUnlocked`, `sandboxSettings` for the pause menu's
-Sandbox tab). A new rule goes on that interface.
+Sandbox tab, `canStopClock` for switching off automatic day and night). A new rule goes on that interface.
 
 - Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
-  from sliders there), special cars drivable from the start. Standard:
-  `STANDARD_STARTING_MONEY` ($15,000), stats only from training, special cars
+  from sliders there, automatic day and night on or off, time speed), special
+  cars drivable from the start. Standard: `STANDARD_STARTING_MONEY` ($15,000),
+  stats only from training, the day and night cycle always running, special cars
   bought first.
 - `Snapshot.mode` defaults to `DEFAULT_GAME_MODE` (`sandbox`), so saves from
   before modes load as Sandbox, and `ProfileSummary.mode` defaults the same

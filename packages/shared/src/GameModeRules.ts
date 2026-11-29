@@ -10,4 +10,6 @@ export interface GameModeRules {
   specialCarsUnlocked: boolean;
   /** The pause menu shows a Sandbox tab of settings that bend the game, such as the stat editor. */
   sandboxSettings: boolean;
+  /** The automatic day and night cycle can be switched off; otherwise the clock always runs. */
+  canStopClock: boolean;
 }

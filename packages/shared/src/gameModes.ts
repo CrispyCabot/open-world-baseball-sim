@@ -16,6 +16,7 @@ const RULES: Record<GameMode, GameModeRules> = {
     canEditStats: true,
     specialCarsUnlocked: true,
     sandboxSettings: true,
+    canStopClock: true,
   },
   standard: {
     name: 'Standard',
@@ -24,6 +25,7 @@ const RULES: Record<GameMode, GameModeRules> = {
     canEditStats: false,
     specialCarsUnlocked: false,
     sandboxSettings: false,
+    canStopClock: false,
   },
 };
 

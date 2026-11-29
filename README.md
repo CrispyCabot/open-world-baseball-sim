@@ -47,13 +47,14 @@ Leagues (each level with taller, fancier foul poles), buying the neighbouring pl
 pushes the fence back into the centre field plots, Major Leagues takes the
 blocks either side for a 400 ft centre field and a stadium you can walk
 through, from the gates up to a concourse of food stands, the upper deck and
-down to the field, and the Space Leagues grows into the outfield corners and
+down to the field, plus a walk-in Hall of Fame with your own career board, and the Space Leagues grows into the outfield corners and
 deep centre for 400 ft lines and a 500 ft centre field; every level paints its true
 fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice
-moving with it), and adds lights (with a switch
-by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
+moving with it), and adds lights (towers that grow from wooden poles at the
+sandlot to lattice and pylon towers with big lamp banks, catwalks and night
+light beams in the Major and Space Leagues, with a switch by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, executive offices you can walk into and, from
 High School, a bullpen past the outfield fence with a bot catcher.
 Your player has Strength, Contact, Speed and Control stats (1 to 100, starting at
@@ -97,9 +98,10 @@ Day turns to night on its own: a game day lasts 24 real minutes, with the sun
 rising in the east, a sunset glow, the moon by night and the city's windows,
 street lamps and headlights fading on at dusk. A clock chip in the top bar
 shows the game time. The Day or Night chip (or N) jumps to just after sunrise
-or to nightfall, and the pause menu's Automatic day and night switch stops or
-starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
-runs the clock up to 100 times faster without speeding up anything else.
+or to nightfall. In Standard the cycle always runs. Sandbox games get an
+Automatic day and night switch in the Sandbox tab that stops or starts the
+clock, and a Time accelerator there that runs the clock up to 100 times faster
+without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
