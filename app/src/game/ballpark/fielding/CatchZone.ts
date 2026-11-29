@@ -6,4 +6,6 @@ export interface CatchZone {
   radius: number;
   /** Metres round a standing or jumping fielder's body the ball is also caught in on its way down, before it lands. */
   reach: number;
+  /** Seconds after contact before the circle is drawn. */
+  delay: number;
 }

@@ -3,7 +3,8 @@ import { Avatar } from '../Avatar.js';
 import type { AvatarLook } from '../AvatarLook.js';
 import { createBat } from '../ballpark/bat.js';
 import type { BatPose } from '../ballpark/BatPose.js';
-import { HOME, STANCE } from '../ballpark/field.js';
+import { STANCE } from '../ballpark/field.js';
+import { CatchCircle } from '../ballpark/fielding/CatchCircle.js';
 import { alongBases, bagPoint } from '../ballpark/fielding/diamond.js';
 import { diveAmount, jumpAmount, throwPose } from '../ballpark/fielding/FieldingView.js';
 import type { PlayState } from '../ballpark/fielding/PlayState.js';
@@ -32,11 +33,12 @@ function slotOf(position: GamePosition): number {
 /**
  * Draws a practice game: both teams' figures, away in red and home in blue, the fielding side at their positions
  * or wherever the play has them, the batter in the box with a bat, the runners and the ball. The player's own
- * figure is the game's avatar, so their slot is never drawn here.
+ * figure is the game's avatar, so their slot is never drawn here. Lives in field space (the game's group sits at home plate).
  */
 export class GameView {
   readonly group = new THREE.Group();
   readonly sight = new ThrowSight();
+  readonly circle = new CatchCircle();
   private readonly teams = SHIRTS.map((_, team) => Array.from({ length: 9 }, (_, slot) => new Avatar(look(team, slot))));
   private readonly bat = createBat();
   private readonly ball: THREE.Mesh;
@@ -50,17 +52,18 @@ export class GameView {
   catcherHidden = false;
 
   constructor() {
-    this.group.position.copy(HOME);
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
     this.ball.castShadow = true;
     for (const team of this.teams) this.group.add(...team.map((avatar) => avatar.root));
-    this.group.add(this.ball, this.bat, this.sight.group);
+    this.group.add(this.ball, this.bat, this.sight.group, this.circle.group);
     this.group.visible = false;
   }
 
   setVisible(visible: boolean) {
     this.group.visible = visible;
-    if (!visible) this.sight.clear();
+    if (visible) return;
+    this.sight.clear();
+    this.circle.update(null);
   }
 
   /** The bot pitcher's motion, from 0 set to 1 follow-through; null when not throwing. */
@@ -117,6 +120,7 @@ export class GameView {
       this.bat.rotation.set(0, 2.3, Math.PI / 2);
     }
     this.drawBall(play, fielding, playerAvatar);
+    this.circle.update(play);
   }
 
   private drawBall(play: PlayState | null, fielding: number, playerAvatar: Avatar) {

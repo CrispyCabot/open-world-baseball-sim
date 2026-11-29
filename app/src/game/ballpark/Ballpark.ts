@@ -24,6 +24,7 @@ import type { BoardOption } from './BoardOption.js';
 import type { FieldLook } from './FieldLook.js';
 import { createBat, reshapeBat } from './bat.js';
 import { BattingPractice } from './BattingPractice.js';
+import { STANCE_PROMPT, holdStance } from './PlayerAtBat.js';
 import { FLY_BALL_DRILL, GROUND_BALL_DRILL } from './fielding/drills.js';
 import type { FieldingDrill } from './fielding/FieldingDrill.js';
 import { FieldingPractice } from './fielding/FieldingPractice.js';
@@ -31,15 +32,12 @@ import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
 import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
 import { PracticeGame } from '../practiceGame/PracticeGame.js';
-import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, SANDLOT_SHAPE, STANCE, setFieldShape, toField, toWorld } from './field.js';
-import { ZONE } from './zone.js';
+import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, setFieldShape, toField, toWorld } from './field.js';
 
 const REACH = 1.8;
 const BOARD_REACH = 3.2;
 const STEP_OUT = 0.4;
 const STANCE_SETTLE = 0.5;
-const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
-const ZONE_CENTRE = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
 /** The board key that opens the ballpark management screen once the ballpark is owned. */
 export const MANAGE_KEY = 9;
 const BUY_TIME_KEY = 1;
@@ -295,7 +293,7 @@ export class Ballpark {
       practicing: this.practicing || game.active,
       timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting || game.batting,
-      swing: practice.snapshot,
+      swing: game.snapshot ?? practice.snapshot,
       call: game.active ? game.call : this.fielding.active ? this.fielding.call : this.pitching.active ? this.pitching.call : practice.call,
       callId: practice.callId + this.fielding.callId + this.pitching.callId + game.callId,
       homeRunFeet: practice.homeRunFeet,
@@ -383,7 +381,7 @@ export class Ballpark {
     this.pitching.stop();
     this.batting = false;
     if (this.place === 'held') this.putOnRack();
-    this.game.start(position, this.difficulty, this.pitchingDifficulty, this.practice.bat);
+    this.game.start(position, this.difficulty, this.pitchingDifficulty, this.flyBallDifficulty, this.practice.bat);
   }
 
   private difficultyOptions(): BoardOption[] {
@@ -691,15 +689,8 @@ export class Ballpark {
     }
     const pose = this.practice.update(dt, this.batting, swinging);
     if (this.batting) {
-      this.attach(avatar.grip);
-      avatar.batting(pose);
-      step.stance = {
-        spot: toWorld(STANCE),
-        heading: -Math.PI / 2,
-        focus: toWorld(new THREE.Vector3(0.45, 0, -0.4)),
-        view: { from: toWorld(CATCHER_EYE), at: toWorld(ZONE_CENTRE) },
-      };
-      step.prompt = 'Aim the bat with the mouse, hold left click to load, let go to swing. Walk to step out';
+      step.stance = holdStance(avatar, this.bat, pose);
+      step.prompt = `${STANCE_PROMPT}. Walk to step out`;
       return step;
     }
     avatar.batting(null);

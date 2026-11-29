@@ -9,6 +9,7 @@ import { flyBall } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
 import { PITCH_STEP, crossing, pitchFromMound } from '../pitching.js';
 import type { BatterController } from './BatterController.js';
+import { catchZoneFor } from './CatchCircle.js';
 import { CoverBot } from './CoverBot.js';
 import { runnersOn } from './drills.js';
 import type { FieldingDrill } from './FieldingDrill.js';
@@ -21,7 +22,6 @@ import { PracticeBatterBot } from './PracticeBatterBot.js';
 import { PracticePitcherBot } from './PracticePitcherBot.js';
 import { RunnerBot } from './RunnerBot.js';
 import { throwCamera } from './throwCamera.js';
-import type { ZoneSpec } from './ZoneSpec.js';
 
 const READY_TIME = 1.4;
 const WINDUP_TIME = 1.1;
@@ -74,7 +74,6 @@ export class FieldingPractice {
   private pitch: Pitch | null = null;
   private released = false;
   private turned = false;
-  private zone: ZoneSpec | null = null;
   private readonly aimAt = new THREE.Vector3();
 
   setController(controller: PlayerFielder) {
@@ -170,7 +169,6 @@ export class FieldingPractice {
     play.driveRunners(() => new RunnerBot());
     this.play = play;
     this.batter = new PracticeBatterBot(drill, this.attempt, this.difficulty[drill.kind]);
-    this.zone = null;
     this.pitch = null;
     this.released = false;
     this.turned = false;
@@ -222,9 +220,7 @@ export class FieldingPractice {
         this.view.pitcherPose(null);
         const contactAt = play.state.contactAt ?? 0;
         batting = play.state.clock - contactAt < BATTER_START ? swingPose(1) : null;
-        const { ball, zone } = play.state;
-        const showing = this.zone && zone && ball.holder === null && !play.state.landed && play.state.clock - contactAt >= this.zone.delay;
-        this.view.showZone(showing && zone ? zone.centre : null, zone?.radius);
+        this.view.circle.update(play.state);
         if (play.settled || play.state.clock - contactAt > MAX_PLAY) this.finish(play, drill);
         break;
       }
@@ -308,10 +304,7 @@ export class FieldingPractice {
     if (!batted) return;
     const result = flyBall(ball, batted.velocity, batted.spin);
     const { drill } = this;
-    const zone = drill ? drill.zone(this.attempt, this.difficulty[drill.kind]) : null;
-    const landing = result.path[result.landing];
-    this.zone = zone && landing ? zone : null;
-    play.hit(result, this.zone && landing ? { centre: landing.clone().setY(0), radius: this.zone.radius, reach: this.zone.reach } : null);
+    play.hit(result, catchZoneFor(result, drill ? drill.zone(this.attempt, this.difficulty[drill.kind]) : null));
     this.enter('live');
   }
 
