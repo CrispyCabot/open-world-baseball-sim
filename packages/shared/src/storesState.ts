@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { carLookSchema } from './carLook.js';
 import { SPECIAL_CARS } from './economy.js';
-import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
+import { OWNED_CAR_MODELS } from './ownedCars.js';
+import { STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
 
 const finite = z.number().finite();
 
@@ -39,14 +40,24 @@ export const ownedStoreSchema = z.object({
 });
 export type OwnedStore = z.infer<typeof ownedStoreSchema>;
 
-export const ownedCarSchema = z.object({ model: z.enum(CAR_MODELS), color: z.string().max(16), look: carLookSchema.prefault({}) });
+/**
+ * A car the player owns. fleet is the id of a vehicle the city parked, claimed in a garage; the rest are made again on
+ * load. lost is a car towed off the street, waiting at the mechanic to be bought back.
+ */
+export const ownedCarSchema = z.object({
+  model: z.enum(OWNED_CAR_MODELS),
+  color: z.string().max(16),
+  look: carLookSchema.prefault({}),
+  fleet: z.number().int().min(0).nullable().default(null),
+  lost: z.boolean().default(false),
+});
 export type OwnedCar = z.infer<typeof ownedCarSchema>;
 
 /** Every store, car and pizza job the player has, and when it was saved so stores can trade while away. */
 export const storesStateSchema = z.object({
   owned: z.array(ownedStoreSchema).max(200).default([]),
   savedAt: finite.nullable().default(null),
-  cars: z.array(ownedCarSchema).max(40).default([]),
+  cars: z.array(ownedCarSchema).max(200).default([]),
   /** The mechanic's work on each owned special car. */
   specialLooks: z.partialRecord(z.enum(SPECIAL_CARS), carLookSchema).default({}),
   bag: z.record(z.string().max(40), z.number().int().min(0)).default({}),

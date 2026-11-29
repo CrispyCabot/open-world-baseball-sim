@@ -1,3 +1,4 @@
+import { STARTER_CAR } from '@owbs/shared';
 import type { BodyPart } from './BodyPart.js';
 import { SUPER_CAR_PARTS } from './superCar.js';
 import type { TrailerSpec } from './TrailerSpec.js';
@@ -48,6 +49,46 @@ const boxTrailer: TrailerSpec = {
     { z: [-6.8, -6.74], y: [1.3, 1.46], x: [0.7, 1.1], finish: 'taillight' },
   ],
 };
+
+/** A flatbed: the bed's top and centre, in vehicle space, are where a towed vehicle rides. */
+export const TOW_BED = { y: 1.25, z: -1.25, front: 1.3, back: -3.9 } as const;
+
+const towTruck: BodyPart[] = [
+  { z: [-3.9, 3.9], y: [0.5, 0.85], finish: 'dark' },
+  { z: [1.75, 3.9], y: [0.85, 1.75], finish: 'paint' },
+  { z: [1.85, 3.75], y: [1.75, 2.5], x: [-1.08, 1.08], topZ: [1.85, 3.1], finish: 'glass' },
+  { z: [1.85, 3.1], y: [2.5, 2.62], x: [-1.1, 1.1], finish: 'paint' },
+  { z: [2.2, 2.65], y: [2.62, 2.8], x: [-0.75, 0.75], color: '#ffae1a', finish: 'glow' },
+  { z: [3.9, 3.96], y: [0.6, 1.45], x: [-0.85, 0.85], finish: 'chrome' },
+  { z: [TOW_BED.back, TOW_BED.front], y: [1.0, TOW_BED.y], x: [-1.2, 1.2], color: '#6b7078', finish: 'paint' },
+  { z: [TOW_BED.back, TOW_BED.front], y: [TOW_BED.y, 1.38], x: [-1.2, -1.1], finish: 'dark' },
+  { z: [TOW_BED.back, TOW_BED.front], y: [TOW_BED.y, 1.38], x: [1.1, 1.2], finish: 'dark' },
+  { z: [TOW_BED.front, 1.6], y: [TOW_BED.y, 2.35], x: [-1.15, 1.15], finish: 'dark' },
+  { z: [1.0, TOW_BED.front], y: [TOW_BED.y, 1.65], x: [-0.45, 0.45], finish: 'chrome' },
+  { z: [-3.96, -3.9], y: [0.85, 1.0], x: [-1.2, 1.2], color: '#f2c230', finish: 'paint' },
+  { z: [0.2, 1.5], y: [0.55, 1.0], x: [-1.24, -1.12], finish: 'chrome' },
+  { z: [0.2, 1.5], y: [0.55, 1.0], x: [1.12, 1.24], finish: 'chrome' },
+  ...lights(3.92, -3.92, 1.05, 1.2),
+];
+
+/** Faded paint, a primer-grey wing and bonnet, a door off another car, rust spots and a roof rack. */
+const starter: BodyPart[] = [
+  { z: [-1.85, 1.85], y: [0.28, 0.9], finish: 'paint' },
+  { z: [-1.75, 0.75], y: [0.9, 1.45], x: [-0.76, 0.76], topZ: [-1.7, 0.25], finish: 'glass' },
+  { z: [-1.7, 0.25], y: [1.45, 1.52], x: [-0.74, 0.74], finish: 'paint' },
+  { z: [0.95, 1.85], y: [0.9, 0.915], x: [-0.62, 0.62], color: '#8f8a82', finish: 'paint' },
+  { z: [0.95, 1.8], y: [0.36, 0.88], x: [0.84, 0.87], color: '#8f8a82', finish: 'paint' },
+  { z: [-0.55, 0.6], y: [0.36, 0.88], x: [-0.87, -0.84], color: '#5f7d99', finish: 'paint' },
+  { z: [-1.8, -1.35], y: [0.3, 0.46], x: [-0.87, -0.85], color: '#7a3f1d', finish: 'paint' },
+  { z: [-1.15, -0.85], y: [0.62, 0.74], x: [0.85, 0.87], color: '#7a3f1d', finish: 'paint' },
+  { z: [1.85, 1.92], y: [0.3, 0.5], x: [-0.8, 0.8], finish: 'dark' },
+  { z: [-1.92, -1.85], y: [0.3, 0.5], x: [-0.8, 0.8], finish: 'dark' },
+  { z: [-1.35, -1.25], y: [1.52, 1.6], x: [-0.7, 0.7], finish: 'dark' },
+  { z: [-0.3, -0.2], y: [1.52, 1.6], x: [-0.7, 0.7], finish: 'dark' },
+  { z: [-1.45, -0.1], y: [1.6, 1.64], x: [-0.68, -0.62], finish: 'dark' },
+  { z: [-1.45, -0.1], y: [1.6, 1.64], x: [0.62, 0.68], finish: 'dark' },
+  ...lights(1.87, -1.87, 0.64, 0.85),
+];
 
 const specs: VehicleSpec[] = [
   {
@@ -198,6 +239,40 @@ const specs: VehicleSpec[] = [
     parkingWeight: 0.6,
     mass: 8500,
     trailer: boxTrailer,
+  },
+  {
+    kind: 'towTruck',
+    name: 'tow truck',
+    length: 7.8,
+    width: 2.45,
+    wheelRadius: 0.46,
+    frontAxle: 2.85,
+    rearAxles: [-1.55, -2.7],
+    parts: towTruck,
+    colors: ['#f2c230', '#e9e6df', '#c8423a', '#2f6db3'],
+    maxSpeed: 25,
+    acceleration: 6,
+    maxSteer: 0.56,
+    parkingWeight: 0,
+    mass: 6500,
+    toughness: 1.6,
+  },
+  {
+    kind: 'starter',
+    name: STARTER_CAR.name,
+    length: 3.7,
+    width: 1.72,
+    wheelRadius: 0.3,
+    frontAxle: 1.18,
+    rearAxles: [-1.12],
+    parts: starter,
+    colors: ['#b38a58'],
+    maxSpeed: 25,
+    acceleration: 7.5,
+    maxSteer: 0.66,
+    parkingWeight: 0,
+    mass: 1000,
+    toughness: 0.85,
   },
   {
     kind: 'superCar',

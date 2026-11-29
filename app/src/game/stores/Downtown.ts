@@ -19,7 +19,10 @@ import {
   formatMoney,
   managerFee,
   marketingPrice,
+  ownedCarName,
+  ownedRepairPrice,
   rebuildPrice,
+  rebuyPrice,
   repairPrice,
   salePrice,
   storeTierPrice,
@@ -28,7 +31,6 @@ import {
   carLookPrice,
   carLookSchema,
   DEFAULT_CAR_LOOK,
-  type OwnedCar,
   type OwnedStore,
   type SpecialCar,
   type StoresState,
@@ -64,12 +66,14 @@ import { RoadGraph } from '../streets/RoadGraph.js';
 import type { Fleet } from '../vehicles/Fleet.js';
 import { Homes } from '../homes/Homes.js';
 import type { PointOfInterest } from '../worldmap/PointOfInterest.js';
+import { PARK_BLOCK, PARKING_OFFSET, blockCenter, roadCenter } from '../layout.js';
 import { vehicleSpec } from '../vehicles/kinds.js';
 import type { ParkBuilder } from '../ballpark/management/ParkBuilder.js';
 import type { Navigation } from '../navigation/Navigation.js';
 import type { TrainingSpot } from '../training/TrainingSpot.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { dealerSpec } from './carSpecs.js';
+import { OwnedCars } from './OwnedCars.js';
 import { dressStore } from './dressStore.js';
 import type { Delivery } from './Delivery.js';
 import type { DowntownStep } from './DowntownStep.js';
@@ -96,6 +100,8 @@ const COUNTER_REACH = 1.6;
 const SLOT_REACH = 1.05;
 const CALL_REACH = 1.3;
 const BAY_REACH = 3.6;
+/** On the curb across from the spawn, east of the super car's spot. */
+const STARTER_SPOT = { x: blockCenter(PARK_BLOCK.i) + 7, z: roadCenter(3) + PARKING_OFFSET, heading: Math.PI / 2 };
 const DRIVE_IN_DOOR = 4;
 const STORE_AWNINGS = ['#2f6f73', '#3f5f8f', '#5c7f45', '#8a3b4a', '#c27a2c'];
 /** Out from a drive-in door across the pavement and the curb lane, kept free of parked cars. */
@@ -153,9 +159,7 @@ export class Downtown {
   readonly homes: Homes;
   /** The store buildings and the owned homes, which stream their floors the same way. */
   private readonly enterable: readonly BuildingPlan[][];
-  readonly cars: OwnedCar[] = [];
-  /** The fleet vehicle of each owned car, in the same order. */
-  private readonly carVehicles: Vehicle[] = [];
+  readonly owned: OwnedCars;
   private specialLooks: Partial<Record<SpecialCar, CarLook>> = {};
   private looksVersion = 0;
   /** Called when a screen should open: a store counter, a home, the elevator, a car or a repair. */
@@ -189,6 +193,7 @@ export class Downtown {
     private readonly announce: (text: string) => void,
     private readonly navigation: Navigation,
   ) {
+    this.owned = new OwnedCars(fleet);
     this.registry = new BuildingRegistry(city.buildings, city.design);
     this.plans = planCity(this.registry);
     for (const plan of this.plans) {
@@ -607,8 +612,8 @@ export class Downtown {
 
   /** The look the player paid for on a car they own, or null for a car that is not theirs to do up. */
   private savedLook(vehicle: Vehicle): CarLook | null {
-    const index = this.carVehicles.indexOf(vehicle);
-    if (index >= 0) return this.cars[index]?.look ?? null;
+    const look = this.owned.look(vehicle);
+    if (look) return look;
     const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
     return car && this.economy.hasCar(car) ? (this.specialLooks[car] ?? DEFAULT_CAR_LOOK) : null;
   }
@@ -635,11 +640,9 @@ export class Downtown {
     const price = carLookPrice(saved, next, this.ledger.owned.has(screen.id));
     if (price <= 0) return { note: 'Nothing has changed yet', close: false };
     if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for this work`, close: false };
-    const index = this.carVehicles.indexOf(vehicle);
-    const owned = this.cars[index];
-    if (owned) owned.look = next;
+    this.owned.setLook(vehicle, next);
     const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
-    if (index < 0 && car) this.specialLooks[car] = next;
+    if (!this.owned.owns(vehicle) && car) this.specialLooks[car] = next;
     this.looksVersion++;
     vehicle.restyle(next);
     this.announce(`The ${vehicle.spec.name} is done up for ${formatMoney(price)}`);
@@ -692,9 +695,9 @@ export class Downtown {
     return result;
   }
 
-  /** Wrecks are beyond saving, except a special car the player owns, which the mechanic tows in and rebuilds. */
+  /** Wrecks are beyond saving, except the player's own cars, which the mechanic rebuilds. */
   private writtenOff(vehicle: Vehicle): boolean {
-    return vehicle.wrecked && !this.specialKind(vehicle);
+    return vehicle.wrecked && !this.specialKind(vehicle) && !this.owned.owns(vehicle);
   }
 
   private specialKind(vehicle: Vehicle): SpecialCar | null {
@@ -702,8 +705,11 @@ export class Downtown {
     return car && this.economy.hasCar(car) ? car : null;
   }
 
+  /** A car of the player's own never costs more to fix than the mechanic charges to rebuild the same car. */
   private repairCost(id: string, vehicle: Vehicle): number {
-    return repairPrice(vehicle.damage, this.ledger.owned.has(id));
+    const owner = this.ledger.owned.has(id);
+    const model = this.owned.modelOf(vehicle);
+    return model ? ownedRepairPrice(model, vehicle.damage, owner) : repairPrice(vehicle.damage, owner);
   }
 
   /** On foot: store counters, wall items, showroom cars, the elevator and the walk up to a pizza customer's door; steal takes what is on offer instead. */
@@ -1095,9 +1101,7 @@ export class Downtown {
     const bought = this.ledger.buyItem(id, slot);
     if (!bought.item) return { note: bought.note, close: false };
     const spot = toWorld(front.plan.frame, bay.s, bay.v);
-    const vehicle = this.fleet.adopt(dealerSpec(model), paint, spot.x, spot.z, front.plan.frame.heading + bay.heading);
-    this.cars.push({ model, color: paint, look: { ...DEFAULT_CAR_LOOK } });
-    this.carVehicles.push(vehicle);
+    const vehicle = this.owned.buy(model, paint, spot.x, spot.z, front.plan.frame.heading + bay.heading);
     this.pending.enter = vehicle;
     audio.play('vehicles.showroomRev');
     this.announce(`The ${CAR_STATS[model].name} is yours. Drive it out the door`);
@@ -1105,7 +1109,7 @@ export class Downtown {
   }
 
   private special(car: SpecialCar): Vehicle | null {
-    return this.fleet.all.find((vehicle) => vehicle.spec.kind === car) ?? null;
+    return this.fleet.ofKind(car);
   }
 
   /** Standard sells the special car once; Sandbox hands it over free, fixed up, every time. Either way it waits in the bay. */
@@ -1125,32 +1129,51 @@ export class Downtown {
     return { note: '', close: true };
   }
 
-  /** Owned special cars lying wrecked anywhere in the city, which this mechanic can tow in and rebuild. */
+  /** The player's cars lying wrecked anywhere in the city or towed off it, which this mechanic can bring back. */
   private wrecks(id: string): StoreView['rebuild'] {
-    return SPECIAL_CARS.flatMap((car) => {
+    const owner = this.ledger.owned.has(id);
+    const specials = SPECIAL_CARS.flatMap((car) => {
       const vehicle = this.special(car);
       if (!vehicle?.wrecked || !this.economy.hasCar(car)) return [];
-      return [{ car, name: vehicle.spec.name, price: rebuildPrice(this.ledger.owned.has(id)) }];
+      return [{ id: `special:${car}`, name: vehicle.spec.name, price: rebuildPrice(owner), towed: false }];
     });
+    const cars = this.owned.waiting().map(({ index, record, vehicle }) => ({
+      id: `car:${index}`,
+      name: record.model === 'starter' ? ownedCarName(record.model) : vehicle.spec.name.toLowerCase(),
+      price: rebuyPrice(record.model, owner),
+      towed: record.lost,
+    }));
+    return [...specials, ...cars];
   }
 
-  private rebuild(id: string, car: SpecialCar): { note: string; close: boolean } {
-    const vehicle = this.special(car);
+  /** Brings a wrecked or towed car of the player's into this mechanic's bay as good as new. */
+  private rebuild(id: string, key: string): { note: string; close: boolean } {
+    const wreck = this.wrecks(id).find((candidate) => candidate.id === key);
     const loaded = this.loaded;
     const bay = loaded?.plan.floors[loaded.floor]?.garage;
-    if (!vehicle?.wrecked || !this.economy.hasCar(car)) return { note: 'Nothing to tow', close: false };
+    if (!wreck) return { note: 'Nothing to tow', close: false };
     if (!loaded || !bay) return { note: 'The tow truck needs the mechanic bay', close: false };
+    const special = SPECIAL_CARS.find((car) => key === `special:${car}`);
+    const vehicle = special ? this.special(special) : null;
     const blocking = this.inBay(null);
     if (blocking && blocking !== vehicle) return { note: 'Clear the bay first', close: false };
-    const price = rebuildPrice(this.ledger.owned.has(id));
-    if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} to tow and rebuild it`, close: false };
+    if (!this.economy.spend(wreck.price)) return { note: `You need ${formatMoney(wreck.price)} to ${wreck.towed ? 'buy it back' : 'tow and rebuild it'}`, close: false };
     const spot = toWorld(loaded.plan.frame, bay.s, bay.v);
-    this.fleet.wake(vehicle);
-    vehicle.setPose(spot.x, spot.z, loaded.plan.frame.heading + bay.heading);
-    vehicle.repair();
+    const heading = loaded.plan.frame.heading + bay.heading;
+    if (vehicle) {
+      this.fleet.summon(vehicle, spot.x, spot.z, heading);
+      vehicle.repair();
+    } else this.owned.bringBack(Number(key.slice('car:'.length)), spot.x, spot.z, heading);
     audio.play('vehicles.wrench');
-    this.announce(`The ${vehicle.spec.name} is rebuilt and waiting in the bay`);
+    this.announce(`The ${wreck.name} is ${wreck.towed ? 'bought back' : 'rebuilt'} and waiting in the bay`);
     return { note: '', close: true };
+  }
+
+  /** The starter car, for a game that does not have one yet: parked across from the spawn, just east of the ballpark gates. */
+  giveStarter(): Vehicle | null {
+    if (this.owned.has('starter')) return null;
+    const spec = vehicleSpec('starter');
+    return this.owned.buy('starter', spec.colors[0] ?? '#b38a58', STARTER_SPOT.x, STARTER_SPOT.z, STARTER_SPOT.heading);
   }
 
   private repair(id: string, driving: Vehicle | null): { note: string; close: boolean } {
@@ -1181,7 +1204,7 @@ export class Downtown {
     return {
       owned: [...this.ledger.owned.values()].map((store) => ({ ...store, stock: [...store.stock], items: [...store.items], marketingLeft: Math.round(store.marketingLeft), manager: { ...store.manager } })),
       savedAt: Math.round(Date.now() / 1000),
-      cars: this.cars.map((car) => ({ ...car, look: { ...car.look } })),
+      cars: this.owned.state(),
       specialLooks: { ...this.specialLooks },
       bag: { ...this.ledger.bag },
       job: { hired: this.job.hired, deliveries: this.job.deliveries },
@@ -1201,11 +1224,8 @@ export class Downtown {
   restore(saved: StoresState) {
     const refund = this.ledger.restore(saved.owned, saved.bag);
     if (refund > 0) this.announce(`The city rebuilt some of your stores and paid you back ${formatMoney(refund)}`);
-    for (const car of saved.cars) {
-      const spot = this.pizzaFront?.plan.frame ?? { x: 0, z: 0 };
-      this.carVehicles.push(this.fleet.adopt(dealerSpec(car.model), car.color, spot.x, spot.z, 0, car.look));
-      this.cars.push({ ...car });
-    }
+    const spot = this.pizzaFront?.plan.frame ?? { x: 0, z: 0 };
+    this.owned.restore(saved.cars, spot.x, spot.z);
     this.specialLooks = { ...saved.specialLooks };
     for (const car of SPECIAL_CARS) {
       const look = saved.specialLooks[car];

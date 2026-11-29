@@ -1,3 +1,4 @@
+import { ownedCarValue, type OwnedCarModel } from './ownedCars.js';
 import type { StoreEconomy } from './StoreEconomy.js';
 import { STORE_ITEMS, type StoreKind } from './stores.js';
 
@@ -68,6 +69,18 @@ export function rebuildPrice(owner: boolean): number {
 
 function hundreds(amount: number): number {
   return Math.round(amount / 100) * 100;
+}
+
+/** Getting back an owned car that blew up or was towed off the street: a share of its value, less the owner's discount. */
+export const REBUY = { share: 0.5 } as const;
+
+export function rebuyPrice(model: OwnedCarModel, owner: boolean): number {
+  return hundreds(ownedCarValue(model) * REBUY.share * (owner ? 1 - REPAIR.ownerDiscount : 1));
+}
+
+/** A repair on an owned car never costs more than buying the same car back. */
+export function ownedRepairPrice(model: OwnedCarModel, damage: number, owner: boolean): number {
+  return Math.min(repairPrice(damage, owner), rebuyPrice(model, owner));
 }
 
 export function storeTierPrice(kind: StoreKind, tier: number): number {

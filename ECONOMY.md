@@ -266,6 +266,15 @@ manager can always restock. Letting a manager go is free and refunds nothing.
 | Time away | Free | Owned stores keep selling while the game is closed, for up to 8 real hours at the 1x pace |
 | Mechanic repair | $60 a point of missing health, half for the mechanic's owner | The vehicle in the bay back to 100 |
 | Tow and rebuild | $8,000 ($5,000 for the mechanic's owner): a full repair plus a $2,000 tow | An owned super car's wreck, from anywhere in the city, rebuilt in the bay |
+| Rebuild or buy back | 50% of the car's value (`REBUY.share`), half for the mechanic's owner | Any other car of yours that is wrecked anywhere, or was towed off the map, waiting in the bay as good as new |
+
+A repair on one of your own cars (not the super car) is capped at its rebuy
+price (`ownedRepairPrice`), so fixing a wreck never costs more than buying it
+back. A car's value is its sticker price for a dealership car, its street value
+from the stolen table below for one claimed in a garage, and $1,600 for the
+starter car (`STARTER_CAR`), so the starter comes back for $800 ($400 for the
+mechanic's owner). Every game, Standard and Sandbox, starts with the starter
+car for free.
 
 | Car | Price | Top speed (m/s) | Acceleration | Notes |
 | --- | --- | --- | --- | --- |
@@ -448,15 +457,20 @@ you.
 | Stolen item | Value (heat) | Sketchy Shop pays |
 | --- | --- | --- |
 | Shoplifted item | Its shelf price at that store | 40% |
-| Sedan from traffic | $4,000 | 30% |
+| Sedan from traffic or the curb | $4,000 | 30% |
 | Pickup | $5,500 | 30% |
 | SUV | $6,500 | 30% |
 | Box truck | $9,000 | 30% |
 | Bus | $16,000 | 30% |
 | Semi | $22,000 | 30% |
 | Semi with trailer | $30,000 | 30% |
+| Tow truck | $14,000 | 30% |
 | Super car | $400,000 | 30% |
 | Showroom car | Its sticker price | 30% |
+
+Every vehicle parked at the curbs and every car in traffic is someone else's,
+so taking one puts its value on the heat. A stolen car parked in an owned
+garage becomes the player's for free; the heat already earned stays.
 
 The contact at a getaway spot takes a stolen car handed over there for 15% of
 its value (`GETAWAY_CAR_SHARE`, half the Sketchy Shop's share) and clears the
