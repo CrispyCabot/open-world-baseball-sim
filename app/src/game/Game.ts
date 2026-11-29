@@ -76,6 +76,7 @@ import type { StoreAction } from './stores/StoreAction.js';
 import type { StoreView } from './stores/StoreView.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
+import { VehicleSounds } from './vehicles/VehicleSounds.js';
 import type { PointOfInterest } from './worldmap/PointOfInterest.js';
 import type { WorldMapState } from './worldmap/WorldMapState.js';
 import { BOARD, HOME } from './ballpark/field.js';
@@ -177,6 +178,7 @@ export class Game extends CityHost {
   private readonly ride = new Ride();
   private readonly daylight = new Daylight(this.city, this.crashes);
   private readonly headlights = new Headlights();
+  private readonly vehicleSounds = new VehicleSounds();
   private readonly shelterAt = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
   private readonly frameClock = new THREE.Clock();
@@ -443,7 +445,10 @@ export class Game extends CityHost {
   private lightUp(dt: number) {
     const toggle = this.input.takeHeadlights();
     const { daylight, driving } = this;
-    if (toggle) this.headlights.toggle();
+    if (toggle) {
+      this.headlights.toggle();
+      if (driving) audio.play('vehicles.lights');
+    }
     this.headlights.update(dt, daylight.night, daylight.darkness);
     const at = driving ? this.shelterAt.set(driving.x, driving.y + 1, driving.z) : this.player.position;
     daylight.shelter(this.downtown.indoors(at) || this.stadium.sheltered(at), dt);
@@ -795,6 +800,8 @@ export class Game extends CityHost {
     const traveller = this.driving ?? position;
     this.camera.getWorldDirection(this.facing);
     audio.setListener(traveller.x, traveller.z, this.facing.x, this.facing.z);
+    const wanted = this.crime.status();
+    this.vehicleSounds.update(dt, { driving: this.driving, control: this.control, x: traveller.x, z: traveller.z, everyone: this.everyone, sirens: wanted && wanted.state !== 'jail' ? this.crime.pilots() : [] });
     this.syncRoads();
     this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
     this.guide.update(this.navigation);

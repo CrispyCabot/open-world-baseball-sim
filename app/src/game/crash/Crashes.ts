@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../audio/audio.js';
 import type { ColliderGrid } from '../ColliderGrid.js';
 import { dentDepth, dentRadius, FIRE_AT, HARMLESS_DV, HEAVY_SMOKE_AT, impactDamage, MAX_DAMAGE, SMOKE_AT } from '../vehicles/damage.js';
 import type { Drive } from '../vehicles/Drive.js';
@@ -8,13 +9,15 @@ import type { VehicleWorld } from '../vehicles/VehicleWorld.js';
 import { Collisions } from './Collisions.js';
 import { Effects, LOOKS } from './Effects.js';
 import type { ParticleLook } from './ParticleLook.js';
+import { playImpacts } from './impactSounds.js';
 import type { Pilot } from './Pilot.js';
 
 /** Furthest anything may move in one substep, so a fast car cannot pass through a thin post. */
 const MAX_STEP = 0.3;
 const MAX_SUBSTEPS = 8;
 const DENT_DV = 1.8;
-const HULK_FIRE = 16;
+/** Seconds a hulk burns after it blows. */
+export const HULK_FIRE = 16;
 const HULK_SMOKE = 55;
 const BLAST_RADIUS = 11;
 const AFTERBURN_RATE = 110;
@@ -137,6 +140,7 @@ export class Crashes {
       if (dv > 5) effects.puff(LOOKS.dust, x, vehicle.y + 0.4, z, -impact.dx * 2, 0.5, -impact.dz * 2);
       if (vehicle === driven) this.shake = Math.min(0.8, this.shake + dv * 0.02);
     }
+    playImpacts(this.collisions.impacts, this.collisions.count);
   }
 
   /** Writes the world position of a point in the vehicle's own space into this.spot. */
@@ -233,6 +237,7 @@ export class Crashes {
     const size = Math.min(1.8, Math.pow(vehicle.mass / 1500, 0.25));
     const { x, z } = vehicle;
     this.effects.explosion(x, vehicle.y + vehicle.height * 0.5, z, size, vehicle.paint, vehicle.y);
+    audio.play('vehicles.explosion', { at: vehicle, volume: 0.7 + 0.25 * size, pitch: 1 / Math.sqrt(size) });
     const radius = BLAST_RADIUS * size;
     for (const other of everyone) {
       if (other === vehicle || Math.abs(other.x - x) > radius + other.reach || Math.abs(other.z - z) > radius + other.reach) continue;
