@@ -31,3 +31,8 @@ export function batSizeFactor(contact: number): number {
 export function runSpeedFactor(speed: number): number {
   return curve(speed, 0.9, 1.25);
 }
+
+/** Multiplies a dive's leap speed and its cap, so how far it carries: up to 10% further at the top. */
+export function diveSpeedFactor(speed: number): number {
+  return curve(speed, 0.95, 1.1);
+}
