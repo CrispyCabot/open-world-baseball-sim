@@ -26,7 +26,7 @@ export function crashesArticle(): WikiArticle {
       {
         title: 'Collisions',
         blocks: [
-          text('Vehicles push each other by weight: a heavy truck shoves a light car aside, and an off-center hit spins it. The body crumples where it is hit, and lighter vehicles crumple more. Hard hits shake the camera.'),
+          text('Vehicles push each other by weight: a heavy truck shoves a light car aside, and an off-center hit spins it. The body crumples where it is hit, and lighter vehicles crumple more. Hard hits shake the camera. City traffic takes part like everything else: a car that touches another vehicle, another car in traffic included, is knocked off its route, pushed, dented and damaged, and pulls back into its lane once it has stopped, if it still can.'),
         ],
       },
       {

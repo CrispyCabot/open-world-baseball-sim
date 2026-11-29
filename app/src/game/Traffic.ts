@@ -163,7 +163,7 @@ export class Traffic {
       if (car.knocked) this.recover(car, dt);
       else {
         car.bold = Math.max(0, car.bold - dt);
-        car.giving = car.yielding && car.speed < 0.3 ? car.giving + dt : 0;
+        car.giving = car.yielding && !car.queued && car.speed < 0.3 ? car.giving + dt : 0;
         if (car.giving > TRAFFIC.jamLimit) {
           car.bold = TRAFFIC.boldFor;
           car.giving = 0;
@@ -263,23 +263,34 @@ export class Traffic {
     car.allowed = stepping ? 0 : Math.min(car.cruise, Math.sqrt(lead * lead + 2 * TRAFFIC.comfortBrake * free));
     car.hard = stepping || (free <= 0 && lead < car.speed);
     car.held = stepping || (free < 0.5 && lead < 0.5);
+    car.queued = car.blocker !== null && lead < 0.5;
   }
 
   /**
-   * Cars that each stand in the next one's path, round to the first, would wait for ever, so after a moment the one that
-   * came last backs up a little along its lane, if nothing is behind it, to let the others through.
+   * Cars that each stand in the next one's path, round to the first, would wait for ever, so after a moment the newest
+   * of them with nothing behind it backs up a little along its lane, then holds back while the others get through.
    */
   private untangle(car: MovingCar, dt: number) {
     const ring = this.ring(car);
     car.tangled = ring ? car.tangled + dt : 0;
-    if (!ring || car.tangled < TRAFFIC.tangledFor || car.pulling || ring.some((other) => other.id > car.id)) return;
+    car.deferring = Math.max(0, car.deferring - dt);
+    const free = (other: MovingCar) => !other.pulling && this.roomBehind(other);
+    if (ring && car.tangled >= TRAFFIC.tangledFor && free(car) && !ring.some((other) => other.id > car.id && free(other))) {
+      car.deferring = TRAFFIC.deferFor;
+      car.allowed = -TRAFFIC.reverseSpeed;
+    } else if (car.deferring > 0) car.allowed = Math.min(car.allowed, 0);
+    else return;
+    car.hard = false;
+    car.held = true;
+  }
+
+  private roomBehind(car: MovingCar): boolean {
     const back = car.footprint(-TRAFFIC.reverseRoom, this.probe, TRAFFIC.sideMargin, 0);
     const { vehicle } = car;
     for (const other of this.grid.near(back.x, back.z, car.length, this.nearby)) {
-      if (other !== vehicle && other !== car.blocker && hits(other, back)) return;
+      if (other !== vehicle && other !== car.blocker && hits(other, back)) return false;
     }
-    car.allowed = -TRAFFIC.reverseSpeed;
-    car.hard = false;
+    return true;
   }
 
   /** The other cars in a ring of cars each blocked by the next and back to this one, or null. */
@@ -342,6 +353,7 @@ export class Traffic {
     const aIn = aNow !== undefined && meets(aNow, b.future);
     const bIn = bNow !== undefined && meets(bNow, a.future);
     if (aIn !== bIn) return bIn;
+    if (a.queued !== b.queued) return a.queued;
     const aThen = a.future[step];
     const bThen = b.future[step];
     if (!aThen || !bThen) return a.id > b.id;

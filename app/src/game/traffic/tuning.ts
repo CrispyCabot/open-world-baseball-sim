@@ -40,6 +40,8 @@ export const TRAFFIC = {
   tangledFor: 1,
   reverseSpeed: 1.5,
   reverseRoom: 1.5,
+  /** Seconds that car then stays put, letting the others go first. */
+  deferFor: 3,
   /** A jolt bigger than this (m/s) knocks a car off its route; touching another vehicle always does. */
   knockDv: 0.5,
   /** Seconds still before a knocked car tries to pull back into its lane, and metres it may be from it. */

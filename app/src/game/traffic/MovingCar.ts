@@ -36,6 +36,8 @@ export class MovingCar {
   giving = 0;
   /** Seconds it has stood in a ring of cars each blocking the next. */
   tangled = 0;
+  /** Seconds left holding back after backing out of such a ring, which nothing waits on. */
+  deferring = 0;
   /** Seconds a pull into the curb has been held up. */
   stalled = 0;
   /** The speed the planner allows this frame, and whether it has to stop at once. */
@@ -43,6 +45,8 @@ export class MovingCar {
   hard = false;
   /** Stopped by something standing in its path, which nothing should wait on. */
   held = false;
+  /** Behind something standing in its path, so it could not clear a junction and gives way at it to anyone. */
+  queued = false;
   /** What stands in its path, if anything. */
   blocker: Vehicle | null = null;
   /** Its body every yieldStep seconds ahead at its probe speed, and every lookStep metres along its path, grown by yieldMargin. */

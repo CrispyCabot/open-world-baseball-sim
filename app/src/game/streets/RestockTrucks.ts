@@ -9,6 +9,7 @@ const CRUISE = 9;
 const OFF_MAP = 45;
 const UNLOAD_SECONDS = 7;
 const WAIT_LIMIT = 5;
+const TRAFFIC_WAIT_LIMIT = 15;
 const LOOK_AHEAD = 7;
 const KNOCK_DV = 0.5;
 const CRATES = 4;
@@ -76,7 +77,7 @@ export class RestockTrucks {
     return true;
   }
 
-  /** A truck stuck behind obstacles for a while drives on regardless, but it waits for traffic, which always moves on. */
+  /** A truck stuck behind anything for a while drives on regardless, waiting longer for traffic, which nearly always moves on. */
   update(dt: number, obstacles: readonly THREE.Vector2[], traffic: readonly THREE.Vector2[]) {
     for (const run of [...this.runs]) this.step(run, dt, obstacles, traffic);
   }
@@ -120,8 +121,9 @@ export class RestockTrucks {
       run.speed = 0;
       return;
     }
-    run.waited = this.blocked(run, obstacles) ? run.waited + dt : 0;
-    const wait = (run.waited > 0 && run.waited < WAIT_LIMIT) || this.blocked(run, traffic);
+    const inTraffic = this.blocked(run, traffic);
+    run.waited = inTraffic || this.blocked(run, obstacles) ? run.waited + dt : 0;
+    const wait = run.waited > 0 && run.waited < (inTraffic ? TRAFFIC_WAIT_LIMIT : WAIT_LIMIT);
     const desired = wait ? 0 : stopping ? Math.min(CRUISE, Math.sqrt(2 * 3 * Math.max(0, left - 0.3))) : CRUISE;
     run.speed += Math.sign(desired - run.speed) * Math.min(Math.abs(desired - run.speed), (wait ? 14 : 4) * dt);
     let travel = run.speed * dt;
