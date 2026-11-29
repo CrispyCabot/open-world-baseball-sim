@@ -67,8 +67,11 @@ and drives off the map) and run a marketing campaign to sell faster; what is
 on the wall sells over time, even while the game is closed (up to 8 hours).
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
-a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health and
-tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
+a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,
+tows in and rebuilds a wrecked super car and customizes the cars you own (paint
+colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
+wheels and rim colour, ride height, window tint and underglow, shown live on the
+car and paid per change); Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
 you take, with a bonus per pizza once you own the shop. Barbershops change
 your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on

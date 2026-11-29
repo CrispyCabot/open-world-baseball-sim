@@ -137,6 +137,26 @@ The barbershop, the city gym and the city batting cages cannot be bought.
 
 You pay for every field that differs from your saved look, all at once.
 
+| Car customization at the mechanic | Fee |
+| --- | --- |
+| Paint colour | $1,200 |
+| Paint finish (gloss, matte, metallic) | $800 |
+| Accent and trim colour | $500 |
+| Spoiler | $900 |
+| Front (splitter or bull bar) | $1,100 |
+| Side skirts | $700 |
+| Hood scoops | $600 |
+| Wheel style | $1,500 |
+| Rim colour | $300 |
+| Window tint | $250 |
+| Ride height | $600 |
+| Underglow | $900 |
+
+Only cars you own (bought at the dealership, or the super car) can be done
+up, once any damage is fixed. You pay for every field that differs from the
+car's saved look, all at once, and the mechanic's owner pays half
+(`CAR_LOOK_FEES` and `CAR_LOOK_OWNER_SHARE` in `packages/shared/src/carLook.ts`).
+
 | Training in the city | Fee | Trains |
 | --- | --- | --- |
 | Gym session (bench press or treadmill) | $75 | Strength or Speed |
