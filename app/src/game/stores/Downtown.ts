@@ -76,6 +76,7 @@ const COUNTER_REACH = 1.6;
 const SLOT_REACH = 1.05;
 const CALL_REACH = 1.3;
 const BAY_REACH = 3.6;
+const DRIVE_IN_DOOR = 4;
 const ARRIVE_REACH = 12;
 const DELIVERY = 'delivery';
 const NO_SPOTS: readonly TrainingSpot[] = [];
@@ -185,6 +186,7 @@ export class Downtown {
       const building = plan.record.building;
       const opened = this.city.openBuilding(plan.record.id);
       if (opened) this.grid.remove([opened]);
+      if (plan.door.width >= DRIVE_IN_DOOR) this.grid.remove(this.city.clearDoorway(plan.frame, plan.door.width));
       const shell = buildShell(plan, { facade: building.facade, roof: this.city.roofMaterial, trim: this.city.darkMaterial });
       const { width, base } = plan.frame;
       const height = Math.min(1.1, (width - 1.2) / 4);
