@@ -27,8 +27,14 @@ slider or changeup, hold left click to build power (the aim jumps off your spot
 when you press, so steer it back before you let go; the meter peaks and then
 falls, faster at higher difficulty, and the pitch goes by itself soon after) and work the count through
 walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
-batted ball playing out and goes straight to the next pitch). One Purchase
-practice time option buys minutes for any practice. The board's Difficulty
+batted ball playing out and goes straight to the next pitch). Play a practice
+game runs three innings against a team of bots: pick any position but catcher
+and bots fill the rest of your side. You take every one of your at-bats, and
+at pitcher every pitch, then field the ball yourself. With Play entire game on
+every pitch is played; off, the game simulates until a ball comes to you.
+Press Use after each play, walk off to pause, and end it at the board any time
+to see the final score. One Purchase
+practice time option buys minutes for any practice and the practice game. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
 show a bigger circle sooner; easier pitching practice knocks your aim off less, gives you

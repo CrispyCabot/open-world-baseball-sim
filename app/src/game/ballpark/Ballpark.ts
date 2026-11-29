@@ -29,6 +29,8 @@ import type { FieldingDrill } from './fielding/FieldingDrill.js';
 import { FieldingPractice } from './fielding/FieldingPractice.js';
 import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
+import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
+import { PracticeGame } from '../practiceGame/PracticeGame.js';
 import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, CONTACT_Z, ENTRANCE, SANDLOT_SHAPE, STANCE, setFieldShape, toField, toWorld } from './field.js';
 import { ZONE } from './zone.js';
 
@@ -45,6 +47,9 @@ const BATTING_KEY = 2;
 const PITCHING_KEY = 5;
 const DIFFICULTY_KEY = 6;
 const BUY_PARK_KEY = 7;
+const GAME_KEY = 8;
+/** On the practice game screen: positions from 1, then the entire game setting and back. */
+const ENTIRE_KEY = 9;
 /** Fielding practices on the main screen, after batting. */
 const DRILL_OPTIONS: [number, FieldingDrill][] = [
   [3, GROUND_BALL_DRILL],
@@ -81,7 +86,7 @@ function sandlotField(): BallparkField {
   setFieldShape(SANDLOT_SHAPE);
   return new BallparkField();
 }
-type BoardScreen = 'main' | 'difficulty';
+type BoardScreen = 'main' | 'difficulty' | 'game';
 
 function clock(seconds: number): string {
   const whole = Math.ceil(seconds);
@@ -96,6 +101,7 @@ export class Ballpark {
   private readonly practice = new BattingPractice();
   private readonly fielding = new FieldingPractice();
   private readonly pitching = new PitchingPractice();
+  private readonly game = new PracticeGame();
   private readonly bat = createBat(this.practice.bat);
   private batScale = this.practice.bat.scale;
   private place: BatPlace = 'rack';
@@ -116,13 +122,14 @@ export class Ballpark {
   private noticeId = 0;
 
   constructor(private readonly economy: Economy) {
-    this.group.add(this.field.group, this.practice.group, this.fielding.view.group, this.pitching.group);
+    this.group.add(this.field.group, this.practice.group, this.fielding.view.group, this.pitching.group, this.game.group);
     this.putOnRack();
   }
 
   /** The player's side of fielding practice, which reads the game's input and camera. */
   setPlayerFielder(controller: PlayerFielder) {
     this.fielding.setController(controller);
+    this.game.setController(controller);
   }
 
   /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
@@ -136,22 +143,25 @@ export class Ballpark {
     this.practice.stats = stats;
     this.fielding.stats = stats;
     this.pitching.stats = stats;
+    this.game.stats = stats;
     this.practice.fitBat();
     this.fitBat();
   }
 
   /** True while screen movement aims something here (the bat or a throw) instead of turning the camera. */
   get aiming(): boolean {
-    return this.batting || this.fielding.aiming || this.pitching.aiming;
+    return this.batting || this.fielding.aiming || this.pitching.aiming || this.game.aiming;
   }
 
   /** True while a fielding attempt or the mound moves the player's body instead of the walking physics. */
   get drivesBody(): boolean {
-    return this.fielding.drivesBody || this.pitching.drivesBody;
+    return this.fielding.drivesBody || this.pitching.drivesBody || this.game.drivesBody;
   }
 
   /** The context the ballpark holds the controls in, or null while the player is simply on foot here. */
   get context(): ControlContext | null {
+    const game = this.game.context;
+    if (game) return game;
     if (this.pitching.drivesBody) return 'pitching';
     if (this.fielding.aiming) return 'throwing';
     if (this.fielding.drivesBody) return 'fielding';
@@ -160,7 +170,7 @@ export class Ballpark {
     return null;
   }
 
-  /** The drill running, for the save; batting when none or batting practice is. */
+  /** The drill running, for the save; batting when none or batting practice is. A practice game is never saved. */
   get drill(): Drill {
     return this.fielding.kind ?? (this.pitching.active ? 'pitching' : 'batting');
   }
@@ -260,7 +270,8 @@ export class Ballpark {
 
   /** Screen movement while in the stance moves the bat over the plate instead of the camera. */
   aim(dx: number, dy: number) {
-    if (this.pitching.aiming) this.pitching.aim(dx, dy);
+    if (this.game.aiming) this.game.aim(dx, dy);
+    else if (this.pitching.aiming) this.pitching.aim(dx, dy);
     else if (this.fielding.aiming) this.fielding.aim(dx, dy);
     else this.practice.aim(dx, dy);
   }
@@ -271,29 +282,32 @@ export class Ballpark {
   }
 
   hud(): BallparkHud {
-    const { practice, economy } = this;
+    const { practice, economy, game } = this;
     const owned = economy.owns('ballpark');
+    const titles: Record<BoardScreen, string> = { main: 'Ballpark board', difficulty: 'Difficulty', game: 'Practice game' };
+    const screens: Record<BoardScreen, () => BoardOption[]> = { main: () => this.options(), difficulty: () => this.difficultyOptions(), game: () => this.gameOptions() };
     return {
       board: this.boardOpen,
-      boardTitle: this.screen === 'difficulty' ? 'Difficulty' : 'Ballpark board',
+      boardTitle: titles[this.screen],
       boardNote: this.boardNote(),
-      options: this.boardOpen ? (this.screen === 'difficulty' ? this.difficultyOptions() : this.options()) : [],
+      options: this.boardOpen ? screens[this.screen]() : [],
       owned,
-      practicing: this.practicing,
+      practicing: this.practicing || game.active,
       timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
-      batting: this.batting,
-      swing: practice.swing,
-      call: this.fielding.active ? this.fielding.call : this.pitching.active ? this.pitching.call : practice.call,
-      callId: practice.callId + this.fielding.callId + this.pitching.callId,
+      batting: this.batting || game.batting,
+      swing: practice.snapshot,
+      call: game.active ? game.call : this.fielding.active ? this.fielding.call : this.pitching.active ? this.pitching.call : practice.call,
+      callId: practice.callId + this.fielding.callId + this.pitching.callId + game.callId,
       homeRunFeet: practice.homeRunFeet,
       homeRunId: practice.homeRunId,
       notice: this.notice,
       noticeId: this.noticeId,
-      throwing: this.fielding.aiming,
-      autoThrow: this.fielding.aiming && this.fielding.throwMode === 'automatic',
-      ruling: this.pitching.active ? this.pitching.ruling : this.fielding.ruling,
-      rulingId: this.fielding.rulingId + this.pitching.rulingId,
-      pitching: this.pitching.hud(),
+      throwing: this.fielding.aiming || game.throwing,
+      autoThrow: (this.fielding.aiming && this.fielding.throwMode === 'automatic') || game.autoThrow,
+      ruling: game.active ? game.ruling : this.pitching.active ? this.pitching.ruling : this.fielding.ruling,
+      rulingId: this.fielding.rulingId + this.pitching.rulingId + game.rulingId,
+      pitching: game.pitchingHud() ?? this.pitching.hud(),
+      game: game.hud(),
       manageId: this.manageId,
     };
   }
@@ -305,6 +319,7 @@ export class Ballpark {
   private boardNote(): string {
     if (!this.boardOpen) return '';
     if (this.screen === 'difficulty') return 'Pick a practice, then make it easier or harder. Every practice keeps its own level.';
+    if (this.screen === 'game') return 'Three innings against a team of bots, with bots playing the rest of your side and a bot catching. Pick your position to start.';
     if (this.economy.owns('ballpark')) return 'You own this ballpark: every practice is free.';
     const left = this.economy.practiceSecondsLeft;
     return left > 0 ? `${clock(left)} of practice time left, for any practice.` : 'Purchase practice time to start any practice.';
@@ -335,8 +350,40 @@ export class Ballpark {
     if (!owned) {
       options.push({ key: BUY_PARK_KEY, label: `Buy the ballpark: ${formatMoney(BALLPARK_PRICE)}`, disabled: economy.money < BALLPARK_PRICE });
     }
+    const playing = this.game.active && !this.game.over;
+    options.push({ key: GAME_KEY, label: playing ? 'End practice game' : 'Play a practice game', disabled: !playing && !ready });
     if (owned) options.push({ key: MANAGE_KEY, label: 'Ballpark Management', disabled: false });
     return options;
+  }
+
+  private gameOptions(): BoardOption[] {
+    const options: BoardOption[] = PLAYABLE.map((position, index) => ({ key: index + 1, label: `Play ${POSITION_NAMES[position].toLowerCase()}`, disabled: !this.economy.canPractice }));
+    options.push({ key: ENTIRE_KEY, label: `Play entire game: ${this.game.entire ? 'On, every pitch is played' : 'Off, only plays you are in'}`, disabled: false, selected: this.game.entire });
+    options.push({ key: BACK_KEY, label: 'Back', disabled: false });
+    return options;
+  }
+
+  private chooseGame(option: number) {
+    const position = PLAYABLE[option - 1];
+    if (option === ENTIRE_KEY) this.game.entire = !this.game.entire;
+    else if (option === BACK_KEY) this.screen = 'main';
+    else if (position) {
+      if (!this.economy.canPractice) {
+        this.say('Purchase practice time first');
+        return;
+      }
+      this.closeBoard();
+      this.startGame(position);
+    }
+  }
+
+  private startGame(position: (typeof PLAYABLE)[number]) {
+    this.practice.setActive(false);
+    this.fielding.stop();
+    this.pitching.stop();
+    this.batting = false;
+    if (this.place === 'held') this.putOnRack();
+    this.game.start(position, this.difficulty, this.pitchingDifficulty, this.practice.bat);
   }
 
   private difficultyOptions(): BoardOption[] {
@@ -374,6 +421,7 @@ export class Ballpark {
     this.practice.setActive(false);
     this.fielding.stop();
     this.pitching.stop();
+    this.game.stop();
   }
 
   /** Rebuilds the field of play in a tier's look, with or without its own bat rack; returns the colliders that went and came. */
@@ -389,11 +437,15 @@ export class Ballpark {
   /** A number key or a board option; with the board shut, a number picks the pitch on the mound. */
   choose(option: number) {
     if (!this.boardOpen) {
-      this.pitching.pick(option);
+      if (!this.game.pick(option)) this.pitching.pick(option);
       return;
     }
     if (this.screen === 'difficulty') {
       this.chooseDifficulty(option);
+      return;
+    }
+    if (this.screen === 'game') {
+      this.chooseGame(option);
       return;
     }
     const drill = DRILL_OPTIONS.find(([key]) => key === option)?.[1];
@@ -413,12 +465,21 @@ export class Ballpark {
       else if (this.economy.canPractice) {
         this.fielding.stop();
         this.pitching.stop();
+        this.game.stop();
         this.practice.setActive(true);
       } else {
         this.say('Purchase practice time first');
         return;
       }
       this.closeBoard();
+    } else if (option === GAME_KEY) {
+      if (this.game.active && !this.game.over) {
+        this.game.end();
+        this.closeBoard();
+      } else if (this.economy.canPractice) {
+        this.game.stop();
+        this.screen = 'game';
+      } else this.say('Purchase practice time first');
     } else if (option === PITCHING_KEY) {
       this.choosePitching();
     } else if (option === DIFFICULTY_KEY) {
@@ -466,6 +527,7 @@ export class Ballpark {
   private startDrill(drill: FieldingDrill) {
     this.practice.setActive(false);
     this.pitching.stop();
+    this.game.stop();
     this.batting = false;
     if (this.place === 'held') this.putOnRack();
     this.fielding.start(drill);
@@ -488,6 +550,7 @@ export class Ballpark {
   private startPitching() {
     this.practice.setActive(false);
     this.fielding.stop();
+    this.game.stop();
     this.batting = false;
     if (this.place === 'held') this.putOnRack();
     this.pitching.start();
@@ -587,6 +650,13 @@ export class Ballpark {
       this.pitching.stop();
       this.say('Practice time is up. Purchase more at the board');
     }
+    if (this.game.active && !this.game.over && !this.economy.tickPractice(dt)) {
+      this.game.end();
+      this.say('Practice time is up, so the game ends here. Purchase more at the board');
+    }
+    const nearBoard = this.boardOpen || Math.hypot(at.x - BOARD.x, at.z - BOARD.z) < BOARD_REACH;
+    const gamed = this.game.update(dt, avatar, interact && (this.game.drivesBody || !nearBoard), moving, swinging);
+    if (this.game.drivesBody || gamed.used) return gamed;
     const pitched = this.pitching.update(dt, avatar, interact, moving, swinging);
     if (this.pitching.drivesBody) return pitched;
     const fielded = this.fielding.update(dt, avatar, interact, moving);
@@ -655,6 +725,20 @@ export class Ballpark {
         else this.putDown(player);
         step.used = true;
       }
+      return step;
+    }
+
+    if (this.game.onHold) {
+      step.prompt = 'E  Back to the game. End it at the board';
+      if (interact) {
+        this.game.resume();
+        step.used = true;
+      }
+      return step;
+    }
+
+    if (gamed.prompt) {
+      step.prompt = gamed.prompt;
       return step;
     }
 
