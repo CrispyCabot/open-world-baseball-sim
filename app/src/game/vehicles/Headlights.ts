@@ -97,10 +97,6 @@ export class Headlights {
     this.group.add(this.spot, this.spot.target, ...this.beams, ...this.halos);
   }
 
-  get driving(): boolean {
-    return this.vehicle !== null;
-  }
-
   /** Takes over a vehicle's lights for a drive; they start on after dark and off by day. */
   attach(vehicle: Vehicle, night: boolean) {
     this.vehicle = vehicle;
