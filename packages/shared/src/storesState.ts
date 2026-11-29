@@ -1,0 +1,33 @@
+import { z } from 'zod';
+import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
+
+const finite = z.number().finite();
+
+/** A store the player owns: its tier, what has been spent buying and improving it, the units left in each wall slot and any campaign. */
+export const ownedStoreSchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(STORE_KINDS),
+  name: z.string().max(60).default(''),
+  tier: z.number().int().min(0).max(STORE_TIER_COUNT - 1).default(0),
+  spent: finite.min(0).default(0),
+  stock: z.array(z.number().int().min(0)).max(64).default([]),
+  /** The catalogue index of the item each slot was last filled with. */
+  items: z.array(z.number().int().min(0)).max(64).default([]),
+  restocks: z.number().int().min(0).default(0),
+  marketingLeft: finite.min(0).default(0),
+  restocking: z.boolean().default(false),
+});
+export type OwnedStore = z.infer<typeof ownedStoreSchema>;
+
+export const ownedCarSchema = z.object({ model: z.enum(CAR_MODELS), color: z.string().max(16) });
+export type OwnedCar = z.infer<typeof ownedCarSchema>;
+
+/** Every store, car and pizza job the player has, and when it was saved so stores can trade while away. */
+export const storesStateSchema = z.object({
+  owned: z.array(ownedStoreSchema).max(200).default([]),
+  savedAt: finite.nullable().default(null),
+  cars: z.array(ownedCarSchema).max(40).default([]),
+  bag: z.record(z.string().max(40), z.number().int().min(0)).default({}),
+  job: z.object({ hired: z.boolean().default(false), deliveries: z.number().int().min(0).default(0) }).prefault({}),
+});
+export type StoresState = z.infer<typeof storesStateSchema>;

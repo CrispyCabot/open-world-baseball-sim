@@ -397,6 +397,32 @@ export class Vehicle {
     this.yawRate += turn;
   }
 
+  /** Moves a scripted rig to a new pose, letting its trailer swing round behind as if it had been driven there. */
+  moveTo(x: number, z: number, heading: number) {
+    this.storeHitch();
+    this.x = x;
+    this.z = z;
+    this.heading = heading;
+    this.followTrailer();
+    this.refresh();
+  }
+
+  /** Back to new: no damage, dents or scorching, with a fresh model in place of the crumpled one. */
+  repair() {
+    const parent = this.object?.parent ?? null;
+    const articulated = this.wheels.length > 0;
+    this.dispose();
+    this.damage = 0;
+    this.burnTime = -1;
+    this.fuse = 0;
+    this.dents.length = 0;
+    this.scorched = 0;
+    this.wreckTime = -1;
+    this.sink = this.tiltX = this.tiltZ = this.hop = this.hopSpeed = 0;
+    if (parent) parent.add(this.build(articulated));
+    this.refresh();
+  }
+
   shift(dx: number, dz: number) {
     this.x += dx;
     this.z += dz;

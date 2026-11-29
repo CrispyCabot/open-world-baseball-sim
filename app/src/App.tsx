@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -21,13 +21,17 @@ import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
+import { BarberPanel } from './ui/BarberPanel.js';
+import { StorePanel } from './ui/StorePanel.js';
+import type { StoreAction } from './game/stores/StoreAction.js';
+import type { StoreView } from './game/stores/StoreView.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 import { SandboxPanel } from './ui/SandboxPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
-type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'map';
+type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map';
 type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox';
 
 const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox' };
@@ -91,6 +95,9 @@ export function App() {
   const [statValues, setStatValues] = useState<PlayerStats | null>(null);
   const [manage, setManage] = useState<ManagementView | null>(null);
   const [manageNote, setManageNote] = useState('');
+  const [storeId, setStoreId] = useState(0);
+  const [store, setStore] = useState<StoreView | null>(null);
+  const [storeNote, setStoreNote] = useState('');
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [pendingSave, setPendingSave] = useState(false);
@@ -156,6 +163,7 @@ export function App() {
       built.onBallpark = setPark;
       built.onStatus = setStatus;
       built.onTraining = setTraining;
+      built.onStore = () => setStoreId((id) => id + 1);
       built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
       setMapOn(session.snapshot?.minimap ?? true);
@@ -284,6 +292,44 @@ export function App() {
   const closeManage = () => {
     setManage(null);
     if (game) enter(game);
+  };
+
+  useEffect(() => {
+    if (!storeId || !game) return;
+    const view = game.storeView();
+    if (!view) return;
+    setStore(view);
+    setStoreNote('');
+    setMode('store');
+    release();
+  }, [storeId]);
+
+  const closeStore = () => {
+    game?.closeStore();
+    setStore(null);
+    if (game) enter(game);
+  };
+
+  const storeAct = (action: StoreAction) => {
+    if (!game) return;
+    const result = game.storeAct(action);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
+  };
+
+  const buyLook = (look: Appearance) => {
+    if (!game) return;
+    const result = game.buyLook(look);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
   };
 
   const manageAct = (action: ManagementAction) => {
@@ -447,7 +493,7 @@ export function App() {
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    const backToPlay = closedBoard || mode === 'managing' || mode === 'map' || mode === 'paused';
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'map' || mode === 'paused';
     lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
@@ -459,6 +505,7 @@ export function App() {
       setHomeProfiles(false);
       setPickingMode(false);
     } else if (mode === 'managing') closeManage();
+    else if (mode === 'store') closeStore();
     else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
@@ -580,6 +627,11 @@ export function App() {
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
           {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
           {game && <GameClockChip clock={game.clock} night={!!status?.night} />}
+          {status?.delivery && (
+            <span className="game__money">
+              Pizza {formatMoney(status.delivery.payout)}, {clock(status.delivery.secondsLeft)}
+            </span>
+          )}
           {playing && status && status.vehicleHealth !== null && (
             <span className={`game__health game__health--${healthTone(status.vehicleHealth, status.onFire)}`}>
               <span className="game__health-bar" style={{ width: `${status.vehicleHealth}%` }} />
@@ -786,6 +838,10 @@ export function App() {
       {mode === 'map' && game && <WorldMapScreen game={game} touch={touchDevice} mapKey={mapKey} onClose={closeMap} />}
 
       {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
+      {mode === 'store' && store && game && store.barber && (
+        <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
+      )}
+      {mode === 'store' && store && !store.barber && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

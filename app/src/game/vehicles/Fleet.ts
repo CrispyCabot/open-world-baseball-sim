@@ -135,6 +135,40 @@ export class Fleet {
     this.live.push(vehicle);
   }
 
+  /** Takes one vehicle out of the world, parked or live, keeping its id; summon brings it back. */
+  retire(vehicle: Vehicle) {
+    const parked = this.parked.indexOf(vehicle);
+    if (parked >= 0) {
+      this.parked.splice(parked, 1);
+      this.mesh.remove(vehicle);
+    }
+    const live = this.live.indexOf(vehicle);
+    if (live >= 0) this.live.splice(live, 1);
+    vehicle.dispose();
+    vehicle.setPose(RETIRED, RETIRED, 0);
+  }
+
+  /** Puts a vehicle at a spot as a live model, whether it was parked, live or retired. */
+  summon(vehicle: Vehicle, x: number, z: number, heading: number) {
+    this.wake(vehicle);
+    if (!this.live.includes(vehicle)) {
+      vehicle.baked = false;
+      this.live.push(vehicle);
+      this.group.add(vehicle.build(true));
+    }
+    vehicle.setPose(x, z, heading);
+  }
+
+  /** Adds a vehicle the player has bought, live and drivable, after every seeded one so their ids stay the same. */
+  adopt(spec: VehicleSpec, paint: string, x: number, z: number, heading: number): Vehicle {
+    const vehicle = new Vehicle(spec, paint);
+    vehicle.setPose(x, z, heading);
+    this.ordered.push(vehicle);
+    this.live.push(vehicle);
+    this.group.add(vehicle.build(true));
+    return vehicle;
+  }
+
   /** Takes every parked vehicle inside the area off the street for good; ones the player has moved stay. */
   clearArea(area: Area) {
     for (const vehicle of [...this.parked]) {
