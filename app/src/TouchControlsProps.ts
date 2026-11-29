@@ -9,6 +9,8 @@ export interface TouchControlsProps {
   leaps: boolean;
   /** Behind the wheel: Brake, held. */
   driving: boolean;
+  /** Behind the wheel with the headlights on, so the Lights toggle shows as active. */
+  headlights: boolean;
   /** Fielding practice with the ball in hand: Throw, held for power. */
   throwing: boolean;
   /** An automatic throw is waiting: a tap on a fielder throws to them, so there is no Throw button. */
