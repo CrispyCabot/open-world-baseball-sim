@@ -543,6 +543,34 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     the crossing, and the vertical power meter beside the zone on the -X side
     (the right as the camera sees it), filling bottom to top from green to
     gold, all on top of everything. There is no DOM power meter.
+  - Swing snapshot: every swing at a pitch in flight (in the window or not)
+    freezes a `SwingSnapshot` (`game/batting/SwingSnapshot.ts`) at its contact
+    frame in `tryContact`, built by `plateSnapshot` from the same input
+    `batContact` gets: the ball and the sweet spot on the contact plane, the bat
+    outline from its `BatShape`, the power, the timing, `TIMING_WINDOW` and
+    `PERFECT_TIMING` (0.02 s, swing.ts) and whether it made contact. A swing
+    with no pitch in flight (between pitches, in the windup) or a second swing
+    at a pitch already hit takes none. `BattingPractice.snapshot` keeps the last
+    one until the next swing and drops it when the player leaves the stance;
+    `BallparkHud.swing` carries it. Snapshot coordinates are what the catcher
+    sees: x to the right on screen (the negative of field x), y up, metres;
+    `frame` is the area the diagram shows and `zone` the strike zone or null.
+    `nextSwingId` (`game/batting/swingId.ts`) numbers every swing in any mode,
+    so the panel can tell a new one from the last.
+  - `ui/SwingSnapshotPanel.tsx` draws one snapshot at the right edge, for any
+    batting mode: an SVG of the frame (zone outline, the bat's handle and
+    barrel, a gold tick at the sweet spot, the ball clamped inside the frame),
+    a power bar (hidden when `power` is null), and a timing gauge from early to
+    late over twice the window with the window and the perfect band marked,
+    the call (Perfect within `perfect`, Early or Late within `window`, else Too
+    early or Too late) and the miss in ms. It stays until the next swing and
+    replays a short slide-in when the id changes. `App` shows it whenever
+    `park.swing` or `training.swing` is set, below the minimap (top 236 px, 188
+    on narrow screens) or at the top when the minimap is off. On screens under
+    500 px tall (phones in landscape) it turns into a compact row and the
+    minimap shrinks to 96 px while it shows (`game__map--beside-swing`), so both
+    fit above the touch buttons. A new batting mode shows it by filling a
+    `SwingSnapshot` (or reusing `plateSnapshot`) and passing it to the panel.
   - `flight.ts` works out the whole path at contact (gravity, drag with
     C_D 0.35, Magnus lift from the spin, bounces, rolling, the fence from
     `fenceReach`, the side fences and the backstop) and classifies it as a
@@ -1110,6 +1138,10 @@ Sandbox tab). A new rule goes on that interface.
   `BenchPress` (Strength, 8 reps stopping a needle in a narrowing band),
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
+  Each cage swing also takes a `SwingSnapshot` in the cage's own -1..1 units
+  (no zone, a round bat, no power, the set's timing window and 0.03 s
+  perfect), which `Training` keeps between sets until the next swing or
+  stepping off and passes as `TrainingHud.swing` to the same snapshot panel.
   E, or moving after 0.5 s, steps off at the exit. After a set ends, Swing
   waits 1.5 s (`REST`) before starting the next, so fast clicking can't run
   straight into another set.

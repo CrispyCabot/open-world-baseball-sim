@@ -1,6 +1,7 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from '../Avatar.js';
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { batSizeFactor } from '../stats/effects.js';
 import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
@@ -13,6 +14,7 @@ import type { HitResult } from './HitResult.js';
 import type { Pitch } from './Pitch.js';
 import { PITCHES, PITCH_STEP, pathAt, pitchFromMound } from './pitching.js';
 import { PlayerSwing, swingAtPitch } from './PlayerSwing.js';
+import { plateSnapshot } from './plateSnapshot.js';
 import { StrikeZoneView } from './StrikeZoneView.js';
 
 const WINDUP_TIME = 1.1;
@@ -50,6 +52,8 @@ export class BattingPractice {
   callId = 0;
   homeRunFeet: number | null = null;
   homeRunId = 0;
+  /** The last swing at a pitch while in the stance, kept until the next one. */
+  snapshot: SwingSnapshot | null = null;
   private level = DEFAULT_DIFFICULTY;
   /** The batter's stats: Strength speeds the bat, Contact grows it; call fitBat after changing them. */
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
@@ -154,6 +158,7 @@ export class BattingPractice {
   /** batting is true while the player stands in the box with the bat; swinging is the held swing button. */
   update(dt: number, batting: boolean, swinging: boolean): BatPose {
     this.clock += dt;
+    if (!batting) this.snapshot = null;
     this.fireworks.update(dt);
     this.zone.setVisible(batting);
     this.zone.setAim(this.swing.aimPoint);
@@ -178,8 +183,11 @@ export class BattingPractice {
   /** squareAt is when the bat came through square; the ball's state at the contact plane decides the rest. */
   private tryContact(squareAt: number, aim: THREE.Vector2, power: number) {
     const { pitch } = this;
-    if (this.phase !== 'pitch' || !pitch || this.hitPitch) return;
-    const met = swingAtPitch(pitch, squareAt - (this.phaseAt + pitch.crossAt), aim, power, this.stats.strength, this.shape);
+    if (this.phase !== 'pitch' || !pitch || this.hitPitch || !Number.isFinite(pitch.crossAt)) return;
+    const timing = squareAt - (this.phaseAt + pitch.crossAt);
+    const met = swingAtPitch(pitch, timing, aim, power, this.stats.strength, this.shape);
+    const ball = met?.ball ?? pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
+    this.snapshot = plateSnapshot({ ball, aim, timing, power, bat: this.shape }, !!met?.contact);
     if (!met) return;
     this.swung = true;
     if (!met.contact) return;

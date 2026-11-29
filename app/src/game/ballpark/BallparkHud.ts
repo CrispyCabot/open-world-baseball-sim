@@ -1,3 +1,4 @@
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import type { BoardOption } from './BoardOption.js';
 import type { PracticeGameHud } from '../practiceGame/PracticeGameHud.js';
 import type { PitchingHud } from './pitching/PitchingHud.js';
@@ -14,6 +15,8 @@ export interface BallparkHud {
   /** Whole seconds of paid practice left, or null when practice is free or none is paid for. */
   timeLeft: number | null;
   batting: boolean;
+  /** The last swing in batting practice, for the snapshot panel. */
+  swing: SwingSnapshot | null;
   call: string;
   callId: number;
   homeRunFeet: number | null;
