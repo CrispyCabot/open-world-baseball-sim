@@ -4,6 +4,7 @@ import type { ColliderGrid } from '../ColliderGrid.js';
 import { dentDepth, dentRadius, FIRE_AT, HARMLESS_DV, HEAVY_SMOKE_AT, impactDamage, MAX_DAMAGE, SMOKE_AT } from '../vehicles/damage.js';
 import type { Drive } from '../vehicles/Drive.js';
 import type { Vehicle } from '../vehicles/Vehicle.js';
+import { VehicleGrid } from '../vehicles/VehicleGrid.js';
 import type { VehicleSpec } from '../vehicles/VehicleSpec.js';
 import type { VehicleWorld } from '../vehicles/VehicleWorld.js';
 import { Collisions } from './Collisions.js';
@@ -50,6 +51,7 @@ export class Crashes {
   private readonly collisions: Collisions;
   private readonly effects = new Effects();
   private readonly movers: Vehicle[] = [];
+  private readonly grid = new VehicleGrid(16);
   private readonly spot = new THREE.Vector3();
   private readonly flow = new THREE.Vector2();
 
@@ -74,9 +76,12 @@ export class Crashes {
     const { movers, collisions } = this;
     collisions.begin();
     movers.length = 0;
+    this.grid.clear();
     let fastest = 0;
     const piloted = (vehicle: Vehicle) => pilots.find((pilot) => pilot.vehicle === vehicle) ?? null;
     for (const vehicle of everyone) {
+      vehicle.bumped = false;
+      this.grid.add(vehicle);
       if (vehicle !== driven && !vehicle.cruising && !vehicle.moving && !piloted(vehicle)) continue;
       movers.push(vehicle);
       fastest = Math.max(fastest, Math.abs(vehicle.speed) + Math.abs(vehicle.slip) + Math.abs(vehicle.spin) * vehicle.reach);
@@ -85,6 +90,7 @@ export class Crashes {
     for (const pilot of pilots) fastest = Math.max(fastest, Math.abs(pilot.vehicle.speed) + pilot.vehicle.spec.acceleration * dt);
     const steps = THREE.MathUtils.clamp(Math.ceil((fastest * dt) / MAX_STEP), 1, MAX_SUBSTEPS);
     const h = dt / steps;
+    const pad = 2 * fastest * dt + 1;
     let seen = 0;
     for (let step = 0; step < steps; step++) {
       for (const vehicle of movers) {
@@ -93,7 +99,7 @@ export class Crashes {
         else if (pilot && !vehicle.wrecked) vehicle.drive(h, pilot.control, world);
         else if (!vehicle.cruising) vehicle.coast(h, world);
       }
-      collisions.resolve(movers, everyone);
+      collisions.resolve(movers, this.grid, pad);
       for (; seen < collisions.count; seen++) {
         const hit = collisions.impacts[seen]?.vehicle;
         if (hit && !movers.includes(hit)) movers.push(hit);

@@ -76,8 +76,9 @@ export class RestockTrucks {
     return true;
   }
 
-  update(dt: number, obstacles: readonly THREE.Vector2[]) {
-    for (const run of [...this.runs]) this.step(run, dt, obstacles);
+  /** A truck stuck behind obstacles for a while drives on regardless, but it waits for traffic, which always moves on. */
+  update(dt: number, obstacles: readonly THREE.Vector2[], traffic: readonly THREE.Vector2[]) {
+    for (const run of [...this.runs]) this.step(run, dt, obstacles, traffic);
   }
 
   private blocked(run: Run, obstacles: readonly THREE.Vector2[]): boolean {
@@ -93,7 +94,7 @@ export class RestockTrucks {
     });
   }
 
-  private step(run: Run, dt: number, obstacles: readonly THREE.Vector2[]) {
+  private step(run: Run, dt: number, obstacles: readonly THREE.Vector2[], traffic: readonly THREE.Vector2[]) {
     const { vehicle } = run;
     if (vehicle.jolt > KNOCK_DV || vehicle.wrecked || vehicle.burning) {
       if (!run.done) this.finish(run);
@@ -120,7 +121,7 @@ export class RestockTrucks {
       return;
     }
     run.waited = this.blocked(run, obstacles) ? run.waited + dt : 0;
-    const wait = run.waited > 0 && run.waited < WAIT_LIMIT;
+    const wait = (run.waited > 0 && run.waited < WAIT_LIMIT) || this.blocked(run, traffic);
     const desired = wait ? 0 : stopping ? Math.min(CRUISE, Math.sqrt(2 * 3 * Math.max(0, left - 0.3))) : CRUISE;
     run.speed += Math.sign(desired - run.speed) * Math.min(Math.abs(desired - run.speed), (wait ? 14 : 4) * dt);
     let travel = run.speed * dt;
