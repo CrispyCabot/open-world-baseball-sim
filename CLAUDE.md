@@ -401,6 +401,53 @@ a vehicle, so driving and crashes behave exactly as without sound.
 - Loop budget: at most the engine, squeal, boost, traffic, fire and two sirens,
   so a chase at its worst holds 7 of the 10 loop slots; usually 2 or 3.
 
+### City and on-foot sounds (`sounds/city.ts`)
+
+Every name starts `city.`. Nothing here changes game logic or timing: the
+listeners only read state that already exists.
+- On foot (`onFoot/Footfalls.ts`, from `Game.listen` after the crowd updates):
+  `city.step.pavement|grass|dirt|floor` on each half of the avatar's walk cycle
+  (`Avatar.footfalls`, its phase over pi) while on the ground, louder running
+  and quiet crouched, at least 0.14 s apart. The surface is `onFoot/surface.ts`
+  (`surfaceAt`): floor indoors, pavement on kerbs and roads, the park's lawn as
+  grass and its paths and ring as dirt, the fountain's stone as pavement, the
+  ballpark lot's infield as dirt and its outfield as grass, grass outside the
+  city. Take-off plays `city.jump` (upward speed over 3.8, a jump) or
+  `city.dive`; a landing after a fall faster than 3.2 m/s plays `city.land`,
+  scaled by the fall, and a dive's landing `city.slide`. Toggling crouch plays
+  `city.crouch`; after 3 s of sprinting `city.breath` breathes every 0.8 s.
+- Doors and ambience (`city/CityAmbience.ts`, the same call): crossing a
+  building's threshold (`Downtown.doorway`, or the ballpark's shelter) plays
+  `city.door` for shops, homes, the gym, cages, police and ballpark, plus
+  `city.bell` for the store, car store, pizza and sketchy shops. Loops:
+  `city.ambience.traffic` and `wind` and birds (`city.ambience.bird`, random
+  chirps around you, more by the park) by day, `city.ambience.crickets` and an
+  occasional `city.ambience.owl` by night (`Daylight.darkness`); indoors they
+  fall and dull while `city.ambience.room` comes up. `city.ambience.fountain`
+  sits at the park's centre, `city.ambience.stadium` hums by the stands when no
+  game is on, and `city.pizza.oven` sits behind the pizza counter.
+- Shops (`stores/Downtown.ts`): `city.register` when a shelf buy takes money
+  (the counter screens keep only `ui.purchase`), `city.grab` on shoplifting a
+  shelf, `city.restock` when a truck's delivery lands (and `city.crate` per
+  crate in `streets/RestockTrucks.ts`), `city.pizza.doorbell` on a delivery,
+  `city.elevator` (ui bus) when the lift changes floor.
+- Homes: `city.garage.move` and `city.garage.stop` (`homes/GarageDoor.ts`).
+- Ballpark: `city.plot.sold` at the plot's sign (`BallparkManagement`).
+- Training (`training/TrainingSounds.ts`, from `Training.update`): the bench's
+  `city.training.press` per rep, `clank` as the bar comes down and `rack` at
+  the end; the treadmill's `city.training.belt` loop; the cage's
+  `city.cage.machine`, `swing`, `crack` (louder for better contact) and `net`
+  for a ball not hit.
+- Paused screens (ui bus, from `Game`): `city.barber.trim` when the barber
+  preview changes cut, `city.barber.clippers` on buying it, `city.map.pin` and
+  `city.map.unpin` on setting and clearing a waypoint, `city.map.arrive` on
+  arriving.
+Outdoors by day only the traffic and wind beds hold nodes (a loop at volume 0
+or out of range holds none), and the fountain, stadium, oven and belt only
+close by, so with a chase's 7 vehicle loops the 10-loop cap still holds.
+`city.ambience.traffic` is the city's distant hum; `vehicles.traffic` is the
+moving cars near you.
+
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
 - `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,
@@ -1197,6 +1244,11 @@ itself is plain data.
     standing a little in front of the landing catches it at the chest; and as
     the ball lands, a fielder whose body (0.4 m, or the dive's segment at
     0.45 m) touches the circle has caught it.
+  - Off the bat: no fielder can catch the batted ball in its first `OFF_THE_BAT`
+    (0.3 s), and `Defence`'s chase plan and pitching practice's imagined
+    defence skip that stretch of the path too, so a foul tip or a foul straight
+    back past the crouched catcher is a dead foul, never a foul out; a real
+    pop-up behind the plate is still caught on its way down.
   - The umpire: a catch of the batted ball before its first bounce, whatever
     its launch (a low liner is classed `ground`), is on the fly: it outs the batter, lifts forces and makes a
     runner off their bag `mustReturn`; the ball held within 1.9 m
@@ -1316,7 +1368,7 @@ through the fielding controllers, so either can later be a bot or the player.
   free swinger with a slow bat to a patient hitter who squares it up.
 - `defence.ts` `judgeBattedBall` flies the batted ball (`flyBall`, the live
   field shape) against an imagined nine-man defence: caught in the air (a
-  foul only on a pop-up), thrown out at first against a 4.1 s runner, an
+  foul only on a pop-up, and never in its first `OFF_THE_BAT`), thrown out at first against a 4.1 s runner, an
   infield single, or a single, double or triple by where and when an
   outfielder gets to it; over the fence is a home run. The infielders stand at
   the live `spotFor` spots and the runner's times scale with `INFIELD_SCALE`.

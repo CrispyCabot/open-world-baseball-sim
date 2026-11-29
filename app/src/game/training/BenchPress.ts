@@ -48,6 +48,16 @@ export class BenchPress implements MiniGame {
     return this.total / REPS;
   }
 
+  /** Reps pressed so far this set. */
+  get reps(): number {
+    return this.rep;
+  }
+
+  /** True while a rep's bar is on its way up and back down. */
+  get lifting(): boolean {
+    return this.liftAt !== null;
+  }
+
   get pose(): number {
     if (this.liftAt === null) return 0.04 * Math.sin(this.clock * 9);
     return this.liftTo * Math.sin((Math.PI * (this.clock - this.liftAt)) / REP_TIME);

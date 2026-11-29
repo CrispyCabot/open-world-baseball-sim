@@ -39,6 +39,7 @@ import type { ManagementAction } from './ballpark/management/ManagementAction.js
 import type { ManagementView } from './ballpark/management/ManagementView.js';
 import type { PlotSale } from './ballpark/management/PlotSale.js';
 import { CameraRig } from './CameraRig.js';
+import { CityAmbience } from './city/CityAmbience.js';
 import { CityHost } from './CityHost.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
@@ -57,6 +58,8 @@ import type { Destination } from './navigation/Destination.js';
 import { Navigation } from './navigation/Navigation.js';
 import { RouteGuide } from './navigation/RouteGuide.js';
 import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
+import { Footfalls } from './onFoot/Footfalls.js';
+import { surfaceAt } from './onFoot/surface.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
 import { Daylight } from './Daylight.js';
@@ -161,6 +164,10 @@ export class Game extends CityHost {
   private readonly crowd = new Crowd();
   private readonly concessions = new ConcessionStands(this.economy);
   private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
+  private readonly ambience = new CityAmbience(this.downtown.ovenSpot);
+  private readonly footfalls = new Footfalls();
+  /** The hair and facial hair last shown at the barber's mirror, so only a new cut buzzes the clippers. */
+  private shownCut: string | null = null;
   private readonly crime = new Crime(
     this.downtown.registry,
     this.economy,
@@ -258,7 +265,10 @@ export class Game extends CityHost {
     this.scouting.onOffer = () => this.onScout();
     this.schedule.seasonLabel = (slot) => this.team.label(slot);
     this.refreshPins();
-    this.navigation.onArrive((destination) => this.onArrive(destination));
+    this.navigation.onArrive((destination) => {
+      audio.play('city.map.arrive');
+      this.onArrive(destination);
+    });
 
     this.player = new Player(this.city.spawn);
     this.player.heading = 0;
@@ -477,6 +487,17 @@ export class Game extends CityHost {
     daylight.shelter(this.downtown.indoors(at) || this.stadium.sheltered(at), dt);
   }
 
+  /** Footsteps and the city's background, from where the player is and what they are doing. */
+  private listen(dt: number, gameOn: boolean) {
+    const { driving, player } = this;
+    const { position } = player;
+    const at = driving ? this.shelterAt.set(driving.x, driving.y + 1, driving.z) : position;
+    const doorway = this.downtown.doorway(at) ?? (this.stadium.sheltered(at) ? 'ballpark' : null);
+    const walking = !driving && !this.crime.frozen && this.avatar.root.visible;
+    this.footfalls.update(dt, player, this.avatar.footfalls, this.avatar.pace, surfaceAt(position.x, position.z, position.y, doorway !== null), walking);
+    this.ambience.update(dt, { x: at.x, z: at.z, darkness: this.daylight.darkness, doorway, driving: !!driving, gameOn, stands: this.stadium.currentTier !== 'sandlot' });
+  }
+
   /** Lights the world for the clock's time; the auto lights upgrade follows dusk and dawn from here. */
   private applyTime() {
     this.daylight.update(this.clock.secondsOfDay, this.player.position, this.camera.position);
@@ -545,9 +566,11 @@ export class Game extends CityHost {
   setWaypoint(x: number, z: number, label = 'Waypoint') {
     this.syncRoads();
     this.navigation.setDestination({ x, z, label, source: 'waypoint' });
+    audio.play('city.map.pin');
   }
 
   clearWaypoint() {
+    if (this.navigation.destination) audio.play('city.map.unpin');
     this.navigation.clear();
   }
 
@@ -772,6 +795,7 @@ export class Game extends CityHost {
     this.crime.close();
     this.downtown.close();
     this.avatar.setAppearance(this.appearance);
+    this.shownCut = null;
   }
 
   /** The player's look as saved, for the barber's editor to start from. */
@@ -782,7 +806,11 @@ export class Game extends CityHost {
   /** Shows a look on the player's figure without paying for it; closing the store puts the saved look back. */
   previewLook(look: Appearance) {
     if (this.downtown.barberHeading() === null) return;
-    this.avatar.setAppearance(appearanceSchema.parse(look));
+    const next = appearanceSchema.parse(look);
+    const cut = `${next.hairStyle}:${next.facialHair}`;
+    if (cut !== (this.shownCut ?? `${this.appearance.hairStyle}:${this.appearance.facialHair}`)) audio.play('city.barber.trim');
+    this.shownCut = cut;
+    this.avatar.setAppearance(next);
   }
 
   /** Pays the barber for everything that differs from the saved look and keeps it. */
@@ -794,6 +822,7 @@ export class Game extends CityHost {
     if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for this look`, close: false };
     this.appearance = next;
     this.avatar.setAppearance(next);
+    audio.play('city.barber.clippers');
     this.ballpark.announce(`New look for ${formatMoney(price)}`);
     return { note: '', close: true };
   }
@@ -921,6 +950,7 @@ export class Game extends CityHost {
       this.crowd.follow(hud.game);
     }
     this.crowd.update(dt);
+    this.listen(dt, !!hud.game);
     if (hud.homeRunId !== this.lastHomeRun) {
       this.lastHomeRun = hud.homeRunId;
       this.stats.homeRuns++;
