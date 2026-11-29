@@ -128,3 +128,20 @@ export function plotSignTexture(canvas: HTMLCanvasElement, lines: [string, strin
   ctx.fillStyle = tone;
   ctx.fillText(lines[3], canvas.width / 2, 222, canvas.width - 30);
 }
+
+/** One diamond of chain-link wire on a clear background, to repeat across a fence panel. */
+export function chainLinkTexture(): THREE.CanvasTexture {
+  const texture = canvasTexture(64, 64, (ctx) => {
+    ctx.strokeStyle = 'rgba(205, 210, 214, 1)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-4, -4);
+    ctx.lineTo(68, 68);
+    ctx.moveTo(68, -4);
+    ctx.lineTo(-4, 68);
+    ctx.stroke();
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}

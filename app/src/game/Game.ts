@@ -1,4 +1,4 @@
-import { DEFAULT_PLAYER_STATS, MAX_STAT, MIN_STAT, SNAPSHOT_VERSION, type PlayerStats, type Snapshot, type Stat } from '@owbs/shared';
+import { DEFAULT_PLAYER_STATS, MAX_STAT, MIN_STAT, PROPERTY_PRICES, SNAPSHOT_VERSION, formatMoney, type PlayerStats, type Snapshot, type Stat } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
@@ -16,7 +16,12 @@ import { Economy } from './Economy.js';
 import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
+import { BALLPARK_LOT, PARK_BLOCK, PLAZA_BLOCK, blockCenter } from './layout.js';
+import type { CityLayout } from './CityLayout.js';
 import { Minimap } from './Minimap.js';
+import type { Destination } from './navigation/Destination.js';
+import { Navigation } from './navigation/Navigation.js';
+import { RouteGuide } from './navigation/RouteGuide.js';
 import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
@@ -30,6 +35,9 @@ import { rearReach } from './vehicles/kinds.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
+import type { PointOfInterest } from './worldmap/PointOfInterest.js';
+import type { WorldMapState } from './worldmap/WorldMapState.js';
+import { BOARD, HOME } from './ballpark/field.js';
 
 const EXIT_SPEED = 4;
 const MAP_RANGE = 70;
@@ -51,6 +59,9 @@ export class Game {
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
   onTraining: (hud: TrainingHud) => void = () => {};
+  onArrive: (destination: Destination) => void = () => {};
+  /** Routes to one destination at a time; anything can set one, and onArrive tells whoever set it. */
+  readonly navigation = new Navigation();
   /** While paused the world stands still and only redraws. */
   paused = true;
   readonly economy = new Economy();
@@ -73,6 +84,10 @@ export class Game {
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap);
+  private readonly guide = new RouteGuide();
+  private roadsRevision = -1;
+  /** True while the full-screen city map covers the world, which is then not drawn at all. */
+  private mapOpen = false;
   private readonly skids = new SkidMarks();
   private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
   private readonly everyone: Vehicle[] = [];
@@ -116,6 +131,7 @@ export class Game {
     this.ballpark.setObstacles((point) => this.grid.near(point.x, point.z, 0.5).some((box) => box.containsPoint(point)));
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
+    this.navigation.onArrive((destination) => this.onArrive(destination));
 
     this.player = new Player(this.city.spawn);
     this.player.heading = 0;
@@ -126,7 +142,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group);
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group);
     this.setNight(false);
     if (options.snapshot) this.restore(options.snapshot);
 
@@ -273,6 +289,73 @@ export class Game {
     this.crashes.resize(this.renderer.getDrawingBufferSize(this.buffer).y, fov);
   }
 
+  /** The open map is a menu: nothing in the world takes input, and the world is not drawn under it. */
+  setMapOpen(open: boolean) {
+    this.mapOpen = open;
+  }
+
+  /** The city as the maps draw it. */
+  mapLayout(): CityLayout {
+    this.syncRoads();
+    return this.minimap.layout;
+  }
+
+  /** Where everything is for the full-screen map. */
+  mapState(): WorldMapState {
+    const driving = this.driving;
+    const { navigation } = this;
+    return {
+      player: {
+        x: driving ? driving.x : this.player.position.x,
+        z: driving ? driving.z : this.player.position.z,
+        heading: driving ? driving.heading : this.player.heading,
+      },
+      vehicle: driving ? driving.rects.map((rect) => ({ ...rect })) : null,
+      points: this.mapPoints(),
+      destination: navigation.destination,
+      route: navigation.route ? navigation.progress : null,
+      remaining: navigation.remaining(),
+    };
+  }
+
+  /** Sets the player's own waypoint, replacing any destination. */
+  setWaypoint(x: number, z: number, label = 'Waypoint') {
+    this.syncRoads();
+    this.navigation.setDestination({ x, z, label, source: 'waypoint' });
+  }
+
+  clearWaypoint() {
+    this.navigation.clear();
+  }
+
+  private mapPoints(): PointOfInterest[] {
+    const owned = this.economy.owns('ballpark');
+    const { x0, x1, z0, z1 } = BALLPARK_LOT;
+    return [
+      { id: 'park', kind: 'park', label: 'Park', x: blockCenter(PARK_BLOCK.i), z: blockCenter(PARK_BLOCK.j) },
+      { id: 'plaza', kind: 'plaza', label: 'Plaza', x: blockCenter(PLAZA_BLOCK.i), z: blockCenter(PLAZA_BLOCK.j) },
+      {
+        id: 'ballpark',
+        kind: 'ballpark',
+        label: 'Ballpark',
+        detail: owned ? 'Owned' : `For sale, ${formatMoney(PROPERTY_PRICES.ballpark)}`,
+        x: (x0 + x1) / 2,
+        z: (z0 + z1) / 2,
+        owned,
+      },
+      { id: 'board', kind: 'board', label: 'Ballpark board', detail: 'Practice and management', x: HOME.x + BOARD.x, z: HOME.z + BOARD.z },
+      ...this.stadium.mapPoints(),
+    ];
+  }
+
+  /** Closes the roads the ballpark has grown over whenever the city map is redrawn. */
+  private syncRoads() {
+    const layout = this.minimap.layout;
+    if (layout.revision === this.roadsRevision) return;
+    this.roadsRevision = layout.revision;
+    this.navigation.setBlocked(layout.lots);
+  }
+
   /** Where to draw the minimap, or null while it is hidden. */
   setMinimap(canvas: HTMLCanvasElement | null) {
     this.minimap.attach(canvas);
@@ -316,7 +399,7 @@ export class Game {
 
   /** The one place that decides what the controls mean this frame; jump and dive follow from it. */
   private controlContext(): ControlContext {
-    if (this.paused) return 'menu';
+    if (this.paused || this.mapOpen) return 'menu';
     if (this.driving) return 'driving';
     if (this.training.active) return 'training';
     return this.ballpark.context ?? 'onFoot';
@@ -326,7 +409,7 @@ export class Game {
     this.context = this.controlContext();
     this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
-      this.renderer.render(this.scene, this.camera);
+      if (!this.mapOpen) this.renderer.render(this.scene, this.camera);
       this.emitStatus();
       return;
     }
@@ -358,6 +441,10 @@ export class Game {
     this.shakeCamera();
 
     const { position } = this.player;
+    const traveller = this.driving ?? position;
+    this.syncRoads();
+    this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
+    this.guide.update(this.navigation);
     this.sky.position.copy(this.camera.position);
     this.sun.position.copy(position).add(SUN_OFFSET);
     this.sun.target.position.copy(position);
@@ -371,6 +458,7 @@ export class Game {
       driving ? DRIVING_MAP_RANGE : MAP_RANGE,
       this.everyone,
       driving,
+      this.navigation.route ? this.navigation.progress : null,
     );
 
     const hud = this.ballpark.hud();
@@ -403,8 +491,9 @@ export class Game {
       boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
       boosting: !!driving?.boosting,
       leaps: leapsIn(this.context),
+      route: this.navigation.destination ? { label: this.navigation.destination.label, metres: Math.round(this.navigation.remaining() / 10) * 10 } : null,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.route?.label}:${status.route?.metres}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
