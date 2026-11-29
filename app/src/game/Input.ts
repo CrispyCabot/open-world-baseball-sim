@@ -14,6 +14,7 @@ export class Input {
   private pick: { x: number; y: number } | null = null;
   private touchMove = { x: 0, y: 0 };
   private enabled = true;
+  private leaps = true;
   /** Set while the controls menu waits for a key to bind; it receives the next key instead of the game. */
   capture: ((code: string) => void) | null = null;
   touchSprint = false;
@@ -80,6 +81,14 @@ export class Input {
     return this.touchCrouch || this.down('crouch');
   }
 
+  /** Jump and dive work only where the control context leaves them on; elsewhere their presses are dropped. */
+  setLeaps(on: boolean) {
+    this.leaps = on;
+    if (on) return;
+    this.jumpAt = -Infinity;
+    this.dive = false;
+  }
+
   /** A press counts for a short window so a jump just before landing still fires. */
   takeJump(now: number, window: number): boolean {
     if (now - this.jumpAt > window) return false;
@@ -142,7 +151,7 @@ export class Input {
   }
 
   pressDive() {
-    this.dive = true;
+    if (this.leaps) this.dive = true;
   }
 
   /** A tap on the screen at (x, y) in -1..1 device coordinates, up positive, for picking something in the world. */
@@ -157,7 +166,7 @@ export class Input {
   }
 
   pressJump() {
-    this.jumpAt = performance.now() / 1000;
+    if (this.leaps) this.jumpAt = performance.now() / 1000;
   }
 
   addLook(x: number, y: number) {
