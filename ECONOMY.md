@@ -23,7 +23,7 @@ championship (see Team and seasons below); Sandbox buys tiers freely.
 | College | $50,000 | High School |
 | Minor Leagues | $90,000 | College, both centre field plots |
 | Major Leagues | $140,000 | Minor Leagues, both west plots and both east plots |
-| Space Leagues | $185,000 | Major Leagues, both far east plots, both outfield corner plots and both deep centre plots |
+| Space Leagues | $185,000 | Major Leagues, both far east plots, both outfield corner plots, both deep centre plots and both deep corner plots |
 
 | Plot | Cost | Needed for |
 | --- | --- | --- |
@@ -39,6 +39,8 @@ championship (see Team and seasons below); Sandbox buys tiers freely.
 | Outfield corner plot, east block | $45,000 | Space Leagues |
 | Deep centre plot, west block | $50,000 | Space Leagues |
 | Deep centre plot, east block | $50,000 | Space Leagues |
+| Deep corner plot, west block | $55,000 | Space Leagues |
+| Deep corner plot, east block | $55,000 | Space Leagues |
 
 | Facility | Cost | What you get |
 | --- | --- | --- |
