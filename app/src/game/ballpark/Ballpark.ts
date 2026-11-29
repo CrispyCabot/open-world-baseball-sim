@@ -168,6 +168,11 @@ export class Ballpark {
     return this.game.active && !this.game.over;
   }
 
+  /** True while the game on (or just over) is one of the team's season games. */
+  get seasonGame(): boolean {
+    return this.game.active && this.game.seasonal;
+  }
+
   /** Starts the team's next season game with the player at a position; false when there is none to start. */
   playSeasonGame(position: (typeof PLAYABLE)[number]): boolean {
     const setup = this.team?.begin();

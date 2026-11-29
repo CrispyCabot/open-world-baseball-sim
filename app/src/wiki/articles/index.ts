@@ -4,6 +4,7 @@ import { ballparkArticle } from './ballpark.js';
 import { barbershopArticle } from './barbershop.js';
 import { battingArticle } from './batting.js';
 import { cityArticle } from './city.js';
+import { concessionsArticle } from './concessions.js';
 import { controlsArticle } from './controls.js';
 import { crashesArticle } from './crashes.js';
 import { dayNightArticle } from './dayNight.js';
@@ -49,6 +50,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   managementArticle,
   teamArticle,
   seasonsArticle,
+  concessionsArticle,
   battingArticle,
   fieldingArticle,
   pitchingArticle,

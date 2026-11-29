@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema } from './appearance.js';
+import { concessionsStateSchema } from './concessionsState.js';
 import { DRILLS, PROPERTIES, SPECIAL_CARS } from './economy.js';
 import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { homesStateSchema } from './homes.js';
@@ -127,6 +128,7 @@ export const snapshotSchema = z.object({
   homes: homesStateSchema.prefault({}),
   /** The team that came with the ballpark; saves from before teams get a starter team when they own the ballpark. */
   team: teamStateSchema.optional(),
+  concessions: concessionsStateSchema.prefault({}),
   appearance: appearanceSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),

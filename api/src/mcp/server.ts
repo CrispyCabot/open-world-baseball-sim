@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  CONCESSION_LEVELS,
+  CONCESSION_MENU,
   DEFAULT_DIFFICULTY,
   DEFAULT_PLAYER_STATS,
   CAR_STATS,
@@ -94,6 +96,22 @@ function describeProfile(p: Profile) {
     cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
     homes: (snapshot.homes?.owned ?? []).map((home) => ({ level: HOME_TIER_SPECS[home.tier].name, spent: formatMoney(home.spent) })),
     pizzaJob: { hired: snapshot.stores?.job.hired ?? false, deliveries: snapshot.stores?.job.deliveries ?? 0 },
+    concessionStands: (snapshot.concessions?.stands ?? []).map((stand) => ({
+      spot: stand.id,
+      level: CONCESSION_LEVELS.names[stand.level] ?? '',
+      menu: stand.menu.map((item) => CONCESSION_MENU[item].name),
+      cash: formatMoney(stand.cash),
+      takings: formatMoney(stand.revenue),
+    })),
+    team: snapshot.team
+      ? {
+          name: snapshot.team.roster.name,
+          players: snapshot.team.roster.players.map((player) => ({ name: player.name, position: player.position, level: player.level })),
+          seasonsStarted: snapshot.team.seasons,
+          championships: snapshot.team.championships.map((tier) => TIER_NAMES[tier]),
+          seasonInProgress: snapshot.team.season !== null && snapshot.team.season.champion === null,
+        }
+      : null,
     appearance: snapshot.appearance ?? null,
   };
 }
@@ -133,7 +151,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: its game mode (Sandbox or Standard), its city (the classic map, or a random map and the seed that lays it out), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the ballpark's concession stands with their level, menu, cash and takings, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },
