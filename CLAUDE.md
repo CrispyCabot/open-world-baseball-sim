@@ -2700,7 +2700,8 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   `MAX_POLICE_RESPONSE_SECONDS` (20) at 10 and `loseAfterSeconds` 120 to 30,
   both straight lines rounded to whole seconds. A level up sets
   `Thieving.toast`/`toastId`, which `GameStatus.thievingToast(Id)` carries to
-  App's `game__stat-toast`. Saved as `snapshot.thieving` (`thievingStateSchema`,
+  App's `game__stat-toast`, held in a ref until the mode is `playing` again
+  (a level up from selling usually lands while the shop screen is open). Saved as `snapshot.thieving` (`thievingStateSchema`,
   prefault, so older saves are level 1 with 0 XP).
 - Response delay: `commit` from no stars (with a station) sets
   `Crime.response` to `policeResponseSeconds`. While it runs the stars show

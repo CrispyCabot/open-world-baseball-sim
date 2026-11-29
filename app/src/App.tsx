@@ -302,12 +302,17 @@ export function App() {
   }, [statToastId]);
 
   const thievingToastId = status?.thievingToastId ?? 0;
+  const pendingThieving = useRef('');
   useEffect(() => {
-    if (!thievingToastId || !status) return;
-    setStatToast(status.thievingToast);
+    if (thievingToastId && status) pendingThieving.current = status.thievingToast;
+  }, [thievingToastId]);
+  useEffect(() => {
+    if (mode !== 'playing' || !pendingThieving.current) return;
+    setStatToast(pendingThieving.current);
+    pendingThieving.current = '';
     const timer = window.setTimeout(() => setStatToast(''), 3200);
     return () => window.clearTimeout(timer);
-  }, [thievingToastId]);
+  }, [mode, thievingToastId]);
 
   useEffect(() => {
     if (mode !== 'paused' || (tab !== 'stats' && tab !== 'sandbox') || !game) return;
