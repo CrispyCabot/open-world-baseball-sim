@@ -368,9 +368,18 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     wall's own colour (the cap colour glowing for a `capGlow` tier), each digit
     a quad whose edges sit on the wall line, built in `buildFence`, so it is
     rebuilt with the field on every tier change. It adds no collider.
-    `FieldLook.infield` is `grass` for College, Minor and Major
+    `FieldLook.infield` is `grass` for College, Minor, Major and Space
     Leagues (dirt only on the base paths, cut-outs and mound) and `dirt`
-    for the rest.
+    for the rest; Space adds `edgeGlow`, a glowing line round each cut-out and
+    the mound and down both edges of every base path.
+  - Foul poles (`foulPoles.ts`, `FieldLook.pole`, a `FoulPoleStyle`): each
+    pole stands centred on its foul line, pushed out along the line just far
+    enough to clear the wall (`clearance` tests a circle round it against
+    `fenceReach`), so it follows every `FieldShape`. They grow from a bare 12 m
+    pole (Sandlot) to painted, screen-finned (fin on the fair side, above the
+    fence, facing home), a 25 m pole with a lit lamp top (Major) and a glowing
+    29 m pole with bands and a beacon (Space). Each gets a player collider;
+    ball flight never reads them, so fair, foul and home runs are unchanged.
   - `Ballpark.ts`: the bat (on a rack, carried in the right hand, or set
     down wherever E is pressed). Before dugouts the rack is the field's own by
     home; with dugouts `setRacks` takes each dugout's rack (`BatRack`), one bat
@@ -822,8 +831,19 @@ through the fielding controllers, so either can later be a bot or the player.
   offices stand past the right-centre fence. Every structure sits in foul
   territory or past the fence, clear of the board, bat rack, entrance and the
   fielding drill spots.
-- Dugouts are walk-in: a floor, back and end walls, a roof, a bench and a
-  front rail over the middle half, so the outer quarters are open.
+- Dugouts (`dugouts.ts`) are walk-in: a floor, back and end walls, a roof, a
+  bench and a front rail over the middle half, so the outer quarters are open.
+  `TierLook.dugout` is measured for a 90 ft base path and its centre and
+  stand-off scale with `BASE_PATH`, read at build time. The colliders and the
+  rack spot are the same at every tier; the look comes
+  from `TierLook.dugoutStyle` (`DugoutStyle`): chain-link on posts with a
+  sheet roof and a plank bench (Sandlot), block walls with a pipe rail and a
+  painted HOME (first base side) or VISITORS sign (High School), padded rails
+  over a kick wall, cushioned benches, steps with a painted edge, helmet
+  cubbies and spare bats in the rack (College, Minor), a lit sign and light
+  bars (Major), and a white dugout with a sloped canopy, a glass shield, pod
+  seats, glow strips and a hologram sign (Space). Spare bats are decoration
+  posed at the rack's lean; only the rack's own bat can be picked up.
 - Lights: the scene always holds 4 spot lights (intensity 0 when off), so the
   shader's light count never changes; `applyLights` aims them from the two
   nearest and two farthest towers. Lamp heads use an emissive material and

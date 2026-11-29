@@ -1,8 +1,12 @@
+import type { FoulPoleStyle } from './FoulPoleStyle.js';
+
 /** How the field of play itself is dressed at a stadium tier. */
 export interface FieldLook {
   dirt: string;
   /** A skinned dirt infield, or grass with dirt only on the base paths, round the bases and on the mound. */
   infield: 'dirt' | 'grass';
+  /** Glowing trim round a grass infield's dirt, or null for none. */
+  edgeGlow: string | null;
   fence: string;
   cap: string;
   /** Lights the fence cap and foul poles from inside, or null for plain paint. */
@@ -17,4 +21,5 @@ export interface FieldLook {
   netOpacity: number;
   backstopBase: string;
   post: string;
+  pole: FoulPoleStyle;
 }

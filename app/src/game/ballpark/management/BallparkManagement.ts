@@ -36,12 +36,12 @@ import { HOME, setFieldShape, toField } from '../field.js';
 import {
   FACILITY_BLURBS,
   buildBattingCages,
-  buildDugouts,
   buildExecutiveOffices,
   buildLights,
   buildWeightRoom,
   facilityAllowed,
 } from './facilities.js';
+import { buildDugouts } from './dugouts.js';
 import type { FacilityRow } from './FacilityRow.js';
 import type { LightRig } from './LightRig.js';
 import type { ManagementAction } from './ManagementAction.js';
