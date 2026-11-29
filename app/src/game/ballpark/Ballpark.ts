@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
 import { disposeTree } from '../dispose.js';
 import type { Economy } from '../Economy.js';
+import type { ControlContext } from '../onFoot/ControlContext.js';
 import type { Player } from '../Player.js';
 import type { BallparkHud } from './BallparkHud.js';
 import { BallparkField } from './BallparkField.js';
@@ -135,6 +136,16 @@ export class Ballpark {
   /** True while a fielding attempt or the mound moves the player's body instead of the walking physics. */
   get drivesBody(): boolean {
     return this.fielding.drivesBody || this.pitching.drivesBody;
+  }
+
+  /** The context the ballpark holds the controls in, or null while the player is simply on foot here. */
+  get context(): ControlContext | null {
+    if (this.pitching.drivesBody) return 'pitching';
+    if (this.fielding.aiming) return 'throwing';
+    if (this.fielding.drivesBody) return 'fielding';
+    if (this.batting) return 'batting';
+    if (this.boardOpen) return 'board';
+    return null;
   }
 
   /** The drill running, for the save; batting when none or batting practice is. */
@@ -265,7 +276,6 @@ export class Ballpark {
       homeRunId: practice.homeRunId,
       notice: this.notice,
       noticeId: this.noticeId,
-      fielding: this.fielding.drivesBody,
       throwing: this.fielding.aiming,
       autoThrow: this.fielding.aiming && this.fielding.throwMode === 'automatic',
       ruling: this.pitching.active ? this.pitching.ruling : this.fielding.ruling,
