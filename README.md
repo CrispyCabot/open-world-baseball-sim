@@ -52,8 +52,15 @@ ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices
 and world positions, so saves and plot purchases stay valid when it changes.
 
+G (or the Map chip) opens a full-screen city map you can drag and zoom, with
+the ballpark, its facilities, plots for sale, owned property and other places
+marked. Tap anywhere or on a place to set a waypoint: the route along the
+roads shows on both maps and as chevrons on the road, and the waypoint clears
+itself when you get there. The routing lives in `app/src/game/navigation/` for
+any job that needs to send the player somewhere.
+
 Esc pauses while you play. On any open screen (the pause menu, the board and
-its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
+its Difficulty screen, Ballpark Management, the city map, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 

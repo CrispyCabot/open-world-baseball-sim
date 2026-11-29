@@ -49,7 +49,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,
   so steering, looking and pressing buttons all work at once. Every in-game
-  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Night and Pause chips and
+  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Minimap, Night and Pause chips and
   the board options) acts on `pointerdown`, never `onClick`: mobile browsers
   drop the click of a tap made while another finger is down. Hold buttons
   (Swing, Throw, Brake, Boost) set their flag on down and clear it on up or cancel;
@@ -79,7 +79,7 @@ Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
 everything back to play: the pause menu (any tab), Ballpark Management, the
-board (both screens, through `Game.closeBoard`) and the sign-in screen. On
+city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - The browser eats Esc while the pointer is locked and unlocks instead, so an
@@ -335,7 +335,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
   the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
-  S and W round the rim. M or the Map chip hides it.
+  S and W round the rim. M or the Minimap chip hides it. `paintCity` is that
+  drawing in world metres onto any transform, shared with the city map, and
+  `layout` (`CityLayout`: the tall building boxes, the absorbed lots and a
+  `revision` that bumps on every `redraw`) is what both maps and the road
+  graph are built from. While a destination is set it also strokes the route
+  ahead and pins the destination, pulled in to the rim when it is out of range.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
@@ -463,8 +468,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     run also fires `Fireworks.ts` over the fence and a banner.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
   lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
-  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, N day or night. `dive` has a
-  zod default so controls saved before it existed still parse. Fixed: digits pick on the
+  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
+  zod defaults so controls saved before them still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
   Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake while
@@ -504,6 +509,65 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   context here and returns it, instead of discarding presses itself.
 - `LEAP_HINT` (`{jump} to jump, {dive} to dive`) is the wording every prompt
   uses; the page fills in the bound keys, or Jump and Dive on touch.
+
+## City map and navigation (`app/src/game/worldmap/`, `app/src/game/navigation/`)
+
+- The map key (`map`, G) or the Map chip opens `ui/WorldMapScreen.tsx`: App
+  mode `map`, which pauses the game, releases the pointer lock and calls
+  `Game.setMapOpen`, so `controlContext()` reads `menu` and the paused world
+  is not drawn under it (only the 2D canvas draws while it is open). The same
+  key, Esc (through `escapeRef`, like Ballpark Management) or Close goes back
+  to play and relocks; a refused lock falls back to Click to resume. The key
+  is handled in App's capture `keydown` listener, since `Input` is off while
+  the map is open, and the Click to resume key listener skips it.
+- The screen reads `Game.mapLayout()` once and `Game.mapState()`
+  (`WorldMapState`: player, the driven vehicle's rects, points, destination,
+  route progress, metres left) on open and after each change, and redraws on
+  demand from `drawWorldMap` (vectors every frame: `paintCity`, the route,
+  the vehicle, then icons, labels, the pin and the player's arrow at fixed
+  pixel sizes), so it is sharp at any zoom. Drag pans, wheel or pinch zooms
+  about the pointer (from the whole city fitting the screen to 16 px a
+  metre), + and - zoom about the centre, Recenter goes back to the player. A
+  tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
+  it there with the place's name, elsewhere sets a plain Waypoint inside the
+  wall. Legend toggles each kind on and off for this opening.
+- Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
+  legend name, colour, icon (an SVG path in a 24 box, filled even-odd) and the
+  zoom at which its icon and label show. `Game.mapPoints()` gathers
+  `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
+  board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
+  at its sale sign, for sale or owned, and the weight room, batting cages and
+  executive offices once built). A new kind of place is one entry in
+  `POI_KINDS` and the points that use it; `owned` adds a green badge.
+- `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
+  (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
+  `radius` and `exact`): `setDestination` replaces any destination and plans
+  from where the player was last seen, `clear`, `onArrive(listener)` returns
+  an unsubscribe, `route` (`Route`: the start, the road points at each turn,
+  the destination, with `roadStart` and `roadEnd` marking the off-road legs)
+  and `progress` (`RouteProgress`: the part ahead from the player's spot on it,
+  where its road part starts and ends, and the metres already behind).
+  `Game` calls `update` every frame with the player or the driven vehicle: it
+  arrives within 8 m on foot or 16 m driving of the destination or, unless
+  `exact`, of the road point nearest it, clears itself and calls every
+  listener (App shows "Arrived at ..."); more than 16 m off the route plans
+  again (at most every 0.6 s). `Game.setWaypoint` and `clearWaypoint` are the
+  map's own destination; nothing of it is saved.
+- `roads.ts`: `buildRoadGraph(blocked)` makes a node at every crossing of the
+  road grid (`ROAD_INDICES` both ways, 100) and an edge along each road
+  between neighbours unless it runs through the ballpark lot or a blocked
+  area; `Game.syncRoads` passes the minimap layout's lots whenever its
+  `revision` changes, so the roads a tier absorbs close. `nearestOnRoad`
+  projects a spot onto the nearest open road. `findRoute` runs Dijkstra over
+  (intersection, heading) states with 14 m for a turn and 60 m for a U-turn,
+  so of equal routes the one with fewer turns wins, then keeps only the
+  corners.
+- `RouteGuide` draws it in the world: flat chevrons every 6 m along the road
+  part of the route for 200 m ahead (one `InstancedMesh`, fixed in the world
+  and rebuilt only when `Navigation.revision` changes) and a tall see-through
+  violet beam over the destination with fog off. The route is violet
+  (`ROUTE_COLOUR`, `worldmap/marks.ts`, which also draws the route line and the
+  pin) on every map. The HUD shows the destination and the metres left.
 
 ## Fielding (`app/src/game/ballpark/fielding/`)
 
