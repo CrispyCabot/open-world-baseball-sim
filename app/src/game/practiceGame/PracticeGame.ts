@@ -13,7 +13,7 @@ import type { BattedBall } from '../ballpark/BattedBall.js';
 import type { BatShape } from '../ballpark/BatShape.js';
 import { crowdNoise } from '../ballpark/crowd/CrowdNoise.js';
 import { chargeTime, planPitch } from '../ballpark/difficulty.js';
-import { HOME, STANCE, toWorld } from '../ballpark/field.js';
+import { HOME, ON_DECK, STANCE, inBattersBox, toWorld } from '../ballpark/field.js';
 import { catchZoneFor } from '../ballpark/fielding/CatchCircle.js';
 import { bagPoint, firstBag } from '../ballpark/fielding/diamond.js';
 import { flyBallZone } from '../ballpark/fielding/drills.js';
@@ -36,6 +36,7 @@ import { PITCH_MENU } from '../ballpark/pitching/tuning.js';
 import { PlayerAtBat, STANCE_PROMPT, holdStance } from '../ballpark/PlayerAtBat.js';
 import type { SwingDecision } from '../ballpark/SwingDecision.js';
 import type { BaseRunner } from './BaseRunner.js';
+import { BoxMarker } from './BoxMarker.js';
 import { Defence } from './Defence.js';
 import type { GamePosition } from './GamePosition.js';
 import { GameScore, PLAYER_TEAM, type PitchResult } from './GameScore.js';
@@ -54,7 +55,7 @@ import { castOf, playOver, setUpPlay, simulateHit, type Lineups } from './simula
 import { gameSpot, moundLift } from './spots.js';
 import type { TeamLine } from './TeamLine.js';
 
-type Phase = 'off' | 'sim' | 'ready' | 'set' | 'delivery' | 'windup' | 'pitch' | 'live' | 'after' | 'result' | 'hold' | 'over';
+type Phase = 'off' | 'sim' | 'up' | 'ready' | 'set' | 'delivery' | 'windup' | 'pitch' | 'live' | 'after' | 'result' | 'hold' | 'over';
 type Role = 'fielder' | 'pitcher' | 'batter' | 'runner' | 'watcher';
 
 const READY_TIME = 0.8;
@@ -75,6 +76,10 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th'];
 const BOT_BATTING = 75;
 /** The scoreboards show this many innings at most, the latest ones in extra innings. */
 const SHOWN_INNINGS = 7;
+/** Called up to bat, the player is offered the on-deck circle after this many seconds, or at once from this far away. */
+export const ON_DECK_WAIT = 10;
+export const ON_DECK_FAR = 25;
+const UP_PROMPT = "You're up: walk to the batter's box";
 
 /** The orbit's yaw that looks from behind the player at `from` (field space) toward first base. */
 export function towardFirst(from: THREE.Vector3): number {
@@ -105,6 +110,7 @@ export class PracticeGame {
   private readonly view = new GameView();
   private readonly atBat = new PlayerAtBat(() => chargeTime(this.batLevel));
   private readonly target = new TargetView();
+  private readonly boxMarker = new BoxMarker();
   private readonly pitcher = new PlayerPitcher();
   private readonly bots = new BatterBot();
   private readonly playerBat = createBat();
@@ -137,6 +143,11 @@ export class PracticeGame {
   private posed = false;
   /** The player just went to the bench, so the next free frame moves them to the dugout. */
   private benched = false;
+  /** The player walked into the box for this plate appearance; until then their turn at bat waits in `up`. */
+  private stepped = false;
+  private upPrompt = UP_PROMPT;
+  /** They walked out of the box between pitches, so walking back in counts only once they have left it. */
+  private mustLeaveBox = false;
   /** The player just hit the ball, so the next free frame turns the camera toward first. */
   private outOfTheBox = false;
   private batterUp = '';
@@ -146,7 +157,7 @@ export class PracticeGame {
   constructor() {
     this.group.position.copy(HOME);
     this.target.setVisible(false);
-    this.group.add(this.view.group, this.atBat.group, this.target.group);
+    this.group.add(this.view.group, this.atBat.group, this.target.group, this.boxMarker.group);
   }
 
   setController(controller: PlayerFielder) {
@@ -191,7 +202,7 @@ export class PracticeGame {
    * and so they do on the bases once the ball is hit, as a free runner.
    */
   get drivesBody(): boolean {
-    if (this.phase === 'off' || this.phase === 'hold' || this.phase === 'over' || this.role === 'watcher') return false;
+    if (this.phase === 'off' || this.phase === 'hold' || this.phase === 'up' || this.phase === 'over' || this.role === 'watcher') return false;
     if (this.onTheBases && this.contact) return false;
     if (this.phase === 'sim') return this.role === 'fielder';
     return !this.fielding || this.fielder !== null;
@@ -279,6 +290,8 @@ export class PracticeGame {
     this.queued = null;
     this.turned = false;
     this.benched = false;
+    this.stepped = false;
+    this.mustLeaveBox = false;
     this.view.setVisible(true);
     this.pitcher.reset(true);
     const playing = `You are playing ${POSITION_NAMES[position].toLowerCase()}${this.entire ? ', every pitch' : ''}`;
@@ -301,6 +314,8 @@ export class PracticeGame {
     this.phase = 'off';
     this.play = null;
     this.benched = false;
+    this.stepped = false;
+    this.boxMarker.update(0, false);
     this.view.setVisible(false);
     this.atBat.hide();
     this.atBat.snapshot = null;
@@ -353,14 +368,46 @@ export class PracticeGame {
     if (role !== this.role) {
       this.turned = false;
       this.benched = role === 'watcher';
+      this.stepped = false;
+      if (role === 'batter') this.callUp();
     }
     this.role = role;
-    if (this.queued || this.liveFor(role)) this.setUp();
+    if (role === 'batter' && !this.stepped) this.awaitBatter();
+    else if (this.queued || this.liveFor(role)) this.setUp();
     else {
       this.play = null;
       this.enter('sim');
       this.simAt = this.clock + SIM_PACE;
     }
+  }
+
+  /** The player's turn at bat: the game waits, with the box lit, for them to walk into it as in batting practice. */
+  private callUp() {
+    this.mustLeaveBox = false;
+    this.upPrompt = UP_PROMPT;
+    this.say(`${UP_PROMPT}. Walking in starts your at-bat`);
+    crowdNoise.walkUp();
+  }
+
+  private awaitBatter() {
+    this.play = null;
+    this.queued = null;
+    this.enter('up');
+  }
+
+  /** Walking off between pitches steps out of the box; the at-bat goes on when they walk back in. */
+  private stepOut() {
+    this.stepped = false;
+    this.mustLeaveBox = true;
+    this.upPrompt = 'Step back into the box to bat. End the game at the board';
+    this.awaitBatter();
+  }
+
+  /** After a foul the batter has run off, so they walk back in for the next pitch; still in the box, it goes on at once. */
+  private walkBack() {
+    this.stepped = false;
+    this.mustLeaveBox = false;
+    this.upPrompt = 'Foul ball: walk back into the box';
   }
 
   private setUp() {
@@ -416,8 +463,8 @@ export class PracticeGame {
     this.rule('FINAL');
   }
 
-  /** at is the player's feet in field space, which a free runner follows. */
-  update(dt: number, avatar: Avatar, at: THREE.Vector3, interact: boolean, moving: boolean, held: boolean): BallparkStep {
+  /** at is the player's feet in field space, which a free runner follows; grounded is whether they stand on something. */
+  update(dt: number, avatar: Avatar, at: THREE.Vector3, interact: boolean, moving: boolean, held: boolean, grounded: boolean): BallparkStep {
     const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null, teleport: null };
     if (!this.active) return step;
     this.clock += dt;
@@ -443,12 +490,16 @@ export class PracticeGame {
         break;
       case 'hold':
         break;
+      case 'up':
+        this.walkUp(step, at, interact, grounded, since);
+        break;
       case 'sim':
         if (moving && this.released && this.drivesBody) this.enter('hold');
         else if (this.clock >= this.simAt) this.simulateBatter();
         break;
       case 'ready':
-        if (moving && this.released && (this.role === 'batter' || this.role === 'runner')) this.enter('hold');
+        if (moving && this.released && this.role === 'batter') this.stepOut();
+        else if (moving && this.released && this.role === 'runner') this.enter('hold');
         else if (since >= READY_TIME) this.enter(this.role === 'pitcher' ? 'set' : 'windup');
         break;
       case 'set':
@@ -480,8 +531,12 @@ export class PracticeGame {
         if (this.play && playOver(this.play, this.score.outs)) this.settle(readOutcome(this.play.state, this.hit, this.score.outs));
         break;
       case 'after':
-        if (moving && this.released && this.drivesBody && this.onTheBases) this.enter('hold');
-        else if (since >= AFTER_PITCH) this.next();
+        if (moving && this.released && this.drivesBody && this.role === 'batter' && !this.contact) this.stepOut();
+        else if (moving && this.released && this.drivesBody && this.onTheBases) this.enter('hold');
+        else if (since >= AFTER_PITCH) {
+          if (this.role === 'batter' && this.contact) this.walkBack();
+          this.next();
+        }
         break;
       case 'result':
         step.prompt = 'E  Next play, or walk off to pause';
@@ -501,6 +556,7 @@ export class PracticeGame {
     this.view.catcherHidden = this.batting;
     this.view.draw(dt, stepping ? play.state : null, stepping ? this.side : this.score.fielding, stepping ? this.cast : castOf(this.score), botSwing, avatar);
     this.showOverlays();
+    this.boxMarker.update(dt, this.phase === 'up');
     if (!this.drivesBody) {
       this.unpose(avatar);
       if (this.benched) {
@@ -518,6 +574,27 @@ export class PracticeGame {
     return step;
   }
 
+  /**
+   * Waiting for the player to bat: walking into the box steps in and sets the pitch up, and once they have waited long
+   * enough or are far off, Use takes them to the on-deck circle and the wait starts again.
+   */
+  private walkUp(step: BallparkStep, at: THREE.Vector3, interact: boolean, grounded: boolean, since: number) {
+    const inBox = inBattersBox(at);
+    if (!inBox) this.mustLeaveBox = false;
+    if (inBox && grounded && !this.mustLeaveBox) {
+      this.stepped = true;
+      this.setUp();
+      return;
+    }
+    const far = Math.hypot(at.x - STANCE.x, at.z - STANCE.z) > ON_DECK_FAR;
+    if (this.mustLeaveBox || (since < ON_DECK_WAIT && !far)) return;
+    step.prompt = `E  Go to the on-deck circle. ${this.upPrompt}`;
+    if (!interact) return;
+    step.used = true;
+    step.teleport = { spot: toWorld(ON_DECK), heading: Math.atan2(STANCE.x - ON_DECK.x, STANCE.z - ON_DECK.z) };
+    this.phaseAt = this.clock;
+  }
+
   /** The prompt and nothing else while the player walks freely: watching, on hold or after the final out. */
   private freePrompt(step: BallparkStep): BallparkStep {
     const mine = this.running ? this.myRunner() : undefined;
@@ -525,7 +602,11 @@ export class PracticeGame {
       step.prompt = runningPrompt(this.play.state, mine);
       return step;
     }
-    if (this.phase === 'result' || this.phase === 'over') return step;
+    if (this.phase === 'result' || this.phase === 'over' || step.prompt) return step;
+    if (this.phase === 'up') {
+      step.prompt = this.upPrompt;
+      return step;
+    }
     if (this.role === 'watcher' && this.phase !== 'hold') step.prompt = 'Your team is batting. End the game at the board';
     return step;
   }

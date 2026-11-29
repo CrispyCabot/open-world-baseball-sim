@@ -501,7 +501,10 @@ pitches, swings and fielding play out exactly as without sound.
   cheer at the first sight of a game, `baseball.organ.inning` 0.8 s after
   every half-inning change, a cheer on a home run scored or a home hit, a groan
   on an away run, and at the final `baseball.horn` with a roar, groan or cheer
-  by who won. `PracticeGame.settle` adds a roar (or a groan) on a home run, so
+  by who won. `walkUp()` (from `PracticeGame.callUp`) plays
+  `baseball.organ.up` (a da-da-da-da-DAH charge riff) delayed past any
+  `baseball.organ.inning` still playing (`organUntil`), with a small cheer.
+  `PracticeGame.settle` adds a roar (or a groan) on a home run, so
   a walk-off home run roars twice over the horn; `hearCall` groans or cheers a
   strikeout and cheers a home walk.
 - Loops: only `baseball.crowd`, one at a time; the rest are one-shots. Levels:
@@ -1657,8 +1660,9 @@ Nothing of it is saved, and it pays nothing.
   pitch, and on the mound a ball in play that would not involve them is
   settled at once from the simulation. Every ball in play, walk and
   strikeout ends in `result`, which waits for Use; other pitches go on after
-  0.9 s. Walking while waiting (or between pitches at bat, or off the mound)
-  puts the game on hold: Use away from the board goes back, and End practice
+  0.9 s. Walking while waiting (or between pitches on base, or off the mound)
+  puts the game on hold (between pitches at bat it steps out of the box
+  instead; see Walk-up at-bats): Use away from the board goes back, and End practice
   game at the board ends it. The end shows the final score (`ruling` FINAL)
   until Use or the board.
 - Season games (see Team and seasons) are the same `PracticeGame` started with
@@ -1734,13 +1738,39 @@ Nothing of it is saved, and it pays nothing.
   turns the orbit behind them (`yaw = heading + PI`) and clears any ride.
   `Ballpark` passes the game's teleport through its own step. The bench is
   `homeBench(tier, built)` in `dugouts.ts`, set by `BallparkManagement` on every
-  rebuild through `Ballpark.setBench` (default: Sandlot, not built): the middle
-  of the first base (HOME) dugout's front rail, 0.55 m in from it on the
-  dugout floor, facing the field, clear of the bench, rail and cooler
-  colliders; before dugouts are built, the same spot on the ground.
+  rebuild through `Ballpark.setBench` (default: Sandlot, not built): the
+  middle of the first base (HOME) dugout, on its floor (`FLOOR`), facing the
+  field, halfway in depth between the front of the bench's collider
+  (`BENCH_FRONT`) and the back of the front rail's (`RAIL_BACK`); before
+  dugouts are built, the same spot on the ground. The dugouts are turned 45
+  degrees, so `solidIn` cuts them into axis-aligned cells that stand out past
+  the turned walls; a spot near the rail lands inside a rail cell, and
+  `Player.moveVertical` then lifts the player onto it and from there onto the
+  roof, which is why the spot keeps clear of both. Every tier shares the same
+  `DUGOUT` size (only `INFIELD_SCALE` moves it), so one spot fits all.
   `dugoutPlace` is the one placement both it and `buildDugouts` use. The game
   only updates while on foot, so a teleport never happens while driving or at a
-  training station; when their turn to bat comes the stance takes them to the plate.
+  training station.
+- Walk-up at-bats: the player is never moved to the plate. When `next()` finds
+  the role changing to `batter` (live or simulated alike), `callUp` says
+  "You're up: walk to the batter's box" (the call toast), plays
+  `crowdNoise.walkUp` (`baseball.organ.up` after any between-halves riff, and
+  a cheer), and the game waits in phase `up`: no play is set up, nothing
+  advances, `drivesBody` is false so they walk freely, the prompt says where to
+  go and `BoxMarker` (a pulsing fill and edge over `BATTERS_BOX` and a bobbing
+  arrow) lights the box. `walkUp` starts the at-bat (`stepped`, then `setUp`)
+  when the feet are over the box and on the ground (`field.ts`
+  `inBattersBox`, the same test batting practice steps in with;
+  `Ballpark.update` passes `player.onGround`). After `ON_DECK_WAIT` (10 s) in
+  `up`, or at once beyond `ON_DECK_FAR` (25 m) from `STANCE`, the prompt offers
+  Use to teleport to `ON_DECK` (field.ts, a few metres toward the home dugout,
+  facing the box), which restarts the wait; otherwise the game waits
+  indefinitely (the practice clock still runs in a practice game). Moving in
+  the stance between pitches (`ready`, `after`) is `stepOut`: back to `up` with
+  `mustLeaveBox`, so walking back in counts only once they have left the box.
+  After a foul (`after` with contact) `walkBack` clears `stepped`, so they walk
+  back from running it out; still in the box, the next frame steps in. The
+  play itself is built exactly as before, only later, so fielding is unchanged.
 
 ## Ballpark management (`app/src/game/ballpark/management/`)
 
