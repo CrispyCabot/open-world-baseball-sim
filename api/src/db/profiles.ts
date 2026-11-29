@@ -1,5 +1,6 @@
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
+  DEFAULT_GAME_MODE,
   profileSchema,
   profileSummarySchema,
   type CreateProfileRequest,
@@ -16,11 +17,19 @@ const userPk = (sub: string) => `USER#${sub}`;
 const profileSk = (id: string) => `${PROFILE_SK_PREFIX}${id}`;
 const key = (sub: string, id: string) => ({ PK: userPk(sub), SK: profileSk(id) });
 
-const SUMMARY_ATTRIBUTES = ['id', 'name', 'autosave', 'money', 'playSeconds', 'createdAt', 'updatedAt'];
+const SUMMARY_ATTRIBUTES = ['id', 'name', 'autosave', 'mode', 'money', 'playSeconds', 'createdAt', 'updatedAt'];
 
 function isConditionFailure(err: unknown): boolean {
   return err instanceof Error && err.name === 'ConditionalCheckFailedException';
 }
+
+/** A save that failed its condition on an item that exists hit the mode lock rather than a missing profile. */
+function failedOnExisting(err: unknown): boolean {
+  return isConditionFailure(err) && (err as { Item?: unknown }).Item !== undefined;
+}
+
+/** What saveProfile returns when the save holds a different game mode from the profile's. */
+export const MODE_LOCKED = 'modeLocked';
 
 export async function countProfiles(sub: string): Promise<number> {
   let count = 0;
@@ -69,6 +78,7 @@ export async function createProfile(sub: string, input: CreateProfileRequest): P
     id: crypto.randomUUID(),
     name: input.name,
     autosave: true,
+    mode: input.snapshot.mode,
     money: input.snapshot.money,
     playSeconds: input.snapshot.playSeconds,
     createdAt: now,
@@ -91,17 +101,21 @@ export async function getProfile(sub: string, id: string): Promise<Profile | nul
   return result.Item === undefined ? null : profileSchema.parse(result.Item);
 }
 
-export async function saveProfile(sub: string, id: string, input: SaveProfileRequest): Promise<ProfileSummary | null> {
+/** A profile keeps its mode; one from before modes has no mode attribute and holds a Sandbox game, so takes only Sandbox saves. */
+export async function saveProfile(sub: string, id: string, input: SaveProfileRequest): Promise<ProfileSummary | null | typeof MODE_LOCKED> {
+  const { mode } = input.snapshot;
+  const sameMode = mode === DEFAULT_GAME_MODE ? '(attribute_not_exists(#mode) OR #mode = :mode)' : '#mode = :mode';
   try {
     const result = await docClient().send(
       new UpdateCommand({
         TableName: tableName(),
         Key: key(sub, id),
         UpdateExpression:
-          'SET #controls = :controls, #snapshot = :snapshot, #money = :money, #playSeconds = :playSeconds, #updatedAt = :now',
-        ConditionExpression: 'attribute_exists(PK)',
+          'SET #controls = :controls, #snapshot = :snapshot, #mode = :mode, #money = :money, #playSeconds = :playSeconds, #updatedAt = :now',
+        ConditionExpression: `attribute_exists(PK) AND ${sameMode}`,
         ExpressionAttributeNames: {
           '#controls': 'controls',
+          '#mode': 'mode',
           '#snapshot': 'snapshot',
           '#money': 'money',
           '#playSeconds': 'playSeconds',
@@ -110,15 +124,18 @@ export async function saveProfile(sub: string, id: string, input: SaveProfileReq
         ExpressionAttributeValues: {
           ':controls': input.controls,
           ':snapshot': input.snapshot,
+          ':mode': mode,
           ':money': input.snapshot.money,
           ':playSeconds': input.snapshot.playSeconds,
           ':now': new Date().toISOString(),
         },
         ReturnValues: 'ALL_NEW',
+        ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
       }),
     );
     return profileSummarySchema.parse(result.Attributes);
   } catch (err) {
+    if (failedOnExisting(err)) return MODE_LOCKED;
     if (isConditionFailure(err)) return null;
     throw err;
   }

@@ -171,14 +171,14 @@ export class BallparkManagement {
     const was = this.dark;
     this.dark = dark;
     if (was === null || was === dark || !this.facilities.has('autoLights')) return;
-    this.switchLights(dark);
+    this.switchLights(dark, dark ? 'Ballpark lights on for the night' : 'Ballpark lights off for the day');
   }
 
-  private switchLights(on: boolean) {
+  private switchLights(on: boolean, note = on ? 'Lights on' : 'Lights off') {
     if (this.lightsOn === on) return;
     this.lightsOn = on;
     this.applyLights();
-    if (this.rig) this.ballpark.announce(on ? 'Lights on' : 'Lights off');
+    if (this.rig) this.ballpark.announce(note);
   }
 
   view(): ManagementView {
@@ -300,8 +300,8 @@ export class BallparkManagement {
     for (const tier of STADIUM_TIERS.slice(0, tierIndex(this.tier) + 1)) {
       const grown = TIER_EXPANSIONS[tier];
       if (!grown || this.grown.has(tier)) continue;
-      this.grid.remove(this.city.clearArea(grown.area, grown.blocks));
-      this.fleet.clearArea(grown.area);
+      grown.areas.forEach((area, n) => this.grid.remove(this.city.clearArea(area, n === 0 ? grown.blocks : [])));
+      for (const area of grown.areas) this.fleet.clearArea(area);
       this.grown.add(tier);
     }
 
@@ -326,7 +326,7 @@ export class BallparkManagement {
     this.refreshMarkers();
     const lots: Area[] = [...this.grown].flatMap((tier) => {
       const grown = TIER_EXPANSIONS[tier];
-      return grown ? [grown.area] : [];
+      return grown ? grown.areas : [];
     });
     this.minimap.redraw([...this.city.colliders, ...this.parkColliders], lots);
   }

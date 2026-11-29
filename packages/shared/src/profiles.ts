@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { controlsSchema } from './controls.js';
+import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { snapshotSchema } from './snapshot.js';
 
 export const MAX_PROFILES = 20;
@@ -10,6 +11,7 @@ export const profileSummarySchema = z.object({
   id: z.string(),
   name,
   autosave: z.boolean(),
+  mode: z.enum(GAME_MODES).default(DEFAULT_GAME_MODE),
   money: z.number(),
   playSeconds: z.number(),
   createdAt: z.string(),

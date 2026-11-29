@@ -37,22 +37,36 @@ board's Ballpark Management screen upgrades it from a sandlot through High
 School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
-blocks either side for a 400 ft centre field; every level paints its true
+blocks either side for a 400 ft centre field and a stadium you can walk
+through, from the gates up to a concourse of food stands, the upper deck and
+down to the field, and the Space Leagues grows into the outfield corners and
+deep centre for 400 ft lines and a 500 ft centre field; every level paints its true
 fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice
 moving with it), and adds lights (with a switch
-by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
+by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
 fastballs, a bat twice the size and a sprint two and a half times as fast. A new
-game starts with $5,000,000. Playing
+game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
+Sandbox tab to the pause menu (set stats there) and has the super car ready to drive;
+Standard starts with $15,000, raises stats only by training and sells the super
+car for $400,000 at its door. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
+
+Day turns to night on its own: a game day lasts 24 real minutes, with the sun
+rising in the east, a sunset glow, the moon by night and the city's windows,
+street lamps and headlights fading on at dusk. A clock chip in the top bar
+shows the game time. The Day or Night chip (or N) jumps to just after sunrise
+or to nightfall, and the pause menu's Automatic day and night switch stops or
+starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
+runs the clock up to 100 times faster without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
@@ -162,8 +176,8 @@ npm run android:studio # or open the project in Android Studio
 ## Claude connector
 
 The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
-list your save profiles, summarise one (money, what it owns, home runs, play
-time), rename them, turn autosave on or off and delete them. It cannot change
+list your save profiles, summarise one (game mode, money, what it owns, home
+runs, play time), rename them, turn autosave on or off and delete them. It cannot change
 money or what a profile owns.
 
 Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's

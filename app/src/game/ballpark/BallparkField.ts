@@ -60,6 +60,7 @@ const BASE_PATH_WIDTH = 1.8;
 const BASE_CUTOUT = 2.7;
 const HOME_CIRCLE = 4;
 const GRASS_MOUND = 5.5;
+const OPENING = 3;
 
 function stripeTexture([a, b]: [string, string]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -117,8 +118,8 @@ function boardTexture(): THREE.CanvasTexture {
 export class BallparkField {
   readonly group = new THREE.Group();
   readonly colliders: THREE.Box3[] = [];
-  /** Closes the entrance while the player is carrying the bat. */
-  readonly gate: THREE.Box3;
+  /** Close the entrance and the openings in the foul territory walls while the player is carrying the bat. */
+  readonly gates: THREE.Box3[] = [];
   private readonly dirt: THREE.MeshStandardMaterial;
   private readonly chalk = material('#f1eee6', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   private readonly fence: THREE.MeshStandardMaterial;
@@ -142,7 +143,7 @@ export class BallparkField {
     this.buildBackstop();
     this.buildBoard();
     if (rack) this.buildRack();
-    this.gate = this.solid(ENTRANCE[0], BACKSTOP_Z - 0.3, ENTRANCE[1], BACKSTOP_Z + 0.3, COLLIDER_HEIGHT, false);
+    this.gates.push(this.solid(ENTRANCE[0], BACKSTOP_Z - 0.3, ENTRANCE[1], BACKSTOP_Z + 0.3, COLLIDER_HEIGHT, false));
     this.group.position.copy(HOME);
     bake(this.group);
   }
@@ -314,11 +315,11 @@ export class BallparkField {
     }
   }
 
-  private fenceRun(points: THREE.Vector2[], height: number, thickness = 0.12) {
+  private fenceRun(points: THREE.Vector2[], height: number, thickness = 0.12, open: (x: number, z: number) => boolean = () => false) {
     for (let n = 0; n < points.length - 1; n++) {
       const from = points[n];
       const to = points[n + 1];
-      if (!from || !to) continue;
+      if (!from || !to || open((from.x + to.x) / 2, (from.y + to.y) / 2)) continue;
       const length = from.distanceTo(to);
       const panel = this.mesh(new THREE.BoxGeometry(length + 0.05, height, thickness), this.fence, (from.x + to.x) / 2, height / 2, (from.y + to.y) / 2);
       panel.rotation.y = Math.atan2(to.y - from.y, -(to.x - from.x)) + Math.PI;
@@ -338,13 +339,41 @@ export class BallparkField {
     const thickness = this.look.padded ? 0.4 : 0.12;
     this.fenceRun(fenceLine(), FENCE_HEIGHT, thickness);
     this.group.add(fenceNumbers(this.look, thickness));
-    this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), ...sideWall(1)], FENCE_HEIGHT);
-    this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), ...sideWall(-1)], FENCE_HEIGHT);
+    const open = (x: number, z: number) => this.inOpening(x, z);
+    this.fenceRun([new THREE.Vector2(ENTRANCE[1], BACKSTOP_Z), ...sideWall(1)], FENCE_HEIGHT, 0.12, open);
+    this.fenceRun([new THREE.Vector2(-BACKSTOP_HALF, BACKSTOP_Z), ...sideWall(-1)], FENCE_HEIGHT, 0.12, open);
+    this.buildOpenings();
 
     const poles = buildFoulPoles(this.look.pole, thickness);
     this.group.add(poles.group);
     const half = this.look.pole.radius;
     for (const at of poles.footprints) this.solid(at.x - half, at.y - half, at.x + half, at.y + half, this.look.pole.height);
+  }
+
+  /** True for a point of a foul territory wall that runs alongside a foul line inside one of the shape's openings. */
+  private inOpening(x: number, z: number): boolean {
+    const along = (Math.abs(x) + z) / Math.SQRT2;
+    const off = (Math.abs(x) - z) / Math.SQRT2;
+    if (Math.abs(off - FIELD_SHAPE.foulWidth) > 0.5) return false;
+    return (FIELD_SHAPE.openings ?? []).some((at) => Math.abs(along - at) < OPENING / 2);
+  }
+
+  /** A post either side of each opening and a gate that shuts it while the bat is carried. */
+  private buildOpenings() {
+    const width = FIELD_SHAPE.foulWidth;
+    const post = new THREE.BoxGeometry(0.16, FENCE_HEIGHT + 0.3, 0.16);
+    for (const at of FIELD_SHAPE.openings ?? []) {
+      for (const side of [-1, 1]) {
+        const point = (along: number) => new THREE.Vector2((side * (along + width)) / Math.SQRT2, (along - width) / Math.SQRT2);
+        for (const end of [-1, 1]) {
+          const { x, y } = point(at + (end * OPENING) / 2);
+          this.mesh(post, this.post, x, (FENCE_HEIGHT + 0.3) / 2, y);
+        }
+        const middle = point(at);
+        const half = OPENING / 2 / Math.SQRT2 + 0.3;
+        this.gates.push(this.solid(middle.x - half, middle.y - half, middle.x + half, middle.y + half, COLLIDER_HEIGHT, false));
+      }
+    }
   }
 
   private buildBackstop() {

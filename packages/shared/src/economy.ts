@@ -1,6 +1,8 @@
 import type { Facility, Plot, StadiumTier } from './stadium.js';
 
-export const STARTING_MONEY = 5_000_000;
+/** Sandbox begins with enough to buy everything in the game; Standard begins small, so the rest is earned. */
+export const SANDBOX_STARTING_MONEY = 10_000_000;
+export const STANDARD_STARTING_MONEY = 15_000;
 
 /** One block of practice time, bought at the board and usable by every drill. */
 export const PRACTICE_PRICE = 50;
@@ -15,6 +17,12 @@ export const PROPERTIES = ['ballpark'] as const;
 export type Property = (typeof PROPERTIES)[number];
 
 export const PROPERTY_PRICES: Record<Property, number> = { ballpark: BALLPARK_PRICE };
+
+/** Cars that a Standard game has to buy before they can be driven; each is also a fleet vehicle kind. */
+export const SPECIAL_CARS = ['superCar'] as const;
+export type SpecialCar = (typeof SPECIAL_CARS)[number];
+
+export const SPECIAL_CAR_PRICES: Record<SpecialCar, number> = { superCar: 400_000 };
 
 export function formatMoney(amount: number): string {
   return `$${Math.round(amount).toLocaleString('en-US')}`;
@@ -38,6 +46,10 @@ export const PLOT_PRICES: Record<Plot, number> = {
   farEastSouth: 40_000,
   centreWest: 25_000,
   centreEast: 25_000,
+  cornerWest: 45_000,
+  cornerEast: 45_000,
+  deepCentreWest: 50_000,
+  deepCentreEast: 50_000,
 };
 
 export const FACILITY_PRICES: Record<Facility, number> = {
