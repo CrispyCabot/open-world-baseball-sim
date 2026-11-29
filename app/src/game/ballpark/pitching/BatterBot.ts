@@ -2,7 +2,7 @@ import { DEFAULT_DIFFICULTY } from '@owbs/shared';
 import * as THREE from 'three';
 import { BatShape } from '../BatShape.js';
 import type { Count } from '../Count.js';
-import { CONTACT_Z } from '../field.js';
+import { CONTACT_Z, INFIELD_SCALE } from '../field.js';
 import type { BatterController } from '../fielding/BatterController.js';
 import { GRAVITY } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
@@ -12,6 +12,7 @@ import { batContact } from '../swing.js';
 import { faceDistance } from '../zone.js';
 import { BATTER_TUNING, DECEPTION, LOFT, tune } from './tuning.js';
 
+/** The speed a new batter expects on a regulation infield; pitches on others scale with the infield, and so does this. */
 const FIRST_EXPECTED_SPEED = 37;
 const TAKE: SwingDecision = { swing: false, timing: 0, batted: null };
 
@@ -35,11 +36,11 @@ function outOfHand(pitch: Pitch): THREE.Vector2 {
 export class BatterBot implements BatterController {
   difficulty = DEFAULT_DIFFICULTY;
   private readonly bat = new BatShape();
-  private expected = FIRST_EXPECTED_SPEED;
+  private expected = FIRST_EXPECTED_SPEED * INFIELD_SCALE;
 
   /** A new batter comes up not knowing the pitcher's speed yet. */
   meet() {
-    this.expected = FIRST_EXPECTED_SPEED;
+    this.expected = FIRST_EXPECTED_SPEED * INFIELD_SCALE;
   }
 
   swing(count: Count, pitch: Pitch): SwingDecision {

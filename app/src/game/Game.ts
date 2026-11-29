@@ -243,8 +243,8 @@ export class Game {
     this.ballpark.flyBallDifficulty = snapshot.flyBallDifficulty;
     this.ballpark.pitchingDifficulty = snapshot.pitchingDifficulty;
     this.ballpark.throwMode = snapshot.throwMode;
-    if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.stadium.restore(snapshot.stadium);
+    if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     this.setNight(snapshot.night);
   }
 

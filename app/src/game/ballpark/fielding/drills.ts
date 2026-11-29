@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SPRINT_SPEED } from '../../Player.js';
 import type { BattedBall } from '../BattedBall.js';
-import { CENTRE_FIELD, FENCE_HEIGHT, SHORTSTOP, fenceReach } from '../field.js';
+import { CENTRE_FIELD, FENCE_HEIGHT, INFIELD_SCALE, SHORTSTOP, fenceReach } from '../field.js';
 import { flyBallTo, flyOverWall, groundBall, lineDriveThrough } from './battedBalls.js';
 import type { FieldingDrill } from './FieldingDrill.js';
 import { CATCH_HEIGHT, gloveOverWall } from './FieldingPlay.js';
@@ -122,7 +122,7 @@ export const GROUND_BALL_DRILL: FieldingDrill = {
     const drive = special(n, tune(GROUND_BALL_TUNING.lineDrives, difficulty));
     if (drive !== null) return lineDrive(drive, start, difficulty);
     const [across, hardness, launch] = pick(GROUNDERS, n);
-    const offset = across * tune(GROUND_BALL_TUNING.spread, difficulty);
+    const offset = across * tune(GROUND_BALL_TUNING.spread, difficulty) * INFIELD_SCALE;
     const speed = THREE.MathUtils.lerp(tune(GROUND_BALL_TUNING.softest, difficulty), tune(GROUND_BALL_TUNING.hardest, difficulty), hardness);
     return groundBall(start, SHORTSTOP.clone().addScaledVector(SHORTSTOP_LINE, offset), speed, launch);
   },

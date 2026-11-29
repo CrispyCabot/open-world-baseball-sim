@@ -4,10 +4,10 @@ import type { Avatar } from '../../Avatar.js';
 import { LEAP_HINT } from '../../onFoot/leaps.js';
 import type { BallparkStep } from '../BallparkStep.js';
 import type { BatPose } from '../BatPose.js';
-import { MOUND, PITCHER, toWorld } from '../field.js';
+import { toWorld } from '../field.js';
 import { flyBall } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
-import { PITCH_STEP, crossing, throwPitch } from '../pitching.js';
+import { PITCH_STEP, crossing, pitchFromMound } from '../pitching.js';
 import type { BatterController } from './BatterController.js';
 import { CoverBot } from './CoverBot.js';
 import { runnersOn } from './drills.js';
@@ -16,7 +16,7 @@ import { BATTER_START, FieldingPlay, newFielder } from './FieldingPlay.js';
 import { diveAmount, FieldingView, jumpAmount, throwPose } from './FieldingView.js';
 import type { PitcherController } from './PitcherController.js';
 import type { PlayerFielder } from './PlayerFielder.js';
-import { SPOTS } from './positions.js';
+import { spotFor } from './positions.js';
 import { PracticeBatterBot } from './PracticeBatterBot.js';
 import { PracticePitcherBot } from './PracticePitcherBot.js';
 import { RunnerBot } from './RunnerBot.js';
@@ -37,7 +37,6 @@ const SIGHT = 18;
 const SIGHT_BEHIND = 3.4;
 const SIGHT_SIDE = 0.5;
 const SIGHT_HEIGHT = 2.2;
-const RELEASE = new THREE.Vector3(0.35, PITCHER.y + 1.75, MOUND - 0.9);
 
 type Phase = 'off' | 'ready' | 'windup' | 'pitch' | 'live' | 'result' | 'hold';
 
@@ -168,7 +167,7 @@ export class FieldingPractice {
       play.addFielder(newFielder(drill.position, drill.spot, toHome(drill.spot), undefined, this.stats), this.controller);
     }
     for (const position of drill.bots) {
-      const spot = SPOTS[position];
+      const spot = spotFor(position);
       const heading = position === 'catcher' ? 0 : toHome(spot);
       play.addFielder(newFielder(position, spot, heading, position === 'firstBase' ? FIRST_BASE_REACH : undefined), new CoverBot(position));
     }
@@ -208,7 +207,7 @@ export class FieldingPractice {
         if (t >= RELEASE_AT) {
           const plan = this.pitcher.plan({ balls: 0, strikes: 0, outs: play.state.outs });
           if (!plan) break;
-          const pitch = throwPitch(plan.kind, plan.fastball, RELEASE, plan.target);
+          const pitch = pitchFromMound(plan.kind, plan.fastball, plan.target);
           this.pitch = pitch;
           play.launch('pitch', pitch.path, PITCH_STEP, pitch.path.length);
           this.enter('pitch');

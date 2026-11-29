@@ -2,11 +2,12 @@ import { DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } 
 import * as THREE from 'three';
 import { Avatar } from '../../Avatar.js';
 import type { AvatarLook } from '../../AvatarLook.js';
+import type { CameraView } from '../../CameraView.js';
 import type { BallparkStep } from '../BallparkStep.js';
 import { createBat } from '../bat.js';
 import type { BatPose } from '../BatPose.js';
 import type { Count } from '../Count.js';
-import { CONTACT_Z, HOME, MOUND, PITCHER, STANCE, toWorld } from '../field.js';
+import { CONTACT_Z, HOME, INFIELD_SCALE, MOUND, PITCHER, STANCE, toWorld } from '../field.js';
 import type { BatterController } from '../fielding/BatterController.js';
 import { basePoint } from '../fielding/diamond.js';
 import type { PitcherController } from '../fielding/PitcherController.js';
@@ -14,7 +15,7 @@ import { BALL_RADIUS, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
 import type { Pitch } from '../Pitch.js';
 import type { PitchPlan } from '../PitchPlan.js';
-import { PITCH_STEP, crossing, pathAt, throwPitch } from '../pitching.js';
+import { PITCH_STEP, crossing, pathAt, pitchFromMound } from '../pitching.js';
 import type { SwingDecision } from '../SwingDecision.js';
 import { ZONE } from '../zone.js';
 import type { BattedOutcome } from './BattedOutcome.js';
@@ -27,7 +28,6 @@ import { PITCH_MENU } from './tuning.js';
 
 type Phase = 'off' | 'set' | 'delivery' | 'pitch' | 'live' | 'result' | 'hold';
 
-const RELEASE = new THREE.Vector3(0.35, PITCHER.y + 1.75, MOUND - 0.9);
 const LOAD_POSE_TIME = 0.4;
 const DELIVERY_TIME = 0.3;
 const RELEASE_POSE = 0.72;
@@ -43,7 +43,9 @@ const MAX_LIVE = 7;
 const RUN_SPEED = 7;
 const MPH = 2.23694;
 const HIT_BY_PITCH_X = 0.62;
-const PITCHER_VIEW = { from: new THREE.Vector3(-0.75, 3.3, MOUND + 6.5), at: new THREE.Vector3(0, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z), fov: 16 };
+const PITCHER_VIEW_BEHIND = 6.5;
+const PITCHER_VIEW_FOV = 16;
+const ZONE_AIM = new THREE.Vector3(0, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
 const PLAY_VIEW_FROM = new THREE.Vector3(0, 7.5, -10);
 const PLAY_FOV = 45;
 const LINEUP: AvatarLook[] = [
@@ -61,6 +63,18 @@ function swingPose(p: number): BatPose {
   if (p < CONTACT_AT) return { angle: lerp(STANCE_ANGLE, 0, p / CONTACT_AT), lift: lerp(1.15, 0.1, p / CONTACT_AT) };
   const after = Math.min(1, (p - CONTACT_AT) / (1 - CONTACT_AT));
   return { angle: lerp(0, 2.3, after), lift: lerp(0.1, 0.9, after) };
+}
+
+function viewFrom(mound: number): THREE.Vector3 {
+  return new THREE.Vector3(-0.75, 3.3, mound + PITCHER_VIEW_BEHIND);
+}
+
+/** From behind the mound in use, the field of view narrowed or widened so the plate looks the same size on every infield. */
+function pitcherView(): CameraView {
+  const from = viewFrom(MOUND);
+  const regulation = viewFrom(MOUND / INFIELD_SCALE).distanceTo(ZONE_AIM);
+  const half = Math.atan((Math.tan(THREE.MathUtils.degToRad(PITCHER_VIEW_FOV / 2)) * regulation) / from.distanceTo(ZONE_AIM));
+  return { from: toWorld(from), at: toWorld(ZONE_AIM), fov: THREE.MathUtils.radToDeg(2 * half) };
 }
 
 function ballMesh(): THREE.Mesh {
@@ -304,7 +318,7 @@ export class PitchingPractice {
     }
     step.view = live
       ? { from: toWorld(PLAY_VIEW_FROM), at: toWorld(this.playAt), fov: PLAY_FOV }
-      : { from: toWorld(PITCHER_VIEW.from), at: toWorld(PITCHER_VIEW.at), fov: PITCHER_VIEW.fov };
+      : pitcherView();
     if (this.skippable) step.prompt = 'E  Skip';
     else if (this.phase === 'set') {
       step.prompt = loading
@@ -325,7 +339,7 @@ export class PitchingPractice {
   }
 
   private throwPlan(plan: PitchPlan, late: number) {
-    const pitch = throwPitch(plan.kind, plan.fastball, RELEASE, plan.target, plan.spin);
+    const pitch = pitchFromMound(plan.kind, plan.fastball, plan.target, plan.spin);
     this.pitch = pitch;
     this.plan = null;
     this.decision = this.batter.swing(this.count, pitch);
