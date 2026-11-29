@@ -4,6 +4,7 @@ import { BACKSTOP_Z, BASE_PATH, fenceReach } from '../ballpark/field.js';
 import type { BallState } from '../ballpark/fielding/BallState.js';
 import { bagPoint } from '../ballpark/fielding/diamond.js';
 import type { FielderState } from '../ballpark/fielding/FielderState.js';
+import { OFF_THE_BAT } from '../ballpark/fielding/FieldingPlay.js';
 import type { PlayState } from '../ballpark/fielding/PlayState.js';
 import { coverSpot } from '../ballpark/fielding/positions.js';
 import { runSpeedFactor } from '../stats/effects.js';
@@ -83,7 +84,7 @@ function intercept(ball: BallState, fielder: FielderState, now: number, react: n
   const from = Math.max(1, Math.ceil((now - ball.startAt) / ball.step));
   for (let n = from; n < ball.path.length; n++) {
     const point = ball.path[n];
-    if (!point || !inPlayAt(ball, n)) continue;
+    if (!point || !inPlayAt(ball, n) || (ball.kind === 'batted' && n * ball.step < OFF_THE_BAT)) continue;
     const t = ball.startAt + n * ball.step - now;
     if (t < after) continue;
     if (point.y > (n < ball.landing ? CATCH_TOP : PICK_TOP)) continue;
