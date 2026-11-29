@@ -11,6 +11,7 @@ import {
   STORE_ECONOMY,
   STORE_KIND_NAMES,
   STORE_KINDS,
+  STORE_MANAGER,
   STANDARD_STARTING_MONEY,
   TIER_PRICES,
   formatMoney,
@@ -18,7 +19,7 @@ import {
   ownable,
 } from '@owbs/shared';
 import { list, table, text } from '../blocks.js';
-import { duration } from '../format.js';
+import { duration, percent } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
 
 const sum = (prices: Record<string, number>) => Object.values(prices).reduce((total, price) => total + price, 0);
@@ -49,6 +50,7 @@ export function moneyArticle(): WikiArticle {
         blocks: [
           list(
             `Owning stores: each one sells off its walls on its own, faster when time is sped up, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}). The takings stay in the store's cash until you take the profits at its counter.`,
+            `A store manager restocks for you from the store's cash and keeps ${percent(STORE_MANAGER.cut)} of what each sale makes over wholesale, so a managed store earns less than one you run yourself.`,
             `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
             'Selling a store back refunds everything you spent on it, plus the cash it holds.',
           ),
@@ -68,7 +70,7 @@ export function moneyArticle(): WikiArticle {
               ...stores.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(STORE_ECONOMY[kind].price)]),
             ],
           ),
-          text('Other costs: homes and their upgrades, dealership cars, wall items, restocks, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
+          text('Other costs: homes and their upgrades, dealership cars, wall items, restocks, store managers, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
         ],
       },
       {

@@ -55,6 +55,9 @@ export const STORE_BRANDS: Record<StoreKind, readonly string[]> = {
   cages: ['Swing City Cages', 'Sweet Spot Batting Cages', 'Line Drive Cages'],
 };
 
+/** First names a hired store manager can have. */
+export const MANAGER_NAMES = ['Alex', 'Jordan', 'Casey', 'Riley', 'Morgan', 'Taylor', 'Jamie', 'Avery', 'Quinn', 'Sam', 'Robin', 'Drew', 'Reese', 'Rowan'] as const;
+
 export const CAR_MODELS = ['zipHatch', 'familyWagon', 'boxVan', 'rallyCoupe', 'muscle', 'roadster', 'stretchLimo', 'monsterPickup', 'rocketGt'] as const;
 export type CarModel = (typeof CAR_MODELS)[number];
 

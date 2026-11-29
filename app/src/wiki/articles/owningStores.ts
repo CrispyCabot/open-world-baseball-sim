@@ -10,11 +10,13 @@ import {
   STORE_ITEMS,
   STORE_KIND_NAMES,
   STORE_KINDS,
+  STORE_MANAGER,
   STORE_TIER_COSTS,
   STORE_TIER_EARNINGS,
   STORE_TIER_NAMES,
   STORE_TIER_SPEED,
   formatMoney,
+  managerFee,
   ownable,
   saleInterval,
   salePrice,
@@ -40,8 +42,8 @@ export function owningStoresArticle({ controls, touch }: WikiContext): WikiArtic
     id: 'owning-stores',
     title: 'Owning stores',
     group: 'Stores',
-    summary: 'Buying a store, its cash and takings, taking profits, upgrades, restocking, marketing, selling and earning while away.',
-    keywords: ['own', 'buy store', 'upgrade', 'tier', 'restock', 'truck', 'marketing', 'campaign', 'sell', 'income', 'offline', 'wholesale', 'passive', 'profits', 'take profits', 'cash', 'takings', 'stats', 'sale feed', 'time accelerator'],
+    summary: 'Buying a store, its cash and takings, taking profits, hiring a manager, upgrades, restocking, marketing, selling and earning while away.',
+    keywords: ['manager', 'hire', 'auto restock', 'staff', 'own', 'buy store', 'upgrade', 'tier', 'restock', 'truck', 'marketing', 'campaign', 'sell', 'income', 'offline', 'wholesale', 'passive', 'profits', 'take profits', 'cash', 'takings', 'stats', 'sale feed', 'time accelerator'],
     sections: [
       {
         title: 'Buying a store',
@@ -64,8 +66,8 @@ export function owningStoresArticle({ controls, touch }: WikiContext): WikiArtic
             'An owned store sells one item off its walls at a time, whether you are there or not, and that item disappears from the shelf.',
             'Sales follow the game clock: with the time accelerator at 10x a store sells ten times as fast. While the game is paused, or the clock is stopped, nothing sells.',
             'Each sale shows for a moment in the corner of the screen: the store, the item and what it took. Quick bursts of sales gather into one line per store.',
-            'Its walls only refill when you restock. Restocking costs the wholesale price of every missing item, paid from the store\'s cash first and the rest from your money; a semi drives in from the edge of the city, parks at the curb, unloads crates and drives off again, and the walls fill when it is done.',
-            'Restock before the walls run dry, or the store stops earning.',
+            'Its walls only refill when you restock, or its manager does (see Hiring a manager). Restocking costs the wholesale price of every missing item, paid from the store\'s cash first and the rest from your money; a semi drives in from the edge of the city, parks at the curb, unloads crates and drives off again, and the walls fill when it is done.',
+            'Restock before the walls run dry, or the store stops earning, or hire a manager to do it.',
             `Stores keep trading while the game is closed, for up to ${duration(OFFLINE_CAP_SECONDS)} at the normal pace, and tell you what they took when you come back.`,
           ),
         ],
@@ -75,7 +77,26 @@ export function owningStoresArticle({ controls, touch }: WikiContext): WikiArtic
         blocks: [
           list(
             'What a store takes stays in the store as its cash. Press Take profits on its management screen to move the cash into your money.',
-            'The management screen also shows the store\'s books: the cash it holds, its takings and items sold on the current game day, its takings of all time, what its restocks have cost and its profit (takings less restocks).',
+            'The management screen also shows the store\'s books: the cash it holds, its takings and items sold on the current game day, its takings of all time, what its restocks and managers have cost and its profit (takings less both).',
+          ),
+        ],
+      },
+      {
+        title: 'Hiring a manager',
+        blocks: [
+          text(
+            `A store's management screen can hire a manager, who walks the shop floor in a vest, tie and name badge with a clipboard and keeps the walls stocked. The hiring fee is ${percent(STORE_MANAGER.hireShare)} of the store's price, paid from the store's cash first and the rest from your money, and the manager keeps ${percent(STORE_MANAGER.cut)} of what every sale makes over the item's wholesale cost, so running a store yourself still earns more.`,
+          ),
+          list(
+            `Once the walls are down to ${percent(STORE_MANAGER.restockBelow)} of what they hold, the manager restocks at the normal wholesale price, straight onto the shelves with no truck, as soon as the store's cash covers at least ${percent(STORE_MANAGER.batch)} of the wall (or all that is missing).`,
+            'A manager only ever spends the store\'s cash, never your money. When the cash is too low the manager waits, and the management screen says how much more is needed.',
+            'Take profits leaves enough cash in the store to refill what has sold, so the manager can always restock.',
+            'Managers work on the game clock like sales, while you are elsewhere and while the game is closed. Each restock shows briefly in the sale feed, and the books show everything paid to managers.',
+            'Letting a manager go is free; restocking is up to you again. Selling the store lets its manager go too.',
+          ),
+          table(
+            ['Store', 'Hiring fee'],
+            kinds.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(managerFee(kind))]),
           ),
         ],
       },

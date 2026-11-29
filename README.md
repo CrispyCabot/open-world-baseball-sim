@@ -78,6 +78,9 @@ game is closed (up to 8 hours). Each item in stock is one model on the shelf
 and disappears when it sells, each sale pops up in a feed in the bottom-left
 corner, and the takings stay in the store's cash until you Take profits on its
 screen, next to its books (cash, today's takings, all-time takings and profit).
+Hire a manager there for a fee and a quarter of each sale's margin: one walks
+the shop floor with a clipboard and restocks from the store's cash when the
+walls run low, even while you are away.
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
 a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,

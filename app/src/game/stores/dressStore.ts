@@ -14,6 +14,8 @@ import { pizzaSign } from './signs.js';
 import { KIND_ACCENTS, TIER_THEMES } from './themes.js';
 
 const PANEL = 0.04;
+/** Half the width of a display island, trim included. */
+export const ISLAND_HALF = 0.55;
 
 /** A shelf board under every wall slot, sticking out from the wall the slot hangs on. */
 export function shelves(builder: InteriorBuilder, store: StoreFrontPlan, y: number, paint: string) {
@@ -80,16 +82,21 @@ export function dressStore(builder: InteriorBuilder, floor: FloorPlan, store: St
   if (sign) builder.place(sign, 0, y + DOORWAY_HEIGHT + 0.55, v0 + 0.03, 0);
 }
 
-/** Two low display islands either side of the middle lane, clear of the door, the counter and the elevator. */
-function islands(builder: InteriorBuilder, floor: FloorPlan, store: StoreFrontPlan, y: number, board: THREE.Material, trim: THREE.Material) {
+/** Where the two low display islands go either side of the middle lane, clear of the door, the counter and the elevator; none in a small room. */
+export function islandSpots(floor: FloorPlan, store: StoreFrontPlan): { s: number; near: number; far: number }[] {
   const { s0, s1, v0 } = store.rect;
   const far = floor.elevator.v0 - 2.2;
   const near = v0 + 3.2;
-  if (far - near < 2) return;
-  for (const side of [-1, 1]) {
-    const centre = side * ((s1 - s0) / 4);
-    if (Math.abs(centre) - 0.55 < 1.6 || Math.abs(centre) + 0.55 > (s1 - s0) / 2 - 1.4) continue;
+  if (far - near < 2) return [];
+  return [-1, 1]
+    .map((side) => side * ((s1 - s0) / 4))
+    .filter((centre) => Math.abs(centre) - ISLAND_HALF >= 1.6 && Math.abs(centre) + ISLAND_HALF <= (s1 - s0) / 2 - 1.4)
+    .map((centre) => ({ s: centre, near, far }));
+}
+
+function islands(builder: InteriorBuilder, floor: FloorPlan, store: StoreFrontPlan, y: number, board: THREE.Material, trim: THREE.Material) {
+  for (const { s: centre, near, far } of islandSpots(floor, store)) {
     builder.block(board, centre - 0.5, centre + 0.5, y, y + 1.1, near, far);
-    builder.block(trim, centre - 0.55, centre + 0.55, y + 1.1, y + 1.15, near - 0.05, far + 0.05, false);
+    builder.block(trim, centre - ISLAND_HALF, centre + ISLAND_HALF, y + 1.1, y + 1.15, near - 0.05, far + 0.05, false);
   }
 }

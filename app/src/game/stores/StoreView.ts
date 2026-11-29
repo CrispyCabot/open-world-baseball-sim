@@ -26,8 +26,10 @@ export interface StoreView {
     itemRange: [number, number];
     hourly: number;
     unitCost: number;
-    /** An owned store's cash and takings; profit is takings less what restocks cost. */
-    books: { cash: number; revenue: number; restockSpent: number; profit: number; sold: number; todayRevenue: number; todaySold: number } | null;
+    /** An owned store's cash and takings; profit is takings less what restocks and managers cost, and float is cash a manager keeps for restocks. */
+    books: { cash: number; float: number; revenue: number; restockSpent: number; managerPaid: number; profit: number; sold: number; todayRevenue: number; todaySold: number } | null;
+    /** An owned store's manager: the fee, the cut of each sale's margin, when it restocks and any cash it is waiting for. */
+    manager: { hired: boolean; name: string; fee: number; cut: number; restockBelow: number; short: number } | null;
   } | null;
   home: HomeView | null;
   items: { slot: number; name: string; price: number; count: number; carried: number }[];
