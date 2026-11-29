@@ -1,11 +1,17 @@
 import * as THREE from 'three';
+import { difficultyLabel, trainingKnob, type TrainingKnob } from './difficulty.js';
 import type { MiniGame } from './MiniGame.js';
 import type { MiniGameHud } from './MiniGameHud.js';
 
 const REPS = 8;
-const SWEEP = 0.85;
-const BAND = 0.2;
-const NARROWING = 0.012;
+/** Seconds for the needle to cross the gauge once. */
+const SWEEP: TrainingKnob = [1.2, 0.85, 0.6];
+/** The green band's width as a share of the gauge on the first rep. */
+const BAND: TrainingKnob = [0.28, 0.2, 0.1];
+/** How far outside the band a press still counts for something. */
+const SLACK: TrainingKnob = [0.25, 0.17, 0.1];
+/** Share of the band lost each rep. */
+const NARROWING = 0.06;
 const REP_TIME = 0.8;
 
 /** Press when the needle is in the green: each rep's band moves, narrows and the needle quickens as the set goes on. */
@@ -18,8 +24,15 @@ export class BenchPress implements MiniGame {
   private liftAt: number | null = null;
   private liftTo = 1;
   private feedback = '';
+  private readonly sweep: number;
+  private readonly band: number;
+  private readonly slack: number;
 
-  constructor() {
+  /** level is the Strength being trained, which sets how hard the set is. */
+  constructor(private readonly level: number) {
+    this.sweep = trainingKnob(SWEEP, level);
+    this.band = trainingKnob(BAND, level);
+    this.slack = trainingKnob(SLACK, level);
     this.newBand();
   }
 
@@ -37,7 +50,7 @@ export class BenchPress implements MiniGame {
   }
 
   private get half(): number {
-    return (BAND - NARROWING * this.rep) / 2;
+    return (this.band * (1 - NARROWING * this.rep)) / 2;
   }
 
   private newBand() {
@@ -53,13 +66,13 @@ export class BenchPress implements MiniGame {
       return;
     }
     if (this.rep >= REPS) return;
-    const period = SWEEP * (1 - 0.04 * this.rep);
+    const period = this.sweep * (1 - 0.04 * this.rep);
     const cycle = (this.clock / period) % 2;
     this.needle = cycle <= 1 ? cycle : 2 - cycle;
     if (!press) return;
     const off = Math.abs(this.needle - this.centre);
     const half = this.half;
-    const accuracy = off <= half ? 1 - (0.3 * off) / half : Math.max(0, 0.5 - (off - half) * 3);
+    const accuracy = off <= half ? 1 - (0.3 * off) / half : Math.max(0, 0.5 * (1 - (off - half) / this.slack));
     this.total += accuracy;
     this.feedback = accuracy > 0.85 ? 'Strong rep' : accuracy >= 0.7 ? 'Good rep' : accuracy > 0 ? 'Shaky rep' : 'Missed it';
     this.liftTo = THREE.MathUtils.lerp(0.35, 1, accuracy);
@@ -70,6 +83,7 @@ export class BenchPress implements MiniGame {
   hud(): MiniGameHud {
     return {
       hint: 'Click when the needle is in the green band to press the bar.',
+      level: difficultyLabel(this.level),
       progress: `Rep ${Math.min(REPS, this.rep + 1)} of ${REPS}`,
       feedback: this.feedback,
       meter: { vertical: true, value: this.needle, band: [this.centre - this.half, this.centre + this.half] },

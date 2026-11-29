@@ -1,4 +1,4 @@
-import { DEFAULT_DIFFICULTY, type PlayerStats } from '@owbs/shared';
+import type { PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Pitch } from '../ballpark/Pitch.js';
 import type { PitchPlan } from '../ballpark/PitchPlan.js';
@@ -6,6 +6,7 @@ import { PITCH_STEP, pathAt, throwPitch, timeToReach } from '../ballpark/pitchin
 import { PlayerPitcher } from '../ballpark/pitching/PlayerPitcher.js';
 import { PITCH_MENU } from '../ballpark/pitching/tuning.js';
 import { BULLPEN_CATCH_Z, BULLPEN_RELEASE } from './bullpenLayout.js';
+import { difficultyLabel, trainingKnob, type TrainingKnob } from './difficulty.js';
 import type { MiniGame } from './MiniGame.js';
 import type { MiniGameHud } from './MiniGameHud.js';
 
@@ -18,8 +19,10 @@ const RELEASE_POSE = 0.72;
 const RESULT_TIME = 1.1;
 const MPH = 2.23694;
 /** Metres round the glove that count as hitting the spot, and how much further a pitch can miss and still score. */
-const GLOVE = 0.1;
-const MISS = 0.45;
+const GLOVE: TrainingKnob = [0.15, 0.1, 0.05];
+const MISS: TrainingKnob = [0.55, 0.45, 0.3];
+/** The pitching practice's 1 to 100 difficulty the delivery runs at: charge speed, aim knock and scatter. */
+const DELIVERY: TrainingKnob = [8, 25, 75];
 const BALL = 0.037;
 /** The panel shows the plate from 0.9 m either side and from the ground to 1.8 m up. */
 const PANEL_HALF = 0.9;
@@ -30,7 +33,7 @@ const FULL_POWER: [number, number] = [0.8, 1];
  * Eight pitches to a bot catcher on a regulation 60.5 ft bullpen mound, with the pitching practice's own controls:
  * the catcher calls a pitch and holds the glove up, pressing knocks the aim off, the aim is steered back while
  * power cycles and letting go throws. Each pitch scores by how near the glove it crosses, a little more at full
- * power. difficulty is the pitching tuning's 1 to 100.
+ * power. level is the Control being trained, which sets how hard the set is on the shared training curve.
  */
 export class BullpenSet implements MiniGame {
   private readonly pitcher = new PlayerPitcher();
@@ -51,10 +54,18 @@ export class BullpenSet implements MiniGame {
   /** The ball in the plate's own frame while it flies (the plate at the origin, the rubber up +Z), else null. */
   readonly ball = new THREE.Vector3();
   ballFlying = false;
+  private readonly gloveSize: number;
+  private readonly miss: number;
 
-  constructor(stats: Readonly<PlayerStats>, held: boolean, difficulty = DEFAULT_DIFFICULTY) {
+  constructor(
+    stats: Readonly<PlayerStats>,
+    private readonly level: number,
+    held: boolean,
+  ) {
+    this.gloveSize = trainingKnob(GLOVE, level);
+    this.miss = trainingKnob(MISS, level);
     this.pitcher.stats = stats;
-    this.pitcher.difficulty = difficulty;
+    this.pitcher.difficulty = trainingKnob(DELIVERY, level);
     this.pitcher.reset(held);
     this.call();
   }
@@ -145,7 +156,7 @@ export class BullpenSet implements MiniGame {
     if (Number.isFinite(pitch.crossAt)) pathAt(pitch.path, pitch.crossAt, PITCH_STEP, this.crossed);
     else this.crossed.copy(pitch.marker);
     const off = Math.hypot(this.crossed.x - this.glove.x, this.crossed.y - this.glove.y);
-    const accuracy = off <= GLOVE ? 1 : Math.max(0, 1 - (off - GLOVE) / MISS);
+    const accuracy = off <= this.gloveSize ? 1 : Math.max(0, 1 - (off - this.gloveSize) / this.miss);
     const quality = accuracy * (0.75 + 0.25 * this.power);
     this.total += quality;
     const verdict = pitch.inDirt ? 'In the dirt' : quality > 0.85 ? 'Right on the glove!' : quality > 0.5 ? 'Close to the spot' : quality > 0.15 ? 'Missed the spot' : 'Way off';
@@ -168,14 +179,15 @@ export class BullpenSet implements MiniGame {
     const toPanel = (value: number, middle: number) => (value - middle) / PANEL_HALF;
     return {
       hint: 'Aim at the glove, hold to start the delivery, steer back onto it as power builds and let go near full power.',
+      level: difficultyLabel(this.level),
       progress: `Pitch ${Math.min(PITCHES, this.count + 1)} of ${PITCHES}: ${this.label}`,
       feedback: this.feedback,
       meter: { vertical: false, value: this.pitcher.power ?? (this.phase === 'set' ? 0 : this.power), band: FULL_POWER },
       target: {
         x: toPanel(this.glove.x, 0),
         y: toPanel(this.glove.y, PANEL_MIDDLE),
-        radius: GLOVE / PANEL_HALF,
-        ring: timeLeft === null ? 0 : (GLOVE / PANEL_HALF) * (1 + 3 * timeLeft),
+        radius: this.gloveSize / PANEL_HALF,
+        ring: timeLeft === null ? 0 : (this.gloveSize / PANEL_HALF) * (1 + 3 * timeLeft),
         aimX: toPanel(this.phase === 'result' ? this.crossed.x : aim.x, 0),
         aimY: toPanel(this.phase === 'result' ? this.crossed.y : aim.y, PANEL_MIDDLE),
         aimRadius: (BALL * 1.6) / PANEL_HALF,

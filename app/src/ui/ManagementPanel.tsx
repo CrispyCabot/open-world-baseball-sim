@@ -78,6 +78,7 @@ export function ManagementPanel({ view, note, onAction, onClose }: ManagementPan
           {view.lightsOwned && (
             <p className="manage__hint">
               The lights are {view.lightsOn ? 'on' : 'off'}. Flip them at the switch box just past the backstop on the first base side.
+              {view.autoLights ? ' Auto lights is on: they also switch on at dusk and off at dawn.' : ''}
             </p>
           )}
         </section>

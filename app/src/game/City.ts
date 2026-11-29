@@ -22,7 +22,7 @@ import { bake, collapse } from './bake.js';
 import type { BakedRange } from './BakedRange.js';
 import { between, createRandom, pick, type Random } from './random.js';
 import { FACADE_BAYS, asphaltTexture, crateTexture, facadeTextures, grassTexture, pavementTexture } from './textures.js';
-import { setVehicleNight } from './vehicles/model.js';
+import { setVehicleDarkness } from './vehicles/model.js';
 
 const PALETTES: [string, string][] = [
   ['#c9b79c', '#e8e1d3'],
@@ -152,10 +152,11 @@ export class City {
     return removed;
   }
 
-  setNight(night: boolean) {
-    for (const material of this.facadeMaterials) material.emissiveIntensity = night ? 0.9 : 0;
-    this.lampMaterial.emissiveIntensity = night ? 3 : 0.15;
-    setVehicleNight(night);
+  /** Fades the windows, street lamps and vehicle lights from day (0) to full night (1). */
+  setDarkness(darkness: number) {
+    for (const material of this.facadeMaterials) material.emissiveIntensity = 0.9 * darkness;
+    this.lampMaterial.emissiveIntensity = 0.15 + 2.85 * darkness;
+    setVehicleDarkness(darkness);
   }
 
   private add<T extends THREE.Object3D>(object: T, shadows = true): T {

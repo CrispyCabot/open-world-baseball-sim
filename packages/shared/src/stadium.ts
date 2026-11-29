@@ -5,7 +5,7 @@ export type StadiumTier = (typeof STADIUM_TIERS)[number];
 export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
-export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'bullpen'] as const;
+export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights', 'bullpen'] as const;
 export type Facility = (typeof FACILITIES)[number];
 
 export const TIER_NAMES: Record<StadiumTier, string> = {
@@ -38,6 +38,7 @@ export const FACILITY_NAMES: Record<Facility, string> = {
   weightRoom: 'Weight room',
   battingCages: 'Batting cages',
   executiveOffices: 'Executive offices',
+  autoLights: 'Auto lights',
   bullpen: 'Bullpen',
 };
 
@@ -57,8 +58,12 @@ export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
   weightRoom: 'sandlot',
   battingCages: 'sandlot',
   executiveOffices: 'minorLeagues',
+  autoLights: 'sandlot',
   bullpen: 'highSchool',
 };
+
+/** A facility that only works with another one already built. */
+export const FACILITY_NEEDS: Partial<Record<Facility, Facility>> = { autoLights: 'lights' };
 
 export function tierIndex(tier: StadiumTier): number {
   return STADIUM_TIERS.indexOf(tier);

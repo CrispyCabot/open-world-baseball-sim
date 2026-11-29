@@ -39,7 +39,8 @@ import { RouteGuide } from './navigation/RouteGuide.js';
 import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
-import { DAY, NIGHT, SUN_OFFSET, skyDome } from './sky.js';
+import { Daylight } from './Daylight.js';
+import { DAYBREAK, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
 import { Traffic } from './Traffic.js';
 import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
@@ -68,7 +69,8 @@ function round(value: number): number {
 
 export class Game {
   readonly input: Input;
-  night = false;
+  /** Game time of day. The time accelerator speeds only this, never physics or practice timers. */
+  readonly clock = new GameClock();
   onPrompt: (text: string) => void = () => {};
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
@@ -116,12 +118,9 @@ export class Game {
   private readonly avatar = new Avatar();
   private readonly player: Player;
   private readonly ride = new Ride();
-  private readonly sky = skyDome();
-  private readonly hemisphere = new THREE.HemisphereLight('#cfe3ff', '#6b6254', 1);
-  private readonly sun = new THREE.DirectionalLight('#ffffff', 2);
-  private readonly fog = new THREE.Fog('#ffffff', 70, 280);
+  private readonly daylight = new Daylight(this.city, this.crashes);
   private readonly resizeObserver: ResizeObserver;
-  private readonly clock = new THREE.Clock();
+  private readonly frameClock = new THREE.Clock();
   private frame = 0;
   private fovKick = 0;
   private readonly buffer = new THREE.Vector2();
@@ -150,16 +149,17 @@ export class Game {
     this.player = new Player(this.city.spawn);
     this.player.heading = 0;
     this.rig.yaw = Math.PI;
-    this.scene.fog = this.fog;
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
-    Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group);
-    this.setNight(false);
+    const { daylight } = this;
+    this.scene.fog = daylight.fog;
+    daylight.sun.castShadow = true;
+    daylight.sun.shadow.mapSize.set(2048, 2048);
+    daylight.sun.shadow.bias = -0.0004;
+    daylight.sun.shadow.normalBias = 0.03;
+    Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
+    this.applyTime();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -171,10 +171,10 @@ export class Game {
   }
 
   start() {
-    this.clock.start();
+    this.frameClock.start();
     const tick = () => {
       this.frame = requestAnimationFrame(tick);
-      this.step(Math.min(this.clock.getDelta(), 0.05));
+      this.step(Math.min(this.frameClock.getDelta(), 0.05));
     };
     tick();
   }
@@ -225,6 +225,7 @@ export class Game {
       pitchingDifficulty: this.ballpark.pitchingDifficulty,
       throwMode: this.ballpark.throwMode,
       night: this.night,
+      clock: this.clock.state(),
       minimap,
       stats: { ...this.stats },
       playerStats: { ...this.playerStats },
@@ -264,20 +265,24 @@ export class Game {
     this.ballpark.throwMode = snapshot.throwMode;
     this.stadium.restore(snapshot.stadium);
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
-    this.setNight(snapshot.night);
+    if (snapshot.clock) this.clock.restore(snapshot.clock);
+    else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
   }
 
+  get night(): boolean {
+    return this.daylight.night;
+  }
+
+  /** The Day and Night toggle: jumps to just after sunrise or to nightfall, and the cycle runs on from there. */
   setNight(night: boolean) {
-    this.night = night;
-    const mood = night ? NIGHT : DAY;
-    this.sky.material.uniforms.top?.value.set(mood.top);
-    this.sky.material.uniforms.bottom?.value.set(mood.bottom);
-    this.fog.color.set(mood.fog);
-    this.hemisphere.intensity = mood.sky;
-    this.sun.intensity = mood.sun;
-    this.sun.color.set(mood.sunColor);
-    this.city.setNight(night);
-    this.crashes.setNight(night);
+    this.clock.jumpTo(night ? NIGHTFALL : DAYBREAK);
+    this.applyTime();
+  }
+
+  /** Lights the world for the clock's time; the auto lights upgrade follows dusk and dawn from here. */
+  private applyTime() {
+    this.daylight.update(this.clock.secondsOfDay, this.player.position, this.camera.position);
+    this.stadium.setDark(this.daylight.night);
   }
 
   dispose() {
@@ -438,11 +443,13 @@ export class Game {
     this.context = this.controlContext();
     this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
+      this.applyTime();
       if (!this.mapOpen) this.renderer.render(this.scene, this.camera);
       this.emitStatus();
       return;
     }
     this.playSeconds += dt;
+    this.clock.advance(dt);
     if (this.training.aiming) {
       const aim = this.input.takeAim();
       this.training.aim(aim.x, aim.y);
@@ -465,7 +472,7 @@ export class Game {
     this.stepVehicles(dt);
     if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact);
-    this.crashes.update(dt, this.everyone, this.camera, this.fog);
+    this.crashes.update(dt, this.everyone, this.camera, this.daylight.fog);
     this.kickFov(dt);
     this.shakeCamera();
 
@@ -474,9 +481,7 @@ export class Game {
     this.syncRoads();
     this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
     this.guide.update(this.navigation);
-    this.sky.position.copy(this.camera.position);
-    this.sun.position.copy(position).add(SUN_OFFSET);
-    this.sun.target.position.copy(position);
+    this.applyTime();
     this.renderer.render(this.scene, this.camera);
     const driving = this.driving;
     this.minimap.draw(
@@ -520,9 +525,10 @@ export class Game {
       boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
       boosting: !!driving?.boosting,
       leaps: leapsIn(this.context),
+      night: this.daylight.night,
       route: this.navigation.destination ? { label: this.navigation.destination.label, metres: Math.round(this.navigation.remaining() / 10) * 10 } : null,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.route?.label}:${status.route?.metres}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.night}:${status.route?.label}:${status.route?.metres}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);

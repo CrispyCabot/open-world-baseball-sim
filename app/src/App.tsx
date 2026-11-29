@@ -16,6 +16,8 @@ import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
+import { DayNightSetting } from './ui/DayNightSetting.js';
+import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
@@ -76,7 +78,6 @@ export function App() {
   const [mode, setMode] = useState<Mode>('home');
   const [tab, setTab] = useState<Tab>('game');
   const [started, setStarted] = useState(false);
-  const [night, setNight] = useState(false);
   const [mapOn, setMapOn] = useState(true);
   const [prompt, setPrompt] = useState('');
   const [park, setPark] = useState<BallparkHud | null>(null);
@@ -149,10 +150,7 @@ export function App() {
     const build = () => {
       const built = new Game(element, { controls: latest.current.controls, snapshot: session.snapshot, mode: session.mode });
       instance = built;
-      built.input.onToggleNight = () => {
-        built.setNight(!built.night);
-        setNight(built.night);
-      };
+      built.input.onToggleNight = () => built.setNight(!built.night);
       built.input.onToggleMap = () => setMapOn((on) => !on);
       built.onPrompt = setPrompt;
       built.onBallpark = setPark;
@@ -160,7 +158,6 @@ export function App() {
       built.onTraining = setTraining;
       built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
-      setNight(built.night);
       setMapOn(session.snapshot?.minimap ?? true);
       setPark(null);
       setTraining(null);
@@ -582,6 +579,7 @@ export function App() {
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
           {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
+          {game && <GameClockChip clock={game.clock} night={!!status?.night} />}
           {playing && status && status.vehicleHealth !== null && (
             <span className={`game__health game__health--${healthTone(status.vehicleHealth, status.onFire)}`}>
               <span className="game__health-bar" style={{ width: `${status.vehicleHealth}%` }} />
@@ -609,7 +607,7 @@ export function App() {
                 {mapOn ? 'Hide minimap' : 'Minimap'}
               </button>
               <button type="button" className="game__chip" {...pressHandlers(() => game?.input.onToggleNight())}>
-                {night ? 'Day' : 'Night'}
+                {status?.night ? 'Day' : 'Night'}
               </button>
               {touchDevice && (
                 <button type="button" className="game__chip" {...pressHandlers(pause)}>
@@ -747,6 +745,7 @@ export function App() {
                 <button type="button" className="menu__button" onClick={goHome}>
                   Home
                 </button>
+                <DayNightSetting clock={game.clock} />
                 {signedIn && (
                   <button type="button" className="menu__link" onClick={() => void signOut()} disabled={busy}>
                     Sign out{account.email ? ` of ${account.email}` : ''}
@@ -772,7 +771,7 @@ export function App() {
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
             {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
-            {tab === 'sandbox' && rules.sandboxSettings && statValues && <SandboxPanel stats={statValues} onStatChange={changeStat} />}
+            {tab === 'sandbox' && rules.sandboxSettings && statValues && <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} />}
           </div>
         </div>
       )}
