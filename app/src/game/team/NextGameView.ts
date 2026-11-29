@@ -11,4 +11,6 @@ export interface NextGameView {
   when: string;
   /** True from its start time until it is missed: only then can it be played or simulated. */
   due: boolean;
+  /** What it pays, played to the end and simulated. */
+  stakes: string;
 }
