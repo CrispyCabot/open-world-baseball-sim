@@ -481,27 +481,36 @@ for every shot that hits an officer or a police car. Once the police lose
 you it cools off a star at a time, each star taking the time below lying low
 (`POLICE.coolOff` in `app/src/game/crime/tuning.ts`).
 
-| Stars | Heat from | Officers | Roadblocks | Lost after | Bail (share of money in hand) | Cools off in |
+| Stars | Heat from | Officers | Roadblocks | Bail (share of money in hand) | Cools off in | Fixer or contact |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | $1 | 1 | 0 | 30 s | 20% | 45 s |
-| 2 | $2,500 | 2 | 0 | 30 s | 30% | 45 s |
-| 3 | $15,000 | 4 | 1 | 35 s | 40% | 50 s |
-| 4 | $50,000 | 6 | 1 | 40 s | 50% | 55 s |
-| 5 | $150,000 | 8 | 2 | 45 s | 60% | 60 s |
+| 1 | $1 | 1 | 0 | 20% | 45 s | $1,000 |
+| 2 | $2,500 | 2 | 0 | 30% | 45 s | $4,000 |
+| 3 | $15,000 | 4 | 1 | 40% | 50 s | $15,000 |
+| 4 | $50,000 | 6 | 1 | 50% | 55 s | $45,000 |
+| 5 | $150,000 | 8 | 2 | 60% | 60 s | $120,000 |
 
 Officers are `OFFICERS_BY_LEVEL`; roadblocks (two cruisers each, on top of the
-officers) and the time out of sight before the police lose you are
-`POLICE.roadblock.byLevel` and `POLICE.loseAfter`. At 5 stars a helicopter
-joins in.
+officers) are `POLICE.roadblock.byLevel`. At 5 stars a helicopter joins in.
+The time out of sight before the police lose you is the Thieving skill's
+(`loseAfterSeconds` in `thieving.ts`): 120 s at level 1 down to 30 s at 10, the
+same at every star count.
 
 Jewelry stores are alarmed (`JEWELRY_ALARM`): a stolen piece adds twice its
 shelf price to the heat and the first one sets the heat to at least the
 3-star threshold ($15,000), so even a $900 ring is 3 stars.
 
 Bail is never more than the money in hand, and store cash never counts.
-Clearing the stars early is free: the fixer on an owned home's phone, or the
-contact at a getaway spot for players with no home, once the police have lost
-you.
+Lying low until the stars cool off is free. Clearing them early costs the fee
+in the last column (`CLEAR_HEAT_PRICES`): the fixer on an owned home's phone,
+or the contact at a getaway spot for players with no home, once the police
+have lost you; without the money they turn you down and say how much it takes.
+Each fee is at least what the Sketchy Shop pays for the dearest car that
+reaches that level (a $9,000 box truck at 2 stars pays $2,700, a $48,000 rally
+coupe at 3 pays $14,400, a $145,000 monster pickup at 4 pays $43,500 and the
+$340,000 Rocket GT at 5 pays $102,000), so stealing one car, paying off the
+heat and selling the car never makes money. A paid clean slate at 5 stars
+needs a bigger haul: a whole jewelry floor (about $122,000 at the shop) only
+just covers it, so a spree has to keep going, selling while out of sight.
 
 | Stolen item | Value (heat) | Sketchy Shop pays |
 | --- | --- | --- |
@@ -522,8 +531,10 @@ so taking one puts its value on the heat. A stolen car parked in an owned
 garage becomes the player's for free; the heat already earned stays.
 
 The contact at a getaway spot takes a stolen car handed over there for 15% of
-its value (`GETAWAY_CAR_SHARE`, half the Sketchy Shop's share) and clears the
-stars with it.
+its value (`GETAWAY_CAR_SHARE`, half the Sketchy Shop's share) toward the fee
+and clears the stars with it: you pay the rest, or get the difference when the
+car is worth more than the fee (a $340,000 Rocket GT at 5 stars counts $51,000,
+leaving $69,000 to pay).
 
 The Sketchy Shop's gun costs $7,500 and is kept for good. Shoplifting from a
 store you own is not possible.

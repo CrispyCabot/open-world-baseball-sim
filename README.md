@@ -159,9 +159,10 @@ strips go up on the road ahead, and at five a helicopter follows with a
 spotlight. Jewelry stores are alarmed, so robbing one is three stars at once. On foot,
 an officer's touch tases you and you post bail (a share of your money) at the
 station. Lose them and the stars cool off one at a time, with the search area a
-red circle on the minimap; to clear them at once for free, call the fixer from
-your living room phone or, with no home, meet the contact at the getaway spot
-that appears on the map. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
+red circle on the minimap that creeps toward where you really are while the
+cars spread out to sweep it and past it; to clear them at once, pay the fixer
+on your living room phone or, with no home, the contact at the getaway spot
+that appears on the map ($1,000 at one star up to $120,000 at five). The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
 that knocks officers down and shoots out police cars, for more heat. The
 Thieving skill (level 1 to 10, shown in the Stats tab) grows with XP from fencing
 stolen goods and cars and from losing the police: at level 1 the police respond at

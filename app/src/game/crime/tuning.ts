@@ -6,10 +6,27 @@ export const POLICE = {
   nightSight: 40,
   /** Seconds lying low, once lost, that take each star off, from one star up; seen again or a new crime starts the star over. */
   coolOff: [45, 45, 50, 55, 60],
-  /** Metres round the last known spot the police search once they stop knowing where the player is, growing every second after. */
-  searchStart: 25,
-  searchGrowth: 2.5,
-  searchMax: 140,
+  /** How the police hunt a player they have lost track of. */
+  search: {
+    /** Meters around the search's center at first, growing every second after, up to max. */
+    start: 30,
+    growth: 3,
+    max: 180,
+    /** Meters a second the center creeps from the last known spot toward where the player really is, from one star up. */
+    drift: [0.6, 1, 1.4, 1.8, 2.2],
+    /** The creep stops this far from the player: a hunch, not a fix. */
+    closest: 30,
+    /** How much each sweep leans toward the player's side of the search area, from one star up, 0 to 1. */
+    hunch: [0.1, 0.15, 0.2, 0.3, 0.4],
+    /** Share of sweeps that range past the search area's edge, up to reach times its radius. */
+    range: 0.3,
+    reach: 1.7,
+    /** Searchers keep this far from each other's next crossing, and leave a crossing they swept alone for revisit seconds. */
+    spread: 50,
+    revisit: 45,
+    /** Share of the force, with more than two, that waits at the ways out instead of sweeping. */
+    holdShare: 1 / 3,
+  },
   /** Seconds a witness's tip keeps the police on the player after a crime, seen or not. */
   tipSeconds: 15,
   /** Seen this many seconds before going into a home, the police watch that home. */
