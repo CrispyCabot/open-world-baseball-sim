@@ -1,15 +1,8 @@
 import { ACTION_LABELS, ACTIONS, DEFAULT_CONTROLS, type Action } from '@owbs/shared';
 import { useEffect, useState } from 'react';
 import type { ControlsPanelProps } from './ControlsPanelProps.js';
+import { FIXED_CONTROLS } from './fixedControls.js';
 import { keyLabel } from './keyLabel.js';
-
-const FIXED: [string, string][] = [
-  ['Mouse', 'Look around'],
-  ['Left click', 'Hold to load a swing, let go to swing'],
-  ['1 to 9', 'Pick an option on the board'],
-  ['Wheel', 'Zoom the camera'],
-  ['Esc', 'Pause, or close any screen'],
-];
 
 const SLOTS = 3;
 
@@ -65,7 +58,7 @@ export function ControlsPanel({ input, controls, onChange }: ControlsPanelProps)
             })}
           </div>
         ))}
-        {FIXED.map(([key, action]) => (
+        {FIXED_CONTROLS.map(([key, action]) => (
           <div className="menu__binding menu__binding--fixed" key={key}>
             <span>{action}</span>
             <span className="menu__key menu__key--fixed">{key}</span>

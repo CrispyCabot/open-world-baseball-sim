@@ -4,6 +4,7 @@ import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeR
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
+import { AUTOSAVE_MS } from './account/autosave.js';
 import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
@@ -31,15 +32,15 @@ import { SandboxPanel } from './ui/SandboxPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
 import { SwingSnapshotPanel } from './ui/SwingSnapshotPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
+import { WikiPanel } from './ui/WikiPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
 type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map';
-type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox';
+type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox' | 'wiki';
 
-const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox' };
+const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox', wiki: 'Wiki' };
 
 const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-const AUTOSAVE_MS = 60_000;
 const ESCAPE_PRESS_MS = 300;
 const ARRIVED_MS = 3600;
 const LAST_PROFILE_KEY = 'owbs:last-profile';
@@ -584,7 +585,7 @@ export function App() {
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
   const swing = park?.swing ?? training?.swing ?? null;
-  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox'] : ['game', 'profiles', 'controls', 'stats'];
+  const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox', 'wiki'] : ['game', 'profiles', 'controls', 'stats', 'wiki'];
   const statsHint = rules.canEditStats
     ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
     : 'In a Standard game stats only grow by training: Strength and Speed in the weight room, Contact in the batting cages.';
@@ -784,7 +785,7 @@ export function App() {
 
       {mode === 'paused' && game && (
         <div className="game__panel">
-          <div className="game__card menu">
+          <div className={`game__card menu${tab === 'wiki' ? ' menu--wiki' : ''}`}>
             <div className="menu__top">
               <div className="menu__tabs" role="tablist">
                 {tabs.map((name) => (
@@ -849,6 +850,7 @@ export function App() {
             {tab === 'sandbox' && rules.sandboxSettings && statValues && (
               <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)} />
             )}
+            {tab === 'wiki' && <WikiPanel controls={controls} mode={gameMode} touch={touchDevice} />}
           </div>
         </div>
       )}
