@@ -39,6 +39,7 @@ import { GameView } from './GameView.js';
 import { BATTING_ORDER, POSITION_NAMES, SHORT_NAMES } from './lineup.js';
 import { MoundFielder } from './MoundFielder.js';
 import { readOutcome } from './outcome.js';
+import type { PlayerRunner } from './PlayerRunner.js';
 import type { PlayOutcome } from './PlayOutcome.js';
 import type { PracticeGameHud } from './PracticeGameHud.js';
 import { castOf, playOver, setUpPlay, simulateHit } from './simulate.js';
@@ -73,8 +74,8 @@ const BOT_BATTING = 75;
 
 /**
  * Three innings at the ballpark: the player's team bats second with bots around them, against nine bots. Their own
- * at-bats and pitches are always played; the rest is played too with the entire game on, else simulated until a ball
- * in play would come to them, which is replayed for them to field. Every play waits for Use.
+ * at-bats, pitches and time on base are always played; the rest is played too with the entire game on, else simulated
+ * until a ball in play would come to them, which is replayed for them to field. Every play waits for Use.
  */
 export class PracticeGame {
   readonly group = new THREE.Group();
@@ -98,6 +99,7 @@ export class PracticeGame {
   private readonly swing = new PlayerSwing(() => chargeTime(this.batLevel));
   private readonly playerBat = createBat();
   private fielder: PlayerFielder | null = null;
+  private runner: PlayerRunner | null = null;
   private score = new GameScore();
   private position: GamePosition = 'shortstop';
   private me: BaseRunner = { team: PLAYER_TEAM, slot: BATTING_ORDER.indexOf('shortstop') };
@@ -137,6 +139,10 @@ export class PracticeGame {
 
   setController(controller: PlayerFielder) {
     this.fielder = controller;
+  }
+
+  setRunner(controller: PlayerRunner) {
+    this.runner = controller;
   }
 
   get active(): boolean {
@@ -182,6 +188,11 @@ export class PracticeGame {
     if (this.role === 'pitcher' && !this.contact) return 'pitching';
     if (this.fielding) return this.contact && this.fielder?.aiming ? 'throwing' : 'fielding';
     return this.batting ? 'batting' : 'baserunning';
+  }
+
+  /** True while the player runs the bases in a live play, so touch shows Advance and Back. */
+  get running(): boolean {
+    return this.context === 'baserunning' && this.phase === 'live';
   }
 
   get throwing(): boolean {
@@ -282,7 +293,7 @@ export class PracticeGame {
   }
 
   private liveFor(role: Role): boolean {
-    return this.entire || role === 'batter' || role === 'pitcher';
+    return this.entire || role === 'batter' || role === 'pitcher' || role === 'runner';
   }
 
   /** The next pitch: played out when the player is in it, simulated otherwise, or the end of the game. */
@@ -308,8 +319,10 @@ export class PracticeGame {
   private setUp() {
     const mine = this.fielding && this.fielder ? this.fielder : null;
     mine?.reset();
+    this.runner?.reset();
     const controller = mine && this.role === 'pitcher' ? new MoundFielder(mine) : mine;
-    this.play = setUpPlay(this.score, new Defence(controller ? this.position : null), { position: this.position, controller, stats: this.stats, runner: this.me });
+    const running = this.role === 'batter' || this.role === 'runner' ? this.runner : null;
+    this.play = setUpPlay(this.score, new Defence(controller ? this.position : null), { position: this.position, controller, stats: this.stats, runner: this.me, running });
     this.cast = castOf(this.score);
     this.side = this.score.fielding;
     this.pitch = null;
@@ -729,7 +742,7 @@ export class PracticeGame {
     if (this.contact) step.prompt = `Field it: ${LEAP_HINT}`;
   }
 
-  /** The player as a runner, carried round the bases by their runner bot, watched from behind home. */
+  /** The player as a runner, round the bases by their own call, watched from behind home. */
   private placeRunner(step: BallparkStep, dt: number) {
     const play = this.play;
     const base = this.cast.findIndex((who) => who?.team === this.me.team && who.slot === this.me.slot);
@@ -742,7 +755,9 @@ export class PracticeGame {
     else velocity.divideScalar(dt);
     const heading = velocity.lengthSq() > 1e-6 ? Math.atan2(velocity.x, velocity.z) : Math.atan2(-at.x, -at.z);
     step.body = { position: world, velocity, heading };
-    if (this.phase === 'live') step.view = { from: toWorld(PLAY_VIEW_FROM), at: toWorld(this.playAt), fov: PLAY_FOV };
+    if (this.phase !== 'live') return;
+    step.view = { from: toWorld(PLAY_VIEW_FROM), at: toWorld(this.playAt), fov: PLAY_FOV };
+    if (runner && !runner.out && !runner.scored) step.prompt = '{advance}  Take the next base, again for one more. {back}  Stop at the next base or go back';
   }
 
   hud(): PracticeGameHud | null {

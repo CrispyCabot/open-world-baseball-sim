@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { SPRINT_SPEED } from '../Player.js';
 import { BACKSTOP_Z, BASE_PATH, fenceReach } from '../ballpark/field.js';
 import type { BallState } from '../ballpark/fielding/BallState.js';
+import { bagPoint } from '../ballpark/fielding/diamond.js';
 import type { FielderState } from '../ballpark/fielding/FielderState.js';
 import type { PlayState } from '../ballpark/fielding/PlayState.js';
 import { coverSpot } from '../ballpark/fielding/positions.js';
 import { runSpeedFactor } from '../stats/effects.js';
+import { RELAY_REACH } from './bases.js';
 import type { GamePosition } from './GamePosition.js';
 import { isGamePosition } from './lineup.js';
 import { gameSpot } from './spots.js';
@@ -44,6 +46,7 @@ const COVERS: [number, (side: number) => GamePosition[]][] = [
   [4, () => ['catcher', 'pitcher']],
 ];
 const OUTFIELD: readonly string[] = ['leftField', 'centreField', 'rightField'];
+const MIDDLE: readonly GamePosition[] = ['shortstop', 'secondBase'];
 
 function sprint(fielder: FielderState): number {
   return SPRINT_SPEED * runSpeedFactor(fielder.stats.speed);
@@ -104,6 +107,8 @@ export class Defence {
   private backup: string | null = null;
   private backupFrom = 0;
   private readonly covers = new Map<string, number>();
+  private relay: string | null = null;
+  private readonly relaySpot = new THREE.Vector3();
   private readonly backups = new Map<string, THREE.Vector3>();
   private readonly chase = new THREE.Vector3();
   private readonly behind = new THREE.Vector3();
@@ -111,6 +116,11 @@ export class Defence {
   /** True while this fielder is going after the ball rather than covering or backing up. */
   chasing(id: string): boolean {
     return id === this.chaser || id === this.backup;
+  }
+
+  /** The middle infielder out between a ball in the deep outfield and second base, who takes a long throw in and relays it; null when there is none. */
+  get cutoff(): string | null {
+    return this.relay;
   }
 
   /** Who went for the batted ball at contact, for telling whether the player was in the play. */
@@ -150,6 +160,10 @@ export class Defence {
     if (base !== undefined) {
       into.copy(coverSpot(base));
       if (play.ball.kind === 'thrown' && !play.ball.holder && play.ball.thrower !== self.id) this.meetThrow(play, into);
+      return true;
+    }
+    if (self.id === this.relay) {
+      into.copy(this.relaySpot);
       return true;
     }
     const back = this.backups.get(self.id);
@@ -253,6 +267,7 @@ export class Defence {
   private assignCovers(play: PlayState, side: number) {
     this.covers.clear();
     this.backups.clear();
+    this.relay = null;
     const taken = new Set<string>([this.chaser ?? '', this.backup ?? '']);
     for (const [base, order] of COVERS) {
       const who = order(side).find((position) => !taken.has(position) && play.fielders.some((fielder) => fielder.id === position));
@@ -265,11 +280,23 @@ export class Defence {
       lastInPlay(play.ball, out);
       if (Math.hypot(out.x, out.z) < 1.3 * BASE_PATH) return;
     }
+    this.placeCutoff(play, out, taken);
     const length = out.length() || 1;
     out.multiplyScalar((length + BACK_UP) / length);
     const limit = fenceReach(out.x, out.z) - 2;
     if (out.length() > limit) out.setLength(limit);
     for (const id of OUTFIELD) if (!taken.has(id)) this.backups.set(id, out.clone());
+  }
+
+  /** When the ball is too far out for one throw to second, the free middle infielder goes halfway out to relay it. */
+  private placeCutoff(play: PlayState, ball: THREE.Vector3, taken: Set<string>) {
+    const second = bagPoint(2, this.relaySpot);
+    if (Math.hypot(ball.x - second.x, ball.z - second.z) <= RELAY_REACH) return;
+    const who = MIDDLE.find((position) => !taken.has(position) && position !== this.player && play.fielders.some((fielder) => fielder.id === position));
+    if (!who) return;
+    this.relay = who;
+    taken.add(who);
+    this.relaySpot.lerp(ball, 0.5).setY(0);
   }
 
   /** Slides along the bag toward where a throw comes in low enough to catch, never further than a stretch. */

@@ -25,6 +25,8 @@ export interface BallparkHud {
   noticeId: number;
   /** True while the ball is in hand and the throw is being aimed, so touch shows Throw. */
   throwing: boolean;
+  /** True while the player runs the bases in a practice game play, so touch shows Advance and Back. */
+  running: boolean;
   /** True while that throw is automatic: a click or tap on a fielder throws to them, so touch shows no Throw button. */
   autoThrow: boolean;
   /** OUT or SAFE at the end of a fielding attempt. */

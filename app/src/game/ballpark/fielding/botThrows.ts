@@ -21,8 +21,8 @@ export function throwTo(from: FielderState, to: FielderState): ThrowIntent {
 
 /**
  * A bot's choice with the ball: the lead runner who can still be put out, thrown to whoever covers the bag that
- * runner needs, when the throw gets there first. Null holds the ball, as it does while a runner is still coming
- * to this fielder's own bag to be tagged. Deterministic: it reads only the play.
+ * runner is running to, ahead or back, when the throw gets there first. Null holds the ball, as it does while a
+ * runner is still coming to this fielder's own bag to be tagged. Deterministic: it reads only the play.
  */
 export function chooseThrow(play: PlayState, self: FielderState): ThrowIntent | null {
   let best: { base: number; receiver: FielderState } | null = null;
@@ -30,7 +30,8 @@ export function chooseThrow(play: PlayState, self: FielderState): ThrowIntent | 
   for (const runner of play.runners) {
     if (runner.out || runner.scored || play.clock < runner.startAt) continue;
     const ahead = runner.goal > runner.along + 1e-3;
-    const base = runner.mustReturn ? runner.base : ahead ? runner.touched + 1 : null;
+    const back = runner.goal < runner.along - 1e-3;
+    const base = runner.mustReturn ? runner.base : ahead ? runner.touched + 1 : back ? runner.touched : null;
     if (base === null) continue;
     bagPoint(base, bag);
     if (self.position.distanceTo(bag) <= BAG_REACH) {
