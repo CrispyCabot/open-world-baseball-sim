@@ -1,8 +1,10 @@
 import type { SpecialCar } from '@owbs/shared';
 
-/** Something the player does on a store, elevator, car or job screen. */
+/** Something the player does on a store, home, elevator, car or job screen. */
 export type StoreAction =
   | { kind: 'buyStore' }
+  | { kind: 'buyHome' }
+  | { kind: 'upgradeHome' }
   | { kind: 'sellStore' }
   | { kind: 'upgrade' }
   | { kind: 'restock' }

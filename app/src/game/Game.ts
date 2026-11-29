@@ -166,6 +166,8 @@ export class Game {
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
+    this.downtown.canSleep = () => this.clock.automatic;
+    this.downtown.sleep = () => this.setNight(false);
     this.training.pay = (amount) => this.economy.spend(amount);
     this.minimap.pins = this.downtown.pins();
     this.navigation.onArrive((destination) => this.onArrive(destination));
@@ -257,6 +259,7 @@ export class Game {
       playerStats: { ...this.playerStats },
       stadium: this.stadium.state(),
       stores: this.downtown.state(),
+      homes: this.downtown.homesState(),
       appearance: { ...this.appearance },
       playSeconds: this.playSeconds,
     };
@@ -281,6 +284,8 @@ export class Game {
       vehicle.setPose(pose.x, pose.z, pose.heading, pose.y);
       vehicle.restoreDamage(pose.damage, pose.wrecked, pose.dents);
     }
+    this.downtown.restoreHomes(snapshot.homes);
+    this.minimap.pins = this.downtown.pins();
     const { player } = snapshot;
     this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
     this.rig.yaw = snapshot.camera.yaw;
@@ -399,6 +404,7 @@ export class Game {
       },
       { id: 'board', kind: 'board', label: 'Ballpark board', detail: 'Practice and management', x: HOME.x + BOARD.x, z: HOME.z + BOARD.z },
       ...this.stadium.mapPoints(),
+      ...this.downtown.homePoints(),
       ...this.downtown.places().map((place) => ({
         id: `store:${place.id}`,
         kind: STORE_POI_KINDS[place.kind],
@@ -474,7 +480,9 @@ export class Game {
 
   /** Acts on the store screen; close is true when the screen should shut. */
   storeAct(action: StoreAction): { note: string; close: boolean } {
-    return this.downtown.act(action, this.driving);
+    const result = this.downtown.act(action, this.driving);
+    if (action.kind === 'buyHome') this.minimap.pins = this.downtown.pins();
+    return result;
   }
 
   closeStore() {

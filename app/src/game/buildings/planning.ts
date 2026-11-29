@@ -60,12 +60,12 @@ function along(from: number, to: number, spacing: number): number[] {
   return Array.from({ length: count }, (_, n) => start + n * spacing);
 }
 
-function corridorOf(width: number): { s0: number; s1: number } {
+export function corridorOf(width: number): { s0: number; s1: number } {
   const half = width / 2 - SHELL_WALL;
   return half * 2 >= 9.6 ? { s0: -CORRIDOR / 2, s1: CORRIDOR / 2 } : { s0: -half, s1: -half + SINGLE_CORRIDOR };
 }
 
-function elevatorOf(corridor: { s0: number; s1: number }, depth: number): LocalRect {
+export function elevatorOf(corridor: { s0: number; s1: number }, depth: number): LocalRect {
   const end = depth - SHELL_WALL;
   return { s0: corridor.s0 + 0.2, s1: corridor.s1 - 0.2, v0: end - ELEVATOR_DEPTH, v1: end };
 }

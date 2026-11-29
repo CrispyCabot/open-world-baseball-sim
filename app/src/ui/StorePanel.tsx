@@ -68,7 +68,7 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
       <Stats rows={[['Look', store.tierName], ...stats, ['Campaign', store.marketingLeft > 0 ? `${minutes(store.marketingLeft)} left` : 'None running']]} />
       <ol className="manage__ladder">
         {store.tiers.map((tier, index) => (
-          <li key={tier.name} className={`manage__tier${tier.current ? ' manage__tier--current' : index === store.tier + 1 ? ' manage__tier--next' : ''}`}>
+          <li key={tier.name} className={`manage__tier manage__tier--home${tier.current ? ' manage__tier--current' : index === store.tier + 1 ? ' manage__tier--next' : ''}`}>
             <span className="manage__tier-name">{tier.name}</span>
             <span className="manage__tag">
               {index <= store.tier ? 'Done' : formatMoney(tier.price)}, x{tier.earnings} takings
@@ -85,6 +85,46 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
       <Button label={`Marketing campaign, ${formatMoney(store.marketingPrice)}: sells faster for 10 min`} disabled={money < store.marketingPrice} onPress={() => act({ kind: 'marketing' })} />
       <Button label={`Sell the store for ${formatMoney(store.refund)}`} disabled={store.restocking} onPress={() => act({ kind: 'sellStore' })} />
       <p className="manage__hint">Selling gives back what you paid for the store and its upgrades.</p>
+    </section>
+  );
+}
+
+function HomeSection({ view, act }: { view: StoreView; act: (action: StoreAction) => void }) {
+  const home = view.home;
+  if (!home) return null;
+  const money = view.money;
+  const ladder = (
+    <ol className="manage__ladder">
+      {home.tiers.map((tier, index) => (
+        <li key={tier.name} className={`manage__tier manage__tier--home${tier.current ? ' manage__tier--current' : home.owned && index === home.tier + 1 ? ' manage__tier--next' : ''}`}>
+          <span className="manage__tier-name">{tier.name}</span>
+          <span className="manage__tag">
+            {index === 0 ? 'Included' : home.owned && index <= home.tier ? 'Done' : formatMoney(tier.price)}, {tier.spots} parking {tier.spots === 1 ? 'spot' : 'spots'}
+          </span>
+          <span className="manage__tier-blurb">{tier.blurb}</span>
+        </li>
+      ))}
+    </ol>
+  );
+  const garage: [string, ReactNode] = ['Garage', `${home.capacity} ${home.capacity === 1 ? 'car' : 'cars'} at most`];
+  if (!home.owned) {
+    return (
+      <section className="manage__section">
+        <h3>Buy this home</h3>
+        <Stats rows={[['Price', formatMoney(home.price)], ['Footprint', home.size], garage, ['Floors', 'Garage, and a living room upstairs']]} />
+        {ladder}
+        <Button label={`Buy for ${formatMoney(home.price)}`} disabled={money < home.price} onPress={() => act({ kind: 'buyHome' })} />
+        {money < home.price && <p className="manage__reason">Not enough money</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="manage__section">
+      <h3>Your home</h3>
+      <Stats rows={[['Look', home.tierName], ['Marked spots', `${home.spots}`], garage, ['In the garage', home.parked.length ? home.parked.join(', ') : 'Nothing yet']]} />
+      {ladder}
+      {home.upgradePrice !== null && <Button label={`Upgrade for ${formatMoney(home.upgradePrice)}`} disabled={money < home.upgradePrice} onPress={() => act({ kind: 'upgradeHome' })} />}
+      <p className="manage__hint">Drive in through the garage door; a car left in the garage stays there. The elevator at the back goes up to the living room.</p>
     </section>
   );
 }
@@ -204,6 +244,7 @@ export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
           </section>
         )}
 
+        <HomeSection view={view} act={onAction} />
         <StoreSection view={view} act={onAction} />
       </div>
     </div>

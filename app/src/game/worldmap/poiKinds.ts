@@ -21,6 +21,7 @@ export const POI_KINDS = {
   mechanic: { name: 'Mechanic', colour: '#e1a93c', icon: 'M14.5 3a5 5 0 0 0-4.6 6.9L3 16.8L7.2 21l6.9-6.9A5 5 0 0 0 21 9.5l-3 3l-3.5-1l-1-3.5l3-3A5 5 0 0 0 14.5 3Z', iconScale: 0.8, labelScale: 2.5 },
   cityGym: { name: 'Gym', colour: '#c0563f', icon: 'M2 10h3v4H2Z M5 6.5h3v11H5Z M16 6.5h3v11h-3Z M19 10h3v4h-3Z M8 11h8v2H8Z', iconScale: 0.8, labelScale: 2.5 },
   cityCages: { name: 'Batting cages', colour: '#c58a2b', icon: 'M3 4h18v16H3Z M5 6v12h14V6Z M9 6h1.5v12H9Z M13.5 6H15v12h-1.5Z M5 11.25h14v1.5H5Z', iconScale: 0.8, labelScale: 2.5 },
+  home: { name: 'Your home', colour: '#3a9ad9', icon: 'M12 3L2 11.5h3V21h5.5v-6h3v6H19v-9.5h3Z', iconScale: 0.8, labelScale: 2.5 },
   mistersPizza: { name: 'Misters Pizza', colour: '#c8302a', icon: 'M12 21L3 5a14 14 0 0 1 18 0Z M8 8h2v2H8Z M13 10h2v2h-2Z M11 14h2v2h-2Z', iconScale: 0.8, labelScale: 2.5 },
 } as const satisfies Record<string, PoiStyle>;
 

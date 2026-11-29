@@ -25,6 +25,7 @@ import {
   type OwnedCar,
   type SpecialCar,
   type StoresState,
+  type HomesState,
 } from '@owbs/shared';
 import * as THREE from 'three';
 import { bake } from '../bake.js';
@@ -44,6 +45,8 @@ import type { Economy } from '../Economy.js';
 import { RestockTrucks } from '../streets/RestockTrucks.js';
 import { RoadGraph } from '../streets/RoadGraph.js';
 import type { Fleet } from '../vehicles/Fleet.js';
+import { Homes } from '../homes/Homes.js';
+import type { PointOfInterest } from '../worldmap/PointOfInterest.js';
 import { vehicleSpec } from '../vehicles/kinds.js';
 import type { ParkBuilder } from '../ballpark/management/ParkBuilder.js';
 import type { Navigation } from '../navigation/Navigation.js';
@@ -82,7 +85,7 @@ const INCOME_NOTICE = 120;
 const DISPLAY_SPIN = 0.35;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
 
-type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar } | { kind: 'customize'; id: string; vehicle: Vehicle };
+type Screen = { kind: 'store'; id: string } | { kind: 'home'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar } | { kind: 'customize'; id: string; vehicle: Vehicle };
 
 interface Loaded {
   plan: BuildingPlan;
@@ -119,13 +122,19 @@ export class Downtown {
   readonly trucks: RestockTrucks;
   readonly job: PizzaJob;
   readonly pizzaBox: THREE.Mesh;
+  readonly homes: Homes;
+  /** The store buildings and the owned homes, which stream their floors the same way. */
+  private readonly enterable: readonly BuildingPlan[][];
   readonly cars: OwnedCar[] = [];
   /** The fleet vehicle of each owned car, in the same order. */
   private readonly carVehicles: Vehicle[] = [];
   private specialLooks: Partial<Record<SpecialCar, CarLook>> = {};
   private looksVersion = 0;
-  /** Called when a screen should open: a store counter, the elevator, a car or a repair. */
+  /** Called when a screen should open: a store counter, a home, the elevator, a car or a repair. */
   onOpen: () => void = () => {};
+  /** Whether a night in bed can move the clock on, and moving it to the morning. */
+  canSleep: () => boolean = () => false;
+  sleep: () => void = () => {};
   private readonly graph = new RoadGraph();
   private readonly fronts = new Map<string, { store: StoreFrontPlan; plan: BuildingPlan }>();
   private readonly exterior: SignAtlas;
@@ -162,7 +171,9 @@ export class Downtown {
     this.exterior = new SignAtlas(this.plans.length);
     this.badges = new SignAtlas(2, 256, 256);
     this.buildShells();
-    this.group.add(this.trucks.group);
+    this.homes = new Homes(this.registry, city, grid, fleet, economy, announce);
+    this.enterable = [this.plans, this.homes.buildings];
+    this.group.add(this.trucks.group, this.homes.group);
     this.pizzaBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.42), new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.7 }));
     this.pizzaBox.position.set(0, 1.05, 0.38);
     this.pizzaBox.visible = false;
@@ -200,9 +211,14 @@ export class Downtown {
     });
   }
 
-  /** A dot on the minimap at each enterable building's door. */
+  /** A dot on the minimap at each enterable building's door and each home the player owns. */
   pins(): { x: number; z: number; color: string }[] {
-    return this.plans.map((plan) => ({ x: plan.frame.x, z: plan.frame.z, color: ROLE_PINS[plan.record.role] }));
+    return [...this.plans.map((plan) => ({ x: plan.frame.x, z: plan.frame.z, color: ROLE_PINS[plan.record.role] })), ...this.homes.pins()];
+  }
+
+  /** The homes the player owns, for the city map. */
+  homePoints(): PointOfInterest[] {
+    return this.homes.points();
   }
 
   get delivery(): { payout: number; secondsLeft: number } | null {
@@ -240,7 +256,8 @@ export class Downtown {
   }
 
   private locate(position: THREE.Vector3): BuildingPlan | null {
-    return this.plans.find((plan) => inside(plan.frame, position.x, position.z)) ?? null;
+    const within = (plan: BuildingPlan) => inside(plan.frame, position.x, position.z);
+    return this.plans.find(within) ?? this.homes.buildings.find(within) ?? null;
   }
 
   update(dt: number, position: THREE.Vector3, obstacles: readonly THREE.Vector2[]) {
@@ -252,6 +269,7 @@ export class Downtown {
     }
     this.trucks.update(dt, obstacles);
     this.trucks.sweep(position.x, position.z);
+    this.homes.update(dt, position);
     if (this.job.active) this.job.active.elapsed += dt;
     this.pizzaBox.visible = !!this.job.active;
     if (this.loaded?.display) this.loaded.display.spin.rotation.y += dt * DISPLAY_SPIN;
@@ -270,11 +288,13 @@ export class Downtown {
     let floor = plan ? this.floorOf(plan, position.y) : 0;
     if (!plan) {
       let best = LOAD_REACH;
-      for (const candidate of this.plans) {
-        const distance = Math.hypot(candidate.frame.x - position.x, candidate.frame.z - position.z);
-        if (distance < best) {
-          best = distance;
-          plan = candidate;
+      for (const list of this.enterable) {
+        for (const candidate of list) {
+          const distance = Math.hypot(candidate.frame.x - position.x, candidate.frame.z - position.z);
+          if (distance < best) {
+            best = distance;
+            plan = candidate;
+          }
         }
       }
       floor = 0;
@@ -293,6 +313,8 @@ export class Downtown {
   }
 
   private look(plan: BuildingPlan, floor: number): string {
+    const home = this.homes.homeOf(plan);
+    if (home) return this.homes.look(home);
     return this.storesOn(plan, floor)
       .map((store) => this.ledger.owned.get(store.id)?.tier ?? 0)
       .join(',');
@@ -328,7 +350,9 @@ export class Downtown {
     const stores = this.storesOn(plan, floor);
     const atlas = new SignAtlas(stores.length + 2);
     const builder = new InteriorBuilder(plan.frame);
-    if (plan.showroom) dressShowroom(builder, plan, this.tier(plan.showroom.id));
+    const home = this.homes.homeOf(plan);
+    if (home) this.homes.dress(builder, home, floor, atlas);
+    else if (plan.showroom) dressShowroom(builder, plan, this.tier(plan.showroom.id));
     else {
       const layout = plan.floors[floor];
       if (layout) {
@@ -549,11 +573,6 @@ export class Downtown {
       }
     }
     if (result.enter || result.teleport) return result;
-    const loaded = this.loaded;
-    if (!loaded || this.locate(position) !== loaded.plan || this.floorOf(loaded.plan, position.y) !== loaded.floor) return result;
-    const { plan } = loaded;
-    const { s, v } = toLocal(plan.frame, position.x, position.z);
-    const layout = plan.floors[loaded.floor];
     const take = (prompt: string, action: () => void) => {
       result.prompt = prompt;
       if (interact) {
@@ -562,7 +581,27 @@ export class Downtown {
       }
       return result;
     };
+    const offer = this.homes.offer(position);
+    if (offer) {
+      const { home } = offer;
+      const what = offer.owned ? `Your home, ${home.address}: upgrades and garage` : `Buy this home for ${formatMoney(home.price)}`;
+      return take(`E  ${what}`, () => this.open({ kind: 'home', id: home.id }));
+    }
+    const loaded = this.loaded;
+    if (!loaded || this.locate(position) !== loaded.plan || this.floorOf(loaded.plan, position.y) !== loaded.floor) return result;
+    const { plan } = loaded;
+    const { s, v } = toLocal(plan.frame, position.x, position.z);
+    const layout = plan.floors[loaded.floor];
     if (layout && plan.floors.length > 1 && Math.hypot(s - layout.call.s, v - layout.call.v) < CALL_REACH) return take('E  Take the elevator', () => this.open({ kind: 'elevator' }));
+    const home = this.homes.homeOf(plan);
+    if (home) {
+      if (!this.homes.atBed(home, loaded.floor, s, v)) return result;
+      if (!this.canSleep()) return take('Your bed. Turn on automatic day and night in the pause menu to sleep', () => {});
+      return take('E  Sleep until morning', () => {
+        this.sleep();
+        this.announce('Good morning');
+      });
+    }
     for (const store of this.storesOn(plan, loaded.floor)) {
       if (Math.hypot(s - store.counter.s, v - store.counter.v) < COUNTER_REACH) {
         if (store.kind === 'gym' || store.kind === 'cages') continue;
@@ -629,7 +668,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null };
+    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, home: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -638,10 +677,16 @@ export class Downtown {
         title: loaded.plan.name,
         subtitle: 'Elevator. Pick a floor',
         floors: loaded.plan.floors.map((floor) => {
+          if (this.homes.homeOf(loaded.plan)) return { floor: floor.floor, label: this.homes.floorLabel(floor.floor), current: floor.floor === loaded.floor };
           const names = floor.stores.map((store) => store.name).join(', ');
           return { floor: floor.floor, label: `${floor.floor === 0 ? 'Ground floor' : `Floor ${floor.floor + 1}`}${names ? `: ${names}` : ''}`, current: floor.floor === loaded.floor };
         }),
       };
+    }
+    if (screen.kind === 'home') {
+      const home = this.homes.view(screen.id);
+      if (!home) return null;
+      return { ...base, title: home.address, subtitle: home.owned ? `Your home. ${home.tierName}` : 'Home for sale', home };
     }
     const front = this.fronts.get(screen.id);
     if (!front) return null;
@@ -761,6 +806,10 @@ export class Downtown {
     const id = screen && screen.kind !== 'elevator' ? screen.id : '';
     const note = (text: string, close = false) => ({ note: text, close });
     switch (action.kind) {
+      case 'buyHome':
+        return note(this.homes.buy(id));
+      case 'upgradeHome':
+        return note(this.homes.upgrade(id));
       case 'buyStore':
         return note(this.ledger.buyStore(id));
       case 'sellStore':
@@ -912,6 +961,15 @@ export class Downtown {
       bag: { ...this.ledger.bag },
       job: { hired: this.job.hired, deliveries: this.job.deliveries },
     };
+  }
+
+  homesState(): HomesState {
+    return this.homes.state();
+  }
+
+  /** Owned homes come back after the saved vehicle poses, so clearing their driveways leaves moved cars alone. */
+  restoreHomes(saved: HomesState) {
+    this.homes.restore(saved);
   }
 
   /** Brings back owned stores, cars and the job; cars join the fleet here, before the saved vehicle poses are applied. */

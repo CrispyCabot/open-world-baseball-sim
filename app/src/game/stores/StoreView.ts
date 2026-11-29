@@ -1,6 +1,7 @@
 import type { CarLook, SpecialCar } from '@owbs/shared';
+import type { HomeView } from '../homes/HomeView.js';
 
-/** What the store screen shows: a store to buy or run, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
+/** What the store screen shows: a store to buy or run, a home, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
 export interface StoreView {
   title: string;
   subtitle: string;
@@ -26,6 +27,7 @@ export interface StoreView {
     hourly: number;
     unitCost: number;
   } | null;
+  home: HomeView | null;
   items: { slot: number; name: string; price: number; count: number; carried: number }[];
   floors: { floor: number; label: string; current: boolean }[];
   car: { name: string; blurb: string; price: number; topSpeed: number; acceleration: number; steering: number; mass: number; toughness: number; boost: boolean; paint: string; special: boolean } | null;

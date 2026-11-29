@@ -3,6 +3,8 @@ export * from './carLook.js';
 export * from './controls.js';
 export * from './economy.js';
 export * from './gameModes.js';
+export * from './homes.js';
+export type * from './HomeTierSpec.js';
 export type * from './GameModeRules.js';
 export * from './playerStats.js';
 export * from './profiles.js';
