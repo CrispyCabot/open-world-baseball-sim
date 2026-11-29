@@ -9,4 +9,6 @@ export interface PoliceTarget {
   vehicle: Vehicle | null;
   /** True when the police know where the player is right now, by sight or by a witness. */
   live: boolean;
+  /** True while the player is indoors, out of the helicopter's sight. */
+  hidden: boolean;
 }

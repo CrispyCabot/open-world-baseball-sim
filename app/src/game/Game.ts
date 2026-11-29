@@ -1374,6 +1374,7 @@ export class Game extends CityHost {
       vz: driving ? Math.cos(driving.heading) * driving.speed : velocity.z,
       vehicle: driving,
       home: driving ? null : this.downtown.homeAt(position),
+      indoors: !driving && this.context === 'indoors',
     });
     if (!arrested) return;
     const cell = this.crime.arrest();

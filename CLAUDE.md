@@ -418,13 +418,23 @@ a vehicle, so driving and crashes behave exactly as without sound.
   the heat is gone (the last star cooling off, the fixer, the getaway contact),
   `police.cuffs` and `police.cellDoor` (0.9 s later) on arrest and
   `police.cellOpen` when bail is paid.
+- Pursuit sounds (`sounds/pursuit.ts`, effects bus): `pursuit.spikes` (five
+  quick highpass pops, a thump and a falling hiss, range 90 m) where a spike
+  strip hits the driven car, `pursuit.radio` (squelch, two-tone chirp,
+  squelch, at the listener) when a roadblock goes up, the `pursuit.alarm` loop
+  (a 1180 Hz triangle and 2830 Hz sine chopped at 17 Hz, range 110 m) at a
+  robbed jewelry store while its bell rings, and the `pursuit.helicopter` loop
+  (low-passed noise thudding at 11 Hz over a faint 430 Hz whine, range 220 m)
+  that follows the helicopter. Rendered offline: spikes peak about -7 dBFS,
+  the radio -22, the alarm -17 and the helicopter -17 at the source.
 - `Downtown` plays `vehicles.showroomRev` when a showroom or special car is
   bought and `vehicles.wrench` on a mechanic repair or rebuild.
 - The crime cues, the cell, the showroom rev and the wrench are on the ui bus:
   they fire as a screen opens or while one is open, when the world buses are
   silent. Everything else is effects, but the traffic bed, which is ambience.
-- Loop budget: at most the engine, squeal, boost, traffic, fire and two sirens,
-  so a chase at its worst holds 7 of the 10 loop slots; usually 2 or 3.
+- Loop budget: at most the engine, squeal, boost, traffic, fire, two sirens,
+  the helicopter and the jewelry alarm, so a chase at its worst holds 9 of the
+  10 loop slots; usually 2 or 3.
 
 ### Ballpark sounds (`sounds/baseball.ts`)
 
@@ -2633,11 +2643,18 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   through `WANTED_THRESHOLDS` to 0 to 5 stars and `officersFor` to the force
   size (`OFFICERS_BY_LEVEL`). Crimes stack. Every crime starts a witness tip
   (`POLICE.tipSeconds`).
+- Jewelry alarm: `Crime.shoplift` spots jewelry by item id (`STORE_ITEMS.jewelry`)
+  and calls `raiseAlarm`: heat is the value times `JEWELRY_ALARM.heatMultiplier`,
+  at least up to the `minimumLevel` threshold, the tip is at least
+  `POLICE.alarm.tipSeconds`, and the first piece while the bell is quiet calls
+  the force at once and `Police.rush`es `POLICE.alarm.units` of it out as
+  patrols. The bell (`pursuit.alarm` loop at the store) rings
+  `POLICE.alarm.rings` from the last piece; clearing heat silences it.
 - Cooling off: once lost (`Crime.lost`), `Crime.coolOff` counts `cooling` up to
   `POLICE.coolOff[level - 1]` and then sets heat to `cooledHeat` (the start of
   the level below, or 0); the last star clears heat and stands the police down.
   Being seen, a tip or a new crime (`commit`) resets `cooling`, never the
-  stars already gone. `Police.call(count, x, z)` also sends the farthest
+  stars already gone. `Police.call(count, x, z, level)` also sends the farthest
   surplus officers home when the level drops. Cooling is not saved: a load
   starts a tip, so the police have to lose the player again.
 - Theft: `Downtown.walk(..., steal)` adds `{steal}  Steal it` to wall item and
@@ -2676,15 +2693,74 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   `Crime.sinceKnown`. `Crime.searchArea()` gives it to `Minimap.search`,
   drawn as a dashed red circle under the pins.
   `standDown` sends them off (far ones vanish), `clear` removes all.
+- Patrols: from `POLICE.patrolStars`, once `fromStation` officers are on duty,
+  the rest come one every `patrolGap` as an `Officer` built already at the
+  wheel (`patrol` true) just past a crossing `patrolNear` to `patrolFar` from
+  the player, never within 40 m or in their line of sight, facing them, at a
+  spot with no vehicle within 7 m (seeded choice, `Police.random`). If none
+  fits, the station sends one instead.
+- Roles (`Police.assign`, every 0.5 s, nearest first): while live, the
+  `POLICE.chasers` nearest are `chase` with a `side` of 0, 1, -1 (the driver
+  aims `side * 3.5` m beside the player's path and `makeRoom` pushes its aim
+  away from police cars within 8 m, so chasers fan out instead of rear-ending
+  each other); a chaser out of sight routes to where the player will be in up
+  to 2 s. The rest are `cutoff`: `predict.ts` `roadsAhead` walks the road graph
+  from the player's edge in their direction of travel, straight on for 4
+  crossings, listing each side road too (`RoadAhead`), and each car takes the
+  soonest crossing it can reach before the player (straight-line distance x1.3
+  at 26 m/s, side roads 3 s worse), at least 15 m ahead and 30 m from any
+  crossing already taken. A cutoff or hold car within 10 m of its goal brakes
+  and waits (`PoliceDriver.hold`). Any car in sight within 22 m drives straight
+  at the player. While not live, half of the force (with more than two) are
+  `hold` at `exits`: crossings near the search circle's edge, the way the
+  player was last heading first, 45 m apart, kept by the same officer between
+  passes; the rest `search` as before.
+- Roadblocks (`Roadblock.ts`, `SpikeStrip.ts`): from `POLICE.roadblock.stars`,
+  up to `byLevel[level]` at once, one every `gap` s (retried sooner on a miss).
+  Live and driving: on the straight-on path `near` to `far` m ahead; lost: on
+  the road into an exit from the search area's side. Never where the player
+  could see it go up, 60 m from another, and only on clear road.
+  `roadblockLayout` puts two police cars 12 m before the crossing, 2.6 m
+  either side of the middle and angled 20 degrees off square, their officers
+  (`post`, standing on foot 3 m behind) and a 13 m spike strip 7 m in front.
+  Plays `pursuit.radio`. The cars are ordinary police cars, so ramming one uses
+  the crash physics. Posted officers do not board; the block is released (posts
+  cleared, strip removed, officers join the duty force) when the player is on
+  foot within 30 m while live, or got within 20 m and then 35 m away; taken
+  down (officers vanish if out of sight, else drive home) when the level is
+  under its stars, the player is 320 m off, or after `life` s and 120 m off.
+- Spikes: `Crime.tyres` asks `Police.spikes` each frame for the driven
+  vehicle; a strip hits each vehicle once (`SpikeStrip.runOver`, the car's
+  length over a 0.45 m strip). A hit adds `spikeDamage` (capped at 95),
+  drops traction to 0.35 and records the car in `Crime.flats`; a flat car is
+  held to `flatSpeed` of its spec's top speed (easing off 14 m/s a second)
+  until its damage drops below the recorded value, as a repair does. Flats are
+  not saved. Plays `pursuit.spikes` at the strip.
+- Helicopter (`Helicopter.ts`): from `POLICE.helicopter.stars`, built up to
+  160 m from the player towards the station. It flies at `speed` (9 m/s per s
+  of acceleration) over the player while live and to seeded points in the
+  search area while not, at `height`; a hull, a spinning rotor, an additive
+  spotlight cone and ground pool (brighter at night; no real light, so light
+  counts never change) and the `pursuit.helicopter` loop. It `sees` the player
+  within `beam` m of the point under it unless `PoliceTarget.hidden` (indoors
+  or in a home, from `Whereabouts.indoors` and `home`), and that counts for
+  `Police.seeing`. Below its stars, or on standDown, it flies off and is
+  removed after 12 s; `Police.active` stays true until then.
 - `Officer.ts`: a `Player` body (speed stat 38) and an `Avatar` in navy, its
   own `POLICE_CAR` (`policeCar.ts`: 40 m/s, toughness 2.6, mass 1900, a
   `LightBar` of red and blue lenses that flash at 2.2 Hz and go dark once the
   car is disabled) and a `PoliceDriver`. States `boarding`, `driving`,
-  `onFoot`, `down`. It gets out when the player is on foot within 14 m and the
-  car is under 9 m/s, or when the car is disabled (wrecked, burning or
-  `POLICE.hitsToDisable` hits). On foot it runs at the goal, sidesteps when
+  `onFoot`, `down`, plus a `role` and `side` from `Police.assign` and a
+  roadblock `post`. It gets out when the player is on foot within 14 m and the
+  car is under 9 m/s, when it sees an on-foot player within 40 m whose route by
+  road is over 2.2 times the distance plus 25 m, or when the car is disabled
+  (wrecked, burning or `POLICE.hitsToDisable` hits). On foot it runs at the
+  goal bent by `side * 2.5` m while more than 4 m off, so several close in from
+  different sides, steps away from other officers within 1.4 m, sidesteps when
   blocked and tases within `POLICE.taseReach`.
-- `PoliceDriver.ts`: replans a `findRoute` every 0.8 s and follows it with
+- `PoliceDriver.ts`: replans a `findRoute` every 0.8 s (each driver's first
+  plan staggered by a golden-ratio offset so a force never plans in one frame;
+  `routeLength` keeps the last plan's length) and follows it with
   pure pursuit (lookahead 6 m plus half the speed) in the right lane, the left
   when the lane ahead is blocked, slowing for corners by their angle. Close and
   seen it drives straight at where the player will be (velocity lead), which is
@@ -2694,7 +2770,7 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Undetected: `Crime.update` tracks `sinceSeen`, `sinceKnown` (reset while seen
   or a tip runs), the tip and `watched` (a home entered while seen or within
   `POLICE.seenGoingIn`, kept until the player is outside it and lost). Lost is
-  no tip and `POLICE.loseAfter` of `sinceKnown`. The phone (`Homes.atPhone`, on
+  no tip and `POLICE.loseAfter[level - 1]` of `sinceKnown` (`Crime.loseAfter`). The phone (`Homes.atPhone`, on
   the living room coffee table) only connects when lost and not watched;
   `phoneReason` says why not. The call is free.
 - Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
