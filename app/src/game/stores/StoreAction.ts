@@ -1,0 +1,15 @@
+/** Something the player does on a store, elevator, car or job screen. */
+export type StoreAction =
+  | { kind: 'buyStore' }
+  | { kind: 'sellStore' }
+  | { kind: 'upgrade' }
+  | { kind: 'restock' }
+  | { kind: 'marketing' }
+  | { kind: 'buyItem'; slot: number }
+  | { kind: 'floor'; floor: number }
+  | { kind: 'buyCar' }
+  | { kind: 'repair' }
+  | { kind: 'hire' }
+  | { kind: 'quit' }
+  | { kind: 'deliver' }
+  | { kind: 'cancelDelivery' };

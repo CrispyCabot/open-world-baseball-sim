@@ -135,6 +135,16 @@ export class Fleet {
     this.live.push(vehicle);
   }
 
+  /** Adds a vehicle the player has bought, live and drivable, after every seeded one so their ids stay the same. */
+  adopt(spec: VehicleSpec, paint: string, x: number, z: number, heading: number): Vehicle {
+    const vehicle = new Vehicle(spec, paint);
+    vehicle.setPose(x, z, heading);
+    this.ordered.push(vehicle);
+    this.live.push(vehicle);
+    this.group.add(vehicle.build(true));
+    return vehicle;
+  }
+
   /** Takes every parked vehicle inside the area off the street for good; ones the player has moved stay. */
   clearArea(area: Area) {
     for (const vehicle of [...this.parked]) {

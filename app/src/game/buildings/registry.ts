@@ -6,7 +6,7 @@ import { createRandom } from '../random.js';
 import type { BuildingRecord } from './BuildingRecord.js';
 import { frameOf } from './frame.js';
 import { hashString } from './hash.js';
-import { INTERIOR_FLOOR } from './floorPlan.js';
+import { INTERIOR_FLOOR } from './planning.js';
 
 const SEED = 'owbs-buildings-1';
 /** Chance a usable building becomes a store building, by how far its block is from the park. */

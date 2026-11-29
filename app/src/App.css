@@ -1112,3 +1112,35 @@ body {
   background: rgb(0 0 0 / 0.2);
   font: inherit;
 }
+
+.store__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.store__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.store__stats dt {
+  color: var(--cw-text-soft);
+}
+
+.store__stats dd {
+  margin: 0;
+  color: var(--cw-text);
+  font-weight: 600;
+}
+
+.store__swatch {
+  display: inline-block;
+  width: 28px;
+  height: 14px;
+  border-radius: 4px;
+  outline: 1px solid rgb(255 255 255 / 0.3);
+}

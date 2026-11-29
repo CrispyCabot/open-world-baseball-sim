@@ -1,5 +1,5 @@
 import type { FloorPlan } from '../buildings/FloorPlan.js';
-import { INTERIOR_FLOOR, SLAB } from '../buildings/floorPlan.js';
+import { INTERIOR_FLOOR, SLAB } from '../buildings/planning.js';
 import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from '../buildings/interiorMaterials.js';
 import { ceilingLights } from '../buildings/decor.js';

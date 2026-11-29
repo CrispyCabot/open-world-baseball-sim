@@ -3,7 +3,7 @@ import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
 
 const finite = z.number().finite();
 
-/** A store the player owns: its tier, what has been spent improving it, the units left in each wall slot and any campaign. */
+/** A store the player owns: its tier, what has been spent buying and improving it, the units left in each wall slot and any campaign. */
 export const ownedStoreSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.enum(STORE_KINDS),
@@ -11,6 +11,8 @@ export const ownedStoreSchema = z.object({
   tier: z.number().int().min(0).max(STORE_TIER_COUNT - 1).default(0),
   spent: finite.min(0).default(0),
   stock: z.array(z.number().int().min(0)).max(64).default([]),
+  /** The catalogue index of the item each slot was last filled with. */
+  items: z.array(z.number().int().min(0)).max(64).default([]),
   restocks: z.number().int().min(0).default(0),
   marketingLeft: finite.min(0).default(0),
   restocking: z.boolean().default(false),

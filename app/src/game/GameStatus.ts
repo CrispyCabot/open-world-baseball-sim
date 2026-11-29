@@ -8,4 +8,6 @@ export interface GameStatus {
   /** 0 to 1 while driving something with a boost, null otherwise. */
   boost: number | null;
   boosting: boolean;
+  /** The pizza being delivered: what it pays now and the seconds before that reaches nothing. */
+  delivery: { payout: number; secondsLeft: number } | null;
 }

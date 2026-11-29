@@ -8,6 +8,31 @@ export function interiorPaint(color: string, roughness = 0.8, metalness = 0, glo
   const found = cache.get(key);
   if (found instanceof THREE.MeshStandardMaterial) return found;
   const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive: color, emissiveIntensity: glow });
+  material.userData.paint = { color, roughness, metalness, glow };
+  cache.set(key, material);
+  return material;
+}
+
+/**
+ * One material for every paint with the same finish, the colour carried per vertex and the self-light tinted by it,
+ * so a baked interior costs a draw call per finish instead of one per colour.
+ */
+export function paintedFinish(roughness: number, metalness: number, glow: number): THREE.Material {
+  if (roughness < 0) {
+    const lit = cache.get('finish:glow');
+    if (lit) return lit;
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    cache.set('finish:glow', material);
+    return material;
+  }
+  const key = `finish:${roughness}:${metalness}:${glow}`;
+  const found = cache.get(key);
+  if (found) return found;
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, emissive: '#ffffff', emissiveIntensity: glow });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;');
+  };
+  material.customProgramCacheKey = () => 'tinted-emissive';
   cache.set(key, material);
   return material;
 }
@@ -17,6 +42,7 @@ export function interiorGlow(color: string): THREE.MeshBasicMaterial {
   const found = cache.get(key);
   if (found instanceof THREE.MeshBasicMaterial) return found;
   const material = new THREE.MeshBasicMaterial({ color });
+  material.userData.paint = { color, roughness: -1, metalness: 0, glow: 0 };
   cache.set(key, material);
   return material;
 }

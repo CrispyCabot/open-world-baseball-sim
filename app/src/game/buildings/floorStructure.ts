@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { BuildingPlan } from './BuildingPlan.js';
 import { bench, ceilingLights, plant } from './decor.js';
 import type { FloorPlan } from './FloorPlan.js';
-import { INTERIOR_FLOOR, PARTITION, SHELL_WALL, SLAB } from './floorPlan.js';
+import { INTERIOR_FLOOR, PARTITION, SHELL_WALL, SLAB } from './planning.js';
 import type { InteriorBuilder } from './InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from './interiorMaterials.js';
 import type { LocalRect } from './LocalRect.js';
@@ -46,6 +46,7 @@ export function buildFloorStructure(builder: InteriorBuilder, plan: BuildingPlan
   builder.floor(tile, -half, half, t, depth - t, y + 0.01);
   builder.floor(interiorPaint('#f1eee8', 0.9, 0, 0.3), -half, half, t, depth - t, ceiling, true);
   if (floor.floor > 0) builder.solid(-half, half, y - SLAB, y, t, depth - t);
+  builder.solid(-half, half, ceiling, ceiling + 0.1, t, depth - t);
 
   if (!floor.garage) {
     const rooms = [...floor.stores.map((store) => ({ rect: store.rect, facing: store.facing, open: true })), ...floor.blanks.map((blank) => ({ ...blank, open: false }))];

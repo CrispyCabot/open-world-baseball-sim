@@ -28,6 +28,10 @@ import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
 import { rearReach } from './vehicles/kinds.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
+import { Downtown } from './stores/Downtown.js';
+import type { PlaceOfInterest } from './stores/PlaceOfInterest.js';
+import type { StoreAction } from './stores/StoreAction.js';
+import type { StoreView } from './stores/StoreView.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
 
@@ -50,6 +54,8 @@ export class Game {
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
   onTraining: (hud: TrainingHud) => void = () => {};
+  /** A store, elevator, car or repair screen wants to open. */
+  onStore: () => void = () => {};
   /** While paused the world stands still and only redraws. */
   paused = true;
   readonly economy = new Economy();
@@ -72,6 +78,7 @@ export class Game {
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap);
+  private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text));
   private readonly skids = new SkidMarks();
   private readonly crashes = new Crashes(this.grid, (vehicle) => this.fleet.wake(vehicle));
   private readonly everyone: Vehicle[] = [];
@@ -95,6 +102,8 @@ export class Game {
   private fovKick = 0;
   private readonly buffer = new THREE.Vector2();
   private readonly wish = new THREE.Vector2();
+  /** Where the player walks by themselves this frame, up to a pizza customer's door. */
+  private autoWalk: THREE.Vector3 | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -113,6 +122,8 @@ export class Game {
     this.ballpark.setPlayerStats(this.playerStats);
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
+    this.downtown.onOpen = () => this.onStore();
+    this.minimap.pins = this.downtown.pins();
 
     this.player = new Player(this.city.spawn);
     this.player.heading = 0;
@@ -123,7 +134,8 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group);
+    this.scene.add(this.sky, this.hemisphere, this.sun, this.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.downtown.group);
+    this.avatar.root.add(this.downtown.pizzaBox);
     this.setNight(false);
     if (options.snapshot) this.restore(options.snapshot);
 
@@ -193,6 +205,7 @@ export class Game {
       stats: { ...this.stats },
       playerStats: { ...this.playerStats },
       stadium: this.stadium.state(),
+      stores: this.downtown.state(),
       playSeconds: this.playSeconds,
     };
   }
@@ -205,6 +218,7 @@ export class Game {
     Object.assign(this.stats, snapshot.stats);
     for (const [stat, value] of Object.entries(snapshot.playerStats) as [Stat, number][]) this.setStat(stat, value);
     this.playSeconds = snapshot.playSeconds;
+    this.downtown.restore(snapshot.stores);
     for (const pose of snapshot.vehicles) {
       const vehicle = fleet.byId(pose.id);
       if (!vehicle) continue;
@@ -307,6 +321,25 @@ export class Game {
     this.ballpark.setPlayerStats(this.playerStats);
   }
 
+  /** What the store screen shows, or null when nothing is open. */
+  storeView(): StoreView | null {
+    return this.downtown.view(this.driving);
+  }
+
+  /** Acts on the store screen; close is true when the screen should shut. */
+  storeAct(action: StoreAction): { note: string; close: boolean } {
+    return this.downtown.act(action, this.driving);
+  }
+
+  closeStore() {
+    this.downtown.close();
+  }
+
+  /** Every store front, for a map to list. */
+  places(): PlaceOfInterest[] {
+    return this.downtown.places();
+  }
+
   closeBoard() {
     this.ballpark.closeBoard();
   }
@@ -350,6 +383,7 @@ export class Game {
     this.sun.target.position.copy(position);
     this.renderer.render(this.scene, this.camera);
     const driving = this.driving;
+    this.minimap.guide = this.downtown.guide();
     this.minimap.draw(
       driving ? driving.x : position.x,
       driving ? driving.z : position.z,
@@ -389,8 +423,9 @@ export class Game {
       onFire: !!driving?.burning,
       boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
       boosting: !!driving?.boosting,
+      delivery: this.downtown.delivery,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -400,8 +435,14 @@ export class Game {
     const move = this.input.move();
     const forward = this.rig.forward();
     this.wish.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
-
     const { position } = this.player;
+    const walkTo = this.autoWalk;
+    if (walkTo) {
+      this.wish.set(walkTo.x - position.x, walkTo.z - position.z);
+      if (this.wish.lengthSq() > 1) this.wish.normalize();
+      interact = false;
+    }
+
     this.skids.update(null);
     const moving = move.x * move.x + move.y * move.y > 0.16;
     if (this.training.active) {
@@ -418,8 +459,8 @@ export class Game {
       this.player.update(
         dt,
         this.wish,
-        this.input.sprinting(),
-        this.input.crouching(),
+        this.input.sprinting() && !walkTo,
+        this.input.crouching() && !walkTo,
         (window) => this.input.takeJump(now, window),
         colliders,
       );
@@ -445,13 +486,24 @@ export class Game {
 
     const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
     const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
-    const free = !park.prompt && !managed?.prompt && !station?.prompt && !station?.used && !this.ballpark.holdingBat;
+    const taken = !!(park.prompt || park.used || managed?.prompt || managed?.used || station?.prompt || station?.used || this.ballpark.holdingBat);
+    const shop = this.downtown.walk(dt, position, interact && !taken);
+    this.autoWalk = shop.walkTo;
+    if (shop.teleport) {
+      this.player.placeAt(shop.teleport.spot, shop.teleport.heading);
+      this.rig.yaw = shop.teleport.heading + Math.PI;
+    }
+    if (shop.enter) {
+      this.enter(shop.enter);
+      return;
+    }
+    const free = !taken && !shop.prompt && !shop.used && !walkTo;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     if (nearest && interact && !park.used) {
       this.enter(nearest);
       return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
+    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || shop.prompt || (nearest ? `E  Drive the ${nearest.spec.name}` : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
@@ -491,9 +543,16 @@ export class Game {
     everyone.length = 0;
     for (const vehicle of fleet.all) everyone.push(vehicle);
     for (const vehicle of traffic.vehicles) everyone.push(vehicle);
+    const trucks = this.downtown.trucks.vehicles;
+    for (const vehicle of trucks) everyone.push(vehicle);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
     if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
+    const parked = obstacles.length;
+    for (const vehicle of trucks) obstacles.push(...vehicle.points());
     traffic.update(dt, obstacles, player.position);
+    obstacles.length = parked;
+    for (const vehicle of traffic.vehicles) obstacles.push(...vehicle.points());
+    this.downtown.update(dt, player.position, obstacles);
     if (driving) {
       const move = this.input.move();
       this.control.throttle = move.y;
@@ -508,9 +567,11 @@ export class Game {
     this.player.position.set(vehicle.x, vehicle.y, vehicle.z);
     this.skids.update(vehicle);
 
+    const shop = this.downtown.drive(vehicle, interact && !vehicle.burning);
+    if (shop.exit && this.exit(vehicle)) return;
     const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
-    if (interact && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
-    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : slow ? 'E  Get out' : '');
+    if (interact && !shop.used && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
+    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : shop.prompt || (slow ? 'E  Get out' : ''));
     this.rig.follow(vehicle.travelHeading, dt);
     this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
     this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));

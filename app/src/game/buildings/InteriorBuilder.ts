@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bake } from '../bake.js';
 import type { BuildingFrame } from './BuildingFrame.js';
 import { frameGroup, localBox } from './frame.js';
+import { paintedFinish } from './interiorMaterials.js';
 
 /** Collects meshes in a building's frame (s across, world y up, v in from the door) and their world colliders. */
 export class InteriorBuilder {
@@ -51,8 +52,21 @@ export class InteriorBuilder {
     return this.place(new THREE.Mesh(geometry, material), (s0 + s1) / 2, y, (v0 + v1) / 2);
   }
 
-  /** Merges every plain mesh into one per material; interiors keep shadows off after the merge. */
+  /** Merges every plain mesh into one per material, painted ones into one per broad finish; interiors keep shadows off after the merge. */
   bake() {
+    const color = new THREE.Color();
+    this.group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+      const paint = (child.material as THREE.Material).userData.paint as { color: string; roughness: number; metalness: number; glow: number } | undefined;
+      if (!paint) return;
+      const geometry = child.geometry as THREE.BufferGeometry;
+      const count = geometry.getAttribute('position').count;
+      color.set(paint.color);
+      const colors = new Float32Array(count * 3);
+      for (let n = 0; n < count; n++) colors.set([color.r, color.g, color.b], n * 3);
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      child.material = paint.roughness < 0 ? paintedFinish(-1, 0, 0) : paintedFinish(paint.roughness < 0.45 ? 0.3 : paint.roughness < 0.7 ? 0.55 : 0.82, paint.metalness > 0.3 ? 0.6 : 0, paint.glow >= 0.25 ? 0.3 : 0.18);
+    });
     bake(this.group);
     this.group.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;

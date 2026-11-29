@@ -1,7 +1,7 @@
 import { STORE_KIND_NAMES } from '@owbs/shared';
 import { ceilingLights } from '../buildings/decor.js';
 import { DOORWAY_HEIGHT } from '../buildings/floorStructure.js';
-import { INTERIOR_FLOOR, PARTITION, SLAB } from '../buildings/floorPlan.js';
+import { INTERIOR_FLOOR, PARTITION, SLAB } from '../buildings/planning.js';
 import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from '../buildings/interiorMaterials.js';
 import { letteredSign, type SignAtlas } from '../buildings/SignAtlas.js';

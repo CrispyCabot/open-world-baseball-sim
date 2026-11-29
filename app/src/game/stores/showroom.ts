@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingPlan } from '../buildings/BuildingPlan.js';
 import { ceilingLights, plant } from '../buildings/decor.js';
-import { SHELL_WALL } from '../buildings/floorPlan.js';
+import { SHELL_WALL } from '../buildings/planning.js';
 import { frameGroup, localBox } from '../buildings/frame.js';
 import { hashString } from '../buildings/hash.js';
 import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
@@ -29,6 +29,7 @@ export function dressShowroom(builder: InteriorBuilder, plan: BuildingPlan, tier
   const top = base + height - 0.3;
   builder.floor(interiorPaint(tier >= 2 ? '#f1eee8' : '#d8d4ca', 0.2, 0.1, 0.22), -half, half, SHELL_WALL, depth - SHELL_WALL, y + 0.01);
   builder.floor(interiorPaint('#f1eee8', 0.9, 0, 0.3), -half, half, SHELL_WALL, depth - SHELL_WALL, Math.min(top, y + 6), true);
+  builder.solid(-half, half, Math.min(top, y + 6), Math.min(top, y + 6) + 0.1, SHELL_WALL, depth - SHELL_WALL);
   const lane = interiorPaint('#5b5f63', 0.6, 0, 0.2);
   builder.block(lane, -1.7, 1.7, y + 0.012, y + 0.02, SHELL_WALL, depth - SHELL_WALL, false);
   const plinth = interiorPaint(theme.trim, 0.3, 0.6, theme.glow);

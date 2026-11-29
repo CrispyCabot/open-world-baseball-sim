@@ -3,7 +3,10 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   DEFAULT_DIFFICULTY,
   DEFAULT_PLAYER_STATS,
+  CAR_STATS,
   PROPERTIES,
+  STORE_KIND_NAMES,
+  STORE_TIER_NAMES,
   TIER_NAMES,
   formatMoney,
   type Profile,
@@ -75,6 +78,14 @@ function describeProfile(p: Profile) {
     ballparkPlots: snapshot.stadium?.plots ?? [],
     ballparkFacilities: snapshot.stadium?.facilities ?? [],
     playerStats: snapshot.playerStats ?? DEFAULT_PLAYER_STATS,
+    stores: (snapshot.stores?.owned ?? []).map((store) => ({
+      name: store.name,
+      kind: STORE_KIND_NAMES[store.kind],
+      level: STORE_TIER_NAMES[store.kind][store.tier] ?? '',
+      spent: formatMoney(store.spent),
+    })),
+    cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
+    pizzaJob: { hired: snapshot.stores?.job.hired ?? false, deliveries: snapshot.stores?.job.deliveries ?? 0 },
   };
 }
 
@@ -113,7 +124,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BAY_WIDTH, FLOOR_HEIGHT } from '../City.js';
 import { FACADE_BAYS } from '../textures.js';
 import type { BuildingPlan } from './BuildingPlan.js';
-import { SHELL_WALL } from './floorPlan.js';
+import { SHELL_WALL } from './planning.js';
 import { InteriorBuilder } from './InteriorBuilder.js';
 import { interiorPaint } from './interiorMaterials.js';
 import type { ShellMaterials } from './ShellMaterials.js';

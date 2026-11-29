@@ -1,6 +1,6 @@
 import { SHOP_KINDS, STORE_BRANDS, type StoreKind } from '@owbs/shared';
 import type { BuildingPlan } from './BuildingPlan.js';
-import { planBuilding } from './floorPlan.js';
+import { planBuilding } from './planning.js';
 import { hashString } from './hash.js';
 import type { BuildingRegistry } from './registry.js';
 import type { StoreFrontPlan } from './StoreFrontPlan.js';

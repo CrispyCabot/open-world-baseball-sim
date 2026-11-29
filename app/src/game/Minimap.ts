@@ -85,6 +85,10 @@ export function drawCity(buildings: readonly THREE.Box3[], lots: readonly Area[]
 export class Minimap {
   private city: HTMLCanvasElement;
   private canvas: HTMLCanvasElement | null = null;
+  /** A route to follow and where it ends, drawn over the streets. */
+  guide: { route: readonly THREE.Vector2[]; target: THREE.Vector2 } | null = null;
+  /** Small dots for places worth finding, such as the doors of buildings you can go into. */
+  pins: readonly { x: number; z: number; color: string }[] = [];
 
   constructor(buildings: readonly THREE.Box3[]) {
     this.city = drawCity(buildings);
@@ -97,6 +101,48 @@ export class Minimap {
 
   attach(canvas: HTMLCanvasElement | null) {
     this.canvas = canvas;
+  }
+
+  private drawPins(ctx: CanvasRenderingContext2D, x: number, z: number, range: number, scale: number) {
+    const radius = Math.max(2.2, 4 / scale);
+    ctx.lineWidth = Math.max(0.6, 1.2 / scale);
+    ctx.strokeStyle = '#151614';
+    for (const pin of this.pins) {
+      if (Math.abs(pin.x - x) > range * 1.5 || Math.abs(pin.z - z) > range * 1.5) continue;
+      ctx.fillStyle = pin.color;
+      ctx.beginPath();
+      ctx.arc(pin.x - x, pin.z - z, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  /** The route as a thick blue line, a pin at its end, and a marker on the rim pointing to it when it is off the map. */
+  private drawGuide(ctx: CanvasRenderingContext2D, x: number, z: number, range: number, scale: number) {
+    const guide = this.guide;
+    if (!guide) return;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#3fa9f5';
+    ctx.lineWidth = Math.max(3, 5 / scale);
+    ctx.beginPath();
+    guide.route.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x - x, point.y - z) : ctx.lineTo(point.x - x, point.y - z)));
+    ctx.lineTo(guide.target.x - x, guide.target.y - z);
+    ctx.stroke();
+    const dx = guide.target.x - x;
+    const dz = guide.target.y - z;
+    const distance = Math.hypot(dx, dz);
+    const limit = range * 0.86;
+    const at = distance > limit ? limit / distance : 1;
+    ctx.fillStyle = '#e0574b';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1, 2 / scale);
+    ctx.beginPath();
+    ctx.arc(dx * at, dz * at, Math.max(4, 7 / scale), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from centre to rim. */
@@ -127,6 +173,8 @@ export class Minimap {
     ctx.rotate(yaw);
     ctx.scale(scale, scale);
     ctx.drawImage(this.city, -EDGE - x, -EDGE - z, EDGE * 2, EDGE * 2);
+    this.drawPins(ctx, x, z, range, scale);
+    this.drawGuide(ctx, x, z, range, scale);
 
     for (const vehicle of vehicles) {
       if (Math.abs(vehicle.x - x) > range * 1.5 || Math.abs(vehicle.z - z) > range * 1.5) continue;
