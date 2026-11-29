@@ -1,4 +1,4 @@
-import { MAX_STAT, STAT_NAMES, type PlayerStats, type Stat } from '@owbs/shared';
+import { MAX_STAT, STAT_NAMES, formatMoney, type PlayerStats, type Stat } from '@owbs/shared';
 import * as THREE from 'three';
 import { benchHands, type Avatar } from '../Avatar.js';
 import { createBat } from '../ballpark/bat.js';
@@ -53,6 +53,8 @@ export class Training {
   readonly group = new THREE.Group();
   /** The built facilities' stations, read live every frame. */
   spots: readonly TrainingSpot[] = [];
+  /** Pays a station's session fee; false when it cannot be paid. */
+  pay: (amount: number) => boolean = () => true;
   private spot: TrainingSpot | null = null;
   private game: MiniGame | null = null;
   private result = '';
@@ -120,8 +122,14 @@ export class Training {
     }
     if (!near) return { prompt: '', used: false };
     const stat = STATION_STAT[near.station];
-    const prompt = `E  ${STATION_NAMES[near.station]}: train ${STAT_NAMES[stat]} (${this.stats[stat].toFixed(1)})`;
+    const fee = near.fee ?? 0;
+    const prompt = `E  ${STATION_NAMES[near.station]}: train ${STAT_NAMES[stat]} (${this.stats[stat].toFixed(1)})${fee > 0 ? `, ${formatMoney(fee)} a session` : ''}`;
     if (!interact) return { prompt, used: false };
+    if (fee > 0 && !this.pay(fee)) {
+      this.toast = `You need ${formatMoney(fee)} for a session`;
+      this.toastId++;
+      return { prompt, used: true };
+    }
     this.spot = near;
     this.held = swinging;
     this.released = false;

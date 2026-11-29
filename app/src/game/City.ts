@@ -20,6 +20,7 @@ import {
 import type { Area } from './Area.js';
 import { bake, collapse } from './bake.js';
 import type { BakedRange } from './BakedRange.js';
+import type { CityBuilding } from './CityBuilding.js';
 import { between, createRandom, pick, type Random } from './random.js';
 import { FACADE_BAYS, asphaltTexture, crateTexture, facadeTextures, grassTexture, pavementTexture } from './textures.js';
 import { setVehicleDarkness } from './vehicles/model.js';
@@ -34,14 +35,18 @@ const PALETTES: [string, string][] = [
   ['#8e9a7c', '#e4e0d2'],
 ];
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
-const BAY_WIDTH = 3.2;
-const FLOOR_HEIGHT = 3.4;
+export const BAY_WIDTH = 3.2;
+export const FLOOR_HEIGHT = 3.4;
 const CORE_SEED = 20271;
 const OUTER_SEED = 40543;
 const BOUNDARY_TREE_SPACING = 8;
 
 export function blockTag(i: number, j: number): string {
   return `block:${i},${j}`;
+}
+
+function buildingTag(id: string): string {
+  return `building:${id}`;
 }
 
 function inside(area: Area, x: number, z: number): boolean {
@@ -83,6 +88,8 @@ function scaleFacadeUvs(geometry: THREE.BoxGeometry, w: number, h: number, d: nu
 export class City {
   readonly group = new THREE.Group();
   readonly colliders: THREE.Box3[] = [];
+  /** Every building in build order; ids stay the same on every load. */
+  readonly buildings: CityBuilding[] = [];
   readonly spawn = new THREE.Vector3(blockCenter(PARK_BLOCK.i), CURB_HEIGHT, blockCenter(PARK_BLOCK.j) + 15);
 
   private random = createRandom(CORE_SEED);
@@ -91,9 +98,9 @@ export class City {
     return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.8 });
   });
   private readonly pavementMaterial = new THREE.MeshStandardMaterial({ map: pavementTexture(), roughness: 0.9 });
-  private readonly roofMaterial = standard('#6c6e70');
+  readonly roofMaterial = standard('#6c6e70');
   private readonly concreteMaterial = standard('#9d9a93');
-  private readonly darkMaterial = standard('#2d3034', { roughness: 0.5 });
+  readonly darkMaterial = standard('#2d3034', { roughness: 0.5 });
   private readonly awningMaterials = AWNING_COLORS.map((color) => standard(color, { side: THREE.DoubleSide }));
   private readonly lampMaterial = standard('#fff3d0', { emissive: '#ffd98a', emissiveIntensity: 0.15 });
   private readonly woodMaterial = standard('#8a5a35');
@@ -143,6 +150,9 @@ export class City {
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
+    for (const building of this.buildings) {
+      if (gone.has(blockTag(building.block.i, building.block.j))) collapse(this.baked.get(buildingTag(building.id)) ?? []);
+    }
     const removed = blocks.flatMap((tag) => this.taggedColliders.get(tag) ?? []);
     for (const tag of blocks) this.taggedColliders.delete(tag);
     const removedSet = new Set(removed);
@@ -150,6 +160,14 @@ export class City {
     this.colliders.length = 0;
     this.colliders.push(...kept);
     return removed;
+  }
+
+  /** Hides a building's own box and door so an enterable shell can stand in its place; returns its solid collider. */
+  openBuilding(id: string): THREE.Box3 | null {
+    const building = this.buildings.find((candidate) => candidate.id === id);
+    if (!building) return null;
+    collapse(this.baked.get(buildingTag(id)) ?? []);
+    return building.collider;
   }
 
   /** Fades the windows, street lamps and vehicle lights from day (0) to full night (1). */
@@ -282,7 +300,7 @@ export class City {
     const isPark = i === PARK_BLOCK.i && j === PARK_BLOCK.j;
     if (isPark) this.buildPark(cx, cz);
     else if (i === PLAZA_BLOCK.i && j === PLAZA_BLOCK.j) this.buildPlaza(cx, cz);
-    else this.buildBuildings(cx, cz, Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j)));
+    else this.buildBuildings(i, j, Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j)));
 
     const edge = BLOCK_SIZE / 2 - 1.2;
     for (const t of [-16, -8, 0, 8, 16]) {
@@ -304,7 +322,9 @@ export class City {
     }
   }
 
-  private buildBuildings(cx: number, cz: number, ring: number) {
+  private buildBuildings(i: number, j: number, ring: number) {
+    const cx = blockCenter(i);
+    const cz = blockCenter(j);
     const inner = BLOCK_SIZE - 6;
     const widths = this.split(inner, this.random() < 0.5 ? 2 : 3);
     const depths = this.split(inner, 2);
@@ -326,7 +346,7 @@ export class City {
           north: zi === 0,
           south: zi === depths.length - 1,
         };
-        this.addBuilding(x, z, lotWidth - 1.6, lotDepth - 1.6, ring, streetSides);
+        this.addBuilding(i, j, x, z, lotWidth - 1.6, lotDepth - 1.6, ring, streetSides);
       });
       x0 += lotWidth;
     });
@@ -338,7 +358,16 @@ export class City {
     return weights.map((weight) => (weight / total) * length);
   }
 
-  private addBuilding(x: number, z: number, w: number, d: number, ring: number, sides: Record<'west' | 'east' | 'north' | 'south', boolean>) {
+  private addBuilding(
+    i: number,
+    j: number,
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    ring: number,
+    sides: Record<'west' | 'east' | 'north' | 'south', boolean>,
+  ) {
     const low = this.random() < 0.2;
     const height = low ? between(this.random, 6, 10) : ring === 1 ? between(this.random, 22, 58) : between(this.random, 9, 26);
     const wall = pick(this.random, this.facadeMaterials);
@@ -349,7 +378,9 @@ export class City {
     const mesh = new THREE.Mesh(geometry, materials);
     mesh.position.set(x, CURB_HEIGHT + height / 2, z);
     this.add(mesh);
-    this.solid(x, z, w, d, CURB_HEIGHT, CURB_HEIGHT + height);
+    const collider = this.solid(x, z, w, d, CURB_HEIGHT, CURB_HEIGHT + height);
+    const id = `${i},${j}:${this.buildings.filter((building) => building.block.i === i && building.block.j === j).length}`;
+    mesh.userData.tag = buildingTag(id);
     let roof = CURB_HEIGHT + height;
 
     if (height > 30 && w > 9 && d > 9) {
@@ -381,18 +412,18 @@ export class City {
       ['west', x - w / 2, z, Math.PI / 2],
       ['east', x + w / 2, z, -Math.PI / 2],
     ];
-    let hasDoor = false;
+    let door: THREE.Mesh | null = null;
     for (const [side, fx, fz, angle] of facing) {
       if (!sides[side]) continue;
       const span = side === 'north' || side === 'south' ? w : d;
       const front = new THREE.Group();
       front.position.set(fx, CURB_HEIGHT, fz);
       front.rotation.y = angle;
-      if (!hasDoor) {
-        const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.5, 0.1), this.darkMaterial);
+      if (!door) {
+        door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.5, 0.1), this.darkMaterial);
         door.position.set(0, 1.25, -0.04);
         front.add(door);
-        hasDoor = true;
+        this.buildings.push({ id, block: { i, j }, x, z, w, d, height, door: { side, x: fx, z: fz }, facade: wall, collider });
       }
       if (this.random() < 0.4) {
         const awning = new THREE.Mesh(
@@ -405,6 +436,7 @@ export class City {
       }
       this.add(front);
     }
+    if (door) door.userData.tag = buildingTag(id);
   }
 
   private buildPark(cx: number, cz: number) {

@@ -1,12 +1,16 @@
 import {
+  DEFAULT_APPEARANCE,
   DEFAULT_PLAYER_STATS,
   MAX_STAT,
   MIN_STAT,
   PROPERTY_PRICES,
   SNAPSHOT_VERSION,
   SPECIAL_CARS,
-  SPECIAL_CAR_PRICES,
+  STORE_KIND_NAMES,
+  appearanceSchema,
+  barberPrice,
   formatMoney,
+  type Appearance,
   type GameModeRules,
   type PlayerStats,
   type Snapshot,
@@ -48,6 +52,12 @@ import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
 import { rearReach } from './vehicles/kinds.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
+import { Downtown } from './stores/Downtown.js';
+import type { PlaceOfInterest } from './stores/PlaceOfInterest.js';
+import { STORE_POI_KINDS } from './stores/storePoiKinds.js';
+import type { TrainingSpot } from './training/TrainingSpot.js';
+import type { StoreAction } from './stores/StoreAction.js';
+import type { StoreView } from './stores/StoreView.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import type { VehicleWorld } from './vehicles/VehicleWorld.js';
 import type { PointOfInterest } from './worldmap/PointOfInterest.js';
@@ -75,6 +85,8 @@ export class Game {
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
   onTraining: (hud: TrainingHud) => void = () => {};
+  /** A store, elevator, car or repair screen wants to open. */
+  onStore: () => void = () => {};
   onArrive: (destination: Destination) => void = () => {};
   /** Routes to one destination at a time; anything can set one, and onArrive tells whoever set it. */
   readonly navigation = new Navigation();
@@ -84,6 +96,10 @@ export class Game {
   private readonly stats = { homeRuns: 0, longestHomeRunFeet: 0 };
   /** The player's Strength, Contact and Speed, shared by reference with everything that reads them. */
   private readonly playerStats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+  private appearance: Appearance = { ...DEFAULT_APPEARANCE };
+  /** The ballpark's stations and those of a loaded city gym or batting cages, rebuilt only when either changes. */
+  private cityStations: readonly TrainingSpot[] = [];
+  private parkStations: readonly TrainingSpot[] = [];
   private readonly training = new Training(this.playerStats, (stat, value) => this.setStat(stat, value));
   private trainingHud = '';
   private playSeconds = 0;
@@ -100,6 +116,7 @@ export class Game {
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap);
+  private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
   private readonly guide = new RouteGuide();
   private roadsRevision = -1;
   /** True while the full-screen city map covers the world, which is then not drawn at all. */
@@ -125,6 +142,8 @@ export class Game {
   private fovKick = 0;
   private readonly buffer = new THREE.Vector2();
   private readonly wish = new THREE.Vector2();
+  /** Where the player walks by themselves this frame, up to a pizza customer's door. */
+  private autoWalk: THREE.Vector3 | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -144,6 +163,9 @@ export class Game {
     this.ballpark.setObstacles((point) => this.grid.near(point.x, point.z, 0.5).some((box) => box.containsPoint(point)));
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
+    this.downtown.onOpen = () => this.onStore();
+    this.training.pay = (amount) => this.economy.spend(amount);
+    this.minimap.pins = this.downtown.pins();
     this.navigation.onArrive((destination) => this.onArrive(destination));
 
     this.player = new Player(this.city.spawn);
@@ -156,9 +178,11 @@ export class Game {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group);
+    this.avatar.root.add(this.downtown.pizzaBox);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
+    this.downtown.placeSpecialCars();
     this.applyTime();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -230,6 +254,8 @@ export class Game {
       stats: { ...this.stats },
       playerStats: { ...this.playerStats },
       stadium: this.stadium.state(),
+      stores: this.downtown.state(),
+      appearance: { ...this.appearance },
       playSeconds: this.playSeconds,
     };
   }
@@ -243,6 +269,9 @@ export class Game {
     Object.assign(this.stats, snapshot.stats);
     for (const [stat, value] of Object.entries(snapshot.playerStats) as [Stat, number][]) this.setStat(stat, value);
     this.playSeconds = snapshot.playSeconds;
+    this.downtown.restore(snapshot.stores);
+    this.appearance = { ...snapshot.appearance };
+    this.avatar.setAppearance(this.appearance);
     for (const pose of snapshot.vehicles) {
       const vehicle = fleet.byId(pose.id);
       if (!vehicle) continue;
@@ -368,6 +397,15 @@ export class Game {
       },
       { id: 'board', kind: 'board', label: 'Ballpark board', detail: 'Practice and management', x: HOME.x + BOARD.x, z: HOME.z + BOARD.z },
       ...this.stadium.mapPoints(),
+      ...this.downtown.places().map((place) => ({
+        id: `store:${place.id}`,
+        kind: STORE_POI_KINDS[place.kind],
+        label: place.name,
+        detail: `${STORE_KIND_NAMES[place.kind]}, ${place.building}, ${place.floor === 0 ? 'ground floor' : `floor ${place.floor + 1}`}${place.owned ? '. Yours' : ''}`,
+        x: place.x,
+        z: place.z,
+        owned: place.owned,
+      })),
     ];
   }
 
@@ -427,22 +465,69 @@ export class Game {
     this.ballpark.setPlayerStats(this.playerStats);
   }
 
+  /** What the store screen shows, or null when nothing is open. */
+  storeView(): StoreView | null {
+    return this.downtown.view(this.driving);
+  }
+
+  /** Acts on the store screen; close is true when the screen should shut. */
+  storeAct(action: StoreAction): { note: string; close: boolean } {
+    return this.downtown.act(action, this.driving);
+  }
+
+  closeStore() {
+    this.downtown.close();
+    this.avatar.setAppearance(this.appearance);
+  }
+
+  /** The player's look as saved, for the barber's editor to start from. */
+  look(): Appearance {
+    return { ...this.appearance };
+  }
+
+  /** Shows a look on the player's figure without paying for it; closing the store puts the saved look back. */
+  previewLook(look: Appearance) {
+    if (this.downtown.barberHeading() === null) return;
+    this.avatar.setAppearance(appearanceSchema.parse(look));
+  }
+
+  /** Pays the barber for everything that differs from the saved look and keeps it. */
+  buyLook(look: Appearance): { note: string; close: boolean } {
+    if (this.downtown.barberHeading() === null) return { note: 'Go to a barbershop for a new look', close: false };
+    const next = appearanceSchema.parse(look);
+    const price = barberPrice(this.appearance, next);
+    if (price <= 0) return { note: 'Nothing has changed yet', close: false };
+    if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for this look`, close: false };
+    this.appearance = next;
+    this.avatar.setAppearance(next);
+    this.ballpark.announce(`New look for ${formatMoney(price)}`);
+    return { note: '', close: true };
+  }
+
+  /** Every store front, for a map to list. */
+  places(): PlaceOfInterest[] {
+    return this.downtown.places();
+  }
+
   closeBoard() {
     this.ballpark.closeBoard();
   }
 
   /** The one place that decides what the controls mean this frame; jump and dive follow from it. */
   private controlContext(): ControlContext {
+    if (this.downtown.shopping) return 'shop';
     if (this.paused || this.mapOpen) return 'menu';
     if (this.driving) return 'driving';
+    if (this.autoWalk) return 'delivering';
     if (this.training.active) return 'training';
-    return this.ballpark.context ?? 'onFoot';
+    return this.ballpark.context ?? (this.downtown.indoors(this.player.position) ? 'indoors' : 'onFoot');
   }
 
   private step(dt: number) {
     this.context = this.controlContext();
     this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
+      this.barberCamera();
       this.applyTime();
       if (!this.mapOpen) this.renderer.render(this.scene, this.camera);
       this.emitStatus();
@@ -466,7 +551,13 @@ export class Game {
     if (!this.ballpark.aiming && !this.training.active) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
 
-    this.training.spots = this.stadium.training;
+    const city = this.downtown.trainingSpots;
+    const park = this.stadium.training;
+    if (city !== this.cityStations || park !== this.parkStations) {
+      this.cityStations = city;
+      this.parkStations = park;
+      this.training.spots = [...city, ...park];
+    }
     this.training.tick(dt);
     if (!this.driving) this.ride.hold();
     this.stepVehicles(dt);
@@ -515,6 +606,20 @@ export class Game {
     this.emitStatus();
   }
 
+  /** At the barber the player turns to the mirrors and the camera looks at their face, leaving the right of the screen for the editor. */
+  private barberCamera() {
+    const heading = this.downtown.barberHeading();
+    if (heading === null) return;
+    this.player.heading = heading;
+    const root = this.avatar.root;
+    root.rotation.y = heading;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const { x, y, z } = root.position;
+    this.camera.position.set(x + fx * 1.7, y + 1.55, z + fz * 1.7);
+    this.camera.lookAt(x + fz * 0.5, y + 1.4, z - fx * 0.5);
+  }
+
   private emitStatus() {
     const driving = this.driving;
     const status: GameStatus = {
@@ -524,11 +629,12 @@ export class Game {
       onFire: !!driving?.burning,
       boost: driving?.spec.tuning ? Math.round(driving.boostCharge * 50) / 50 : null,
       boosting: !!driving?.boosting,
+      delivery: this.downtown.delivery,
       leaps: leapsIn(this.context),
       night: this.daylight.night,
       route: this.navigation.destination ? { label: this.navigation.destination.label, metres: Math.round(this.navigation.remaining() / 10) * 10 } : null,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.night}:${status.route?.label}:${status.route?.metres}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -538,8 +644,14 @@ export class Game {
     const move = this.input.move();
     const forward = this.rig.forward();
     this.wish.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
-
     const { position } = this.player;
+    const walkTo = this.context === 'delivering' ? this.autoWalk : null;
+    if (walkTo) {
+      this.wish.set(walkTo.x - position.x, walkTo.z - position.z);
+      if (this.wish.lengthSq() > 1) this.wish.normalize();
+      interact = false;
+    }
+
     this.skids.update(null);
     const moving = move.x * move.x + move.y * move.y > 0.16;
     if (this.training.active) {
@@ -553,8 +665,8 @@ export class Game {
       this.player.update(
         dt,
         this.wish,
-        this.input.sprinting(),
-        this.input.crouching(),
+        this.input.sprinting() && this.context !== 'delivering',
+        this.input.crouching() && this.context !== 'delivering',
         (window) => this.input.takeJump(now, window),
         () => this.input.takeDive(),
         colliders,
@@ -585,17 +697,25 @@ export class Game {
 
     const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
     const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
-    const free = !park.prompt && !managed?.prompt && !station?.prompt && !station?.used && !this.ballpark.holdingBat;
+    const taken = !!(park.prompt || park.used || managed?.prompt || managed?.used || station?.prompt || station?.used || this.ballpark.holdingBat);
+    const shop = this.downtown.walk(dt, position, interact && !taken);
+    this.autoWalk = shop.walkTo;
+    if (shop.teleport) {
+      this.player.placeAt(shop.teleport.spot, shop.teleport.heading);
+      this.rig.yaw = shop.teleport.heading + Math.PI;
+    }
+    if (shop.enter) {
+      this.enter(shop.enter);
+      return;
+    }
+    const free = !taken && !shop.prompt && !shop.used && !walkTo;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     const locked = nearest ? this.lockedCar(nearest) : null;
-    if (nearest && interact && !park.used) {
-      if (!locked) {
-        this.enter(nearest);
-        return;
-      }
-      if (this.economy.buyCar(locked)) this.ballpark.announce(`You bought the ${nearest.spec.name}`);
+    if (nearest && interact && !park.used && !locked) {
+      this.enter(nearest);
+      return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
+    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || shop.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
@@ -614,10 +734,9 @@ export class Game {
     return car && !this.economy.hasCar(car) ? car : null;
   }
 
+  /** A special car the player has not bought is sold only at the car dealership. */
   private vehiclePrompt(vehicle: Vehicle, locked: SpecialCar | null): string {
-    if (!locked) return `E  Drive the ${vehicle.spec.name}`;
-    const price = formatMoney(SPECIAL_CAR_PRICES[locked]);
-    return this.economy.money >= SPECIAL_CAR_PRICES[locked] ? `E  Buy the ${vehicle.spec.name} for ${price}` : `The ${vehicle.spec.name} costs ${price}`;
+    return locked ? `The ${vehicle.spec.name} is sold at the car dealership` : `E  Drive the ${vehicle.spec.name}`;
   }
 
   /** At a training station the station holds the body and the camera; stepping off puts the player beside it. */
@@ -646,9 +765,16 @@ export class Game {
     everyone.length = 0;
     for (const vehicle of fleet.all) everyone.push(vehicle);
     for (const vehicle of traffic.vehicles) everyone.push(vehicle);
+    const trucks = this.downtown.trucks.vehicles;
+    for (const vehicle of trucks) everyone.push(vehicle);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
     if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
+    const parked = obstacles.length;
+    for (const vehicle of trucks) obstacles.push(...vehicle.points());
     traffic.update(dt, obstacles, player.position);
+    obstacles.length = parked;
+    for (const vehicle of traffic.vehicles) obstacles.push(...vehicle.points());
+    this.downtown.update(dt, player.position, obstacles);
     if (driving) {
       const move = this.input.move();
       this.control.throttle = move.y;
@@ -663,9 +789,11 @@ export class Game {
     this.player.position.set(vehicle.x, vehicle.y, vehicle.z);
     this.skids.update(vehicle);
 
+    const shop = this.downtown.drive(vehicle, interact && !vehicle.burning);
+    if (shop.exit && this.exit(vehicle)) return;
     const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
-    if (interact && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
-    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : slow ? 'E  Get out' : '');
+    if (interact && !shop.used && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
+    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : shop.prompt || (slow ? 'E  Get out' : ''));
     this.rig.follow(vehicle.travelHeading, dt);
     this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
     this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));
