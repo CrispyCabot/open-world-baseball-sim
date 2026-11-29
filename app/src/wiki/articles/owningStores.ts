@@ -43,7 +43,7 @@ export function owningStoresArticle({ controls, touch }: WikiContext): WikiArtic
     title: 'Owning stores',
     group: 'Stores',
     summary: 'Buying a store, its cash and takings, taking profits, hiring a manager, upgrades, restocking, marketing, selling and earning while away.',
-    keywords: ['manager', 'hire', 'auto restock', 'staff', 'own', 'buy store', 'upgrade', 'tier', 'restock', 'truck', 'marketing', 'campaign', 'sell', 'income', 'offline', 'wholesale', 'passive', 'profits', 'take profits', 'cash', 'takings', 'stats', 'sale feed', 'time accelerator'],
+    keywords: ['manager', 'hire', 'auto restock', 'staff', 'own', 'buy store', 'upgrade', 'tier', 'restock', 'truck', 'marketing', 'campaign', 'sell', 'income', 'offline', 'wholesale', 'passive', 'profits', 'take profits', 'cash', 'takings', 'stats', 'sale feed', 'time accelerator', 'plot'],
     sections: [
       {
         title: 'Buying a store',
@@ -122,7 +122,10 @@ export function owningStoresArticle({ controls, touch }: WikiContext): WikiArtic
       },
       {
         title: 'Selling a store',
-        blocks: [text('Selling a store back refunds everything you have spent on it, the price and every upgrade, and hands over the cash it holds. You cannot sell while a restock truck is on its way.')],
+        blocks: [
+          text('Selling a store back refunds everything you have spent on it, the price and every upgrade, and hands over the cash it holds. You cannot sell while a restock truck is on its way.'),
+          text('In a random city some stores stand on ballpark plots, and their screen says which plot and at which tier the park grows into it. The park cannot grow there while you own the store, so sell it first; when the park grows in, the store is torn down with its stock and leaves the city map.'),
+        ],
       },
       {
         title: 'Owner perks',

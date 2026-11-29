@@ -70,6 +70,10 @@ const SWITCH_REACH = 1.6;
 const SIGN_REACH = 3;
 const OFFICE_LUX = 18;
 
+function listNames(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 /** The ballpark as a business: its tier, the plots bought round it, its facilities and the lights switch. */
 export class BallparkManagement {
   readonly group = new THREE.Group();
@@ -96,6 +100,10 @@ export class BallparkManagement {
   private hall: HallOfFame | null = null;
   /** The training stations of the weight room and batting cages as last built, in field space. */
   training: TrainingSpot[] = [];
+  /** What the player owns on a plot, by name, all of which must be sold before the park grows into it. */
+  occupants: (plot: Plot) => string[] = () => [];
+  /** Called with a tier's plots as the park grows into them, so whatever stood there can be torn down. */
+  onGrow: (plots: readonly Plot[]) => void = () => {};
   private readonly local = new THREE.Vector3();
 
   constructor(
@@ -168,12 +176,17 @@ export class BallparkManagement {
     const plot = this.markers.near(position.x, position.z, SIGN_REACH);
     if (!plot) return step;
     const tier = TIER_NAMES[plotTier(plot)];
+    const sell = this.sellFirst([plot]);
     if (this.plots.has(plot)) {
-      step.prompt = `Your plot. The ballpark grows into it at ${tier}`;
+      step.prompt = `Your plot. The ballpark grows into it at ${tier}${sell ? `. ${sell}` : ''}`;
       return step;
     }
     if (!this.owned) {
       step.prompt = `${PLOT_NAMES[plot]}, needed for ${tier}. Buy the ballpark first`;
+      return step;
+    }
+    if (sell) {
+      step.prompt = `${PLOT_NAMES[plot]}, needed for ${tier}. ${sell}`;
       return step;
     }
     step.prompt = `E  Buy the ${PLOT_NAMES[plot].toLowerCase()}: ${formatMoney(PLOT_PRICES[plot])}, needed for ${tier}`;
@@ -228,14 +241,18 @@ export class BallparkManagement {
         price: PLOT_PRICES[plot],
         owned: this.plots.has(plot),
         where: PLOT_SPECS[plot].where,
+        sellFirst: this.occupants(plot),
       }));
       const missing = plots.filter((plot) => !plot.owned).length;
+      const sell = this.sellFirst(TIER_PLOTS[id]);
       const reason =
         status !== 'next'
           ? ''
           : missing > 0
             ? `Buy the ${missing === 1 ? 'plot' : `${missing} plots`} below first: walk up to the sale sign and press Use`
-            : money < TIER_PRICES[id]
+            : sell
+              ? sell
+              : money < TIER_PRICES[id]
               ? 'Not enough money'
               : '';
       return { id, name: TIER_NAMES[id], blurb: TIER_LOOKS[id].blurb, price: TIER_PRICES[id], status, plots, canBuy: status === 'next' && reason === '', reason };
@@ -294,7 +311,8 @@ export class BallparkManagement {
   plotSale(): PlotSale {
     const left = PLOTS.filter((plot) => !this.plots.has(plot));
     const total = left.reduce((sum, plot) => sum + PLOT_PRICES[plot], 0);
-    const reason = left.length === 0 ? 'Every plot is yours' : !this.owned ? 'Buy the ballpark first' : this.economy.money < total ? 'Not enough money' : '';
+    const sell = this.sellFirst(left);
+    const reason = left.length === 0 ? 'Every plot is yours' : !this.owned ? 'Buy the ballpark first' : sell ? sell : this.economy.money < total ? 'Not enough money' : '';
     return { count: left.length, total, reason };
   }
 
@@ -344,6 +362,13 @@ export class BallparkManagement {
     for (const board of this.boards) board.show(game);
   }
 
+  /** What still has to be sold before the park can take these plots, as a sentence, or an empty string. */
+  private sellFirst(plots: readonly Plot[]): string {
+    const names = plots.flatMap((plot) => this.occupants(plot));
+    if (!names.length) return '';
+    return `Sell ${listNames(names)} first: ${names.length === 1 ? 'it stands' : 'they stand'} where the ballpark grows`;
+  }
+
   private refreshMarkers() {
     const next = this.nextTier;
     for (const plot of Object.keys(PLOT_SPECS) as Plot[]) {
@@ -367,6 +392,7 @@ export class BallparkManagement {
       grown.areas.forEach((area, n) => this.grid.remove(this.city.clearArea(area, n === 0 ? grown.blocks : [])));
       for (const area of grown.areas) this.fleet.clearArea(area);
       this.grown.add(tier);
+      this.onGrow(TIER_PLOTS[tier]);
     }
 
     this.clearPark();

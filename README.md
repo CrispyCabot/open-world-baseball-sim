@@ -103,7 +103,7 @@ and a car left there stays there; the elevator goes up to a living room with a
 kitchen, bed, sofa and TV, and the bed sleeps you through to morning while
 day and night is automatic. The keypad by the garage door upgrades it from
 Starter to Comfortable to Luxury, with nicer finishes, lights and furniture and
-more parking spots. Owned homes show on the minimap and the city map. A new
+more parking spots, or sells it back for everything spent on it. Owned homes show on the minimap and the city map. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
 (parked by the spawn, and free at the dealership);
@@ -130,6 +130,15 @@ The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices
 and world positions, so saves and plot purchases stay valid when it changes.
+Every new game draws its own city from a seed saved in the snapshot
+(`citySeed`): buildings, stores, homes, the dealership and mechanic blocks,
+the gym, cages and pizza place, trees, lamps and parked cars. A profile always
+loads its own city; saves from before seeds (`citySeed` null) keep the classic
+one. Every kind of store, and homes, always have a building off the ballpark
+plots. Stores and homes may stand on plots too, must be sold (for everything
+spent on them) before the park grows there, and are torn down when it does.
+`app/src/game/citySeed.ts` makes the design, and new one-off buildings go in
+`LANDMARKS` (`app/src/game/buildings/landmarks.ts`).
 
 G (or the Map chip) opens a full-screen city map you can drag and zoom, with
 the ballpark, its facilities, plots for sale, owned property and other places
@@ -242,8 +251,8 @@ npm run android:studio # or open the project in Android Studio
 ## Claude connector
 
 The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
-list your save profiles, summarise one (game mode, money, what it owns, home
-runs, play time), rename them, turn autosave on or off and delete them. It cannot change
+list your save profiles, summarise one (game mode, its city and seed, money,
+what it owns, home runs, play time), rename them, turn autosave on or off and delete them. It cannot change
 money or what a profile owns.
 
 Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's

@@ -7,4 +7,6 @@ export interface StoreSale {
   amount: number;
   /** Set on a manager's restock: the units it put back on the wall. */
   restocked?: number;
+  /** Set when the store was torn down, so its lines leave the feed; such a sale sold nothing. */
+  removed?: boolean;
 }

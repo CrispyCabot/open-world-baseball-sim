@@ -9,7 +9,7 @@ export function cityArticle(): WikiArticle {
     title: 'The city',
     group: 'City',
     summary: 'How the city is laid out, its traffic and the buildings you can walk into.',
-    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn'],
+    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn', 'random', 'seed', 'map'],
     sections: [
       {
         title: 'Layout',
@@ -19,9 +19,19 @@ export function cityArticle(): WikiArticle {
             'The park is the block in the middle of the core.',
             'The plaza, east of the park, has a crate climb, a plank bridge with a gap to jump and a low tunnel you have to crouch through.',
             'The ballpark fills the blocks south and south-west of the park, and the blocks round it are plots it can grow into.',
-            'The car dealership fills a whole block of its own, and the mechanic sits in a wide building next to it.',
+            'The car dealership fills a whole block of its own, and the mechanic has a block of two wide buildings.',
           ),
-          text('The city is the same in every game; only what you buy changes it, as the ballpark grows over the blocks round it.'),
+        ],
+      },
+      {
+        title: 'A new city every game',
+        blocks: [
+          text('Every new game draws its own city from a seed saved with the profile, so a profile loads the same city every time while the next new game gets a different one. The street grid, the park, the plaza and the ballpark stay where they are; everything on the blocks changes: the buildings and their heights, which of them are stores, homes, the gym or the batting cages, the blocks the dealership and the mechanic fill, Misters Pizza, the trees, the street lamps and the parked vehicles.'),
+          list(
+            'Every kind of store, and homes for sale, always has at least one building off the ballpark plots, so however big the park grows there is one of each to visit.',
+            'Stores and homes can also stand on the plots. The dealership, the mechanic, Misters Pizza, the gym and the batting cages never do.',
+            'Games saved before random cities keep the classic city they started in, building for building.',
+          ),
         ],
       },
       {
