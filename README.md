@@ -17,8 +17,9 @@ get through; at shortstop, now and then dive or jump for a line drive), with
 a bot pitcher, batter, runners, catcher and covering infielders (the second
 baseman takes second on balls to the left side, the shortstop on balls to the
 right) playing each attempt out to an OUT, SAFE or HOME RUN call at any base.
-Dives leap and recover fast enough to throw, and the jump key jumps with the
-glove over your head. Use starts the next attempt. Pitching practice puts you
+Jump and dive work the same everywhere on foot (not while driving, batting,
+pitching, training or at the board); in the field a dive leaps and recovers
+fast enough to throw, and a jump reaches with the glove over your head. Use starts the next attempt. Pitching practice puts you
 on the mound against a bot batter: pick a 4-seam fastball, sinker, curveball,
 slider or changeup, hold left click to build power (the aim jumps off your spot
 when you press, so steer it back before you let go) and work the count through

@@ -7,7 +7,7 @@ const STICK_RADIUS = 46;
 const TAP_MOVE = 10;
 const TAP_TIME = 350;
 
-export function TouchControls({ input, batting, boost, fielding, throwing, picking, pitching }: TouchControlsProps) {
+export function TouchControls({ input, batting, boost, leaps, driving, throwing, picking, pitching }: TouchControlsProps) {
   const stick = useRef<HTMLDivElement>(null);
   const stickPointer = useRef<number | null>(null);
   const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -27,6 +27,10 @@ export function TouchControls({ input, batting, boost, fielding, throwing, picki
     input.touchBoost = false;
     setBoosting(false);
   }, [boost, input]);
+
+  useEffect(() => {
+    if (!driving) input.touchBrake = false;
+  }, [driving, input]);
 
   const steer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = stick.current?.getBoundingClientRect();
@@ -146,11 +150,6 @@ export function TouchControls({ input, batting, boost, fielding, throwing, picki
             Throw
           </button>
         )}
-        {fielding && !throwing && (
-          <button type="button" className="touch-button touch-button--swing" {...pressHandlers(() => input.pressDive())}>
-            Dive
-          </button>
-        )}
         {boost ? (
           <button
             type="button"
@@ -182,18 +181,27 @@ export function TouchControls({ input, batting, boost, fielding, throwing, picki
         <button type="button" className="touch-button" {...pressHandlers(() => input.pressInteract())}>
           Use
         </button>
-        <button
-          type="button"
-          className="touch-button"
-          onPointerDown={() => {
-            input.pressJump();
-            input.touchBrake = true;
-          }}
-          onPointerUp={() => (input.touchBrake = false)}
-          onPointerCancel={() => (input.touchBrake = false)}
-        >
-          Jump
-        </button>
+        {leaps && (
+          <>
+            <button type="button" className="touch-button" {...pressHandlers(() => input.pressJump())}>
+              Jump
+            </button>
+            <button type="button" className="touch-button" {...pressHandlers(() => input.pressDive())}>
+              Dive
+            </button>
+          </>
+        )}
+        {driving && (
+          <button
+            type="button"
+            className="touch-button"
+            onPointerDown={() => (input.touchBrake = true)}
+            onPointerUp={() => (input.touchBrake = false)}
+            onPointerCancel={() => (input.touchBrake = false)}
+          >
+            Brake
+          </button>
+        )}
       </div>
     </>
   );
