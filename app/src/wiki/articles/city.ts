@@ -1,5 +1,5 @@
 import { BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, CORE_BLOCKS, OUTER_RINGS, ROAD_WIDTH } from '../../game/layout.js';
-import { DISPATCH_DELAY, MAX_TOWED_LENGTH, MAX_TRUCKS, PASS_EVERY } from '../../game/streets/TowTrucks.js';
+import { TOW_TUNING } from '../../game/streets/towTuning.js';
 import { TRAFFIC_CARS } from '../../game/Traffic.js';
 import { MAX_PARKED_TRAFFIC } from '../../game/vehicles/Fleet.js';
 import { duration } from '../format.js';
@@ -7,13 +7,14 @@ import { list, text } from '../blocks.js';
 import type { WikiArticle } from '../WikiArticle.js';
 
 export function cityArticle(): WikiArticle {
+  const tow = TOW_TUNING;
   const blocks = BLOCK_INDICES.length;
   return {
     id: 'city',
     title: 'The city',
     group: 'City',
     summary: 'How the city is laid out, its traffic and the buildings you can walk into.',
-    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn', 'random', 'seed', 'map'],
+    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn', 'random', 'seed', 'map', 'tow truck', 'tow', 'wreck'],
     sections: [
       {
         title: 'Layout',
@@ -44,9 +45,12 @@ export function cityArticle(): WikiArticle {
           text('About half the curbs have a parked vehicle: sedans, SUVs, pickups, box trucks, buses and semis, some with trailers. Any of them can be driven, but none of them is yours: driving one off is stealing it, like taking a car out of traffic (see Crime and the police). Your own car to start with is parked across the road from where you start, and any car you park in your own garage becomes yours (see Homes).'),
           text(`${TRAFFIC_CARS} cars loop round the city on the right-hand side of the road and stop for you and for vehicles in their lane. A car knocked out of its lane pulls back in once it is still; wrecks and stranded cars are replaced later, out of sight. Now and then a car pulls into a free curb spot and parks, and from then on it is a parked car like any other, so the curbs fill up again as cars are taken or towed. Up to ${MAX_PARKED_TRAFFIC} cars parked this way stay at once; past that the oldest one far from you makes room.`),
           list(
-            `Tow trucks are never parked. Every ${duration(PASS_EVERY[0])} to ${duration(PASS_EVERY[1])} one drives in from the edge of the map, crosses the city and leaves by another edge.`,
-            `A wreck, or a badly damaged car that is not yours, left standing for ${duration(DISPATCH_DELAY)} gets a tow truck sent for it. The truck pulls up beside it, winches it onto its bed and drives it off the map, and both are gone. Up to ${MAX_TRUCKS} tow trucks are out at once.`,
-            `Tow trucks leave alone anything moving, burning or on fire, anything in your garage or inside a building such as the mechanic's bay, the car you are in, the super car, and vehicles longer than ${MAX_TOWED_LENGTH} m, such as buses and semis with trailers. Your own cars are only towed once they are wrecks; the mechanic can buy them back.`,
+            `Tow trucks are never parked. Every ${duration(tow.passEvery[0])} to ${duration(tow.passEvery[1])} one drives in from the edge of the map, crosses the city and leaves by another edge, unless a wreck needs it on the way.`,
+            `A wreck, or a badly damaged car that is not yours, is due a tow truck once it has stood for ${duration(tow.dispatchDelay)}, or ${duration(tow.pileUpDelay)} once ${tow.pileUp} or more are waiting. One truck works for every ${tow.wrecksPerTruck} wrecks due, up to ${tow.maxTowJobs} at once and ${tow.maxTrucks} tow trucks out in all, and a new one is sent every ${duration(tow.scanSeconds)} until there are enough.`,
+            'A truck with an empty bed claims the closest wreck nobody else has claimed. It drives the streets to it and off the road if it has to, waits a moment for anything in its way and then shoves through traffic, other wrecks and debris. Bumps from other cars do it no harm, though a crash with you or a nearby blast knocks it out for good, and it always stops for you.',
+            `It pulls up beside the wreck, winches it onto its bed and drives it off the map, and both are gone. A truck that gets no closer for ${duration(tow.stuckSeconds)}, on the way in or the way out, has the wreck put straight on its bed and moves to a clear spot further along its way, out of your sight when it can.`,
+            `Tow trucks leave alone anything moving, burning or on fire, anything in your garage or inside a building such as the mechanic's bay, the car you are in, the super car, and vehicles longer than ${tow.maxTowedLength} m, such as buses and semis with trailers. Your own cars are only towed once they are wrecks; the mechanic can buy them back.`,
+            'Tow trucks show on the minimap as flashing amber dots, and working ones out of range sit on its rim. The city map marks every one, with what it is doing.',
             'A tow truck can be stolen like any car in traffic while its bed is empty.',
           ),
         ],

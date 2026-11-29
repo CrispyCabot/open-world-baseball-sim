@@ -914,7 +914,7 @@ moving cars near you.
   gap. Budget: traffic models are baked-wheel (`build(false)`, 4 meshes, the
   body and glass casting shadows); the mix averages about 1,760 triangles, so
   32 cars are about 56k triangles and 128 meshes (20 were 35k and 80), plus
-  up to 16 parked extras (about 22k, 64 meshes) and up to 3 tow trucks (2,580
+  up to 16 parked extras (about 22k, 64 meshes) and up to 6 tow trucks (2,580
   triangles and 11 meshes each). The car-on-car check is n squared (about 1k
   `ahead` tests a frame). Each stops for
   the player, any live fleet vehicle in the lane, or a vehicle ahead in its
@@ -944,29 +944,70 @@ moving cars near you.
     traffic for 1.5 s and drives through it (cruising cars never collide), so
     crossing loops cannot lock a junction for good.
 - `streets/TowTrucks.ts` (`Game.tows`, its own `RoadGraph`): tow trucks
-  (`towTruck`, 7.8 m cab and flatbed, an amber beacon, colours yellow, white,
-  red, blue) that are never parked. A drive-through starts every 60 to 150 s
-  (`PASS_EVERY`) on `RoadGraph.pass`: a route between two random edge
-  intersections, in and out 45 m off the map. Every 2 s `dispatch` reads
-  `Game.towTargets()`: a target first seen 40 s ago (`DISPATCH_DELAY`) gets a
-  truck while fewer than 2 are on jobs and 3 are out (`MAX_JOBS`,
-  `MAX_TRUCKS`). Its stop is `RoadGraph.stopNear` (the nearest street, within
-  14 m, with the wreck on the right, 5.5 m past it and 11 m clear of the
-  corners) and its route `RoadGraph.tour` (the path `RestockTrucks.send` also
-  uses). A truck ignores its own target's points as obstacles. At the stop it
-  checks the target is still a target and its bed is within 11 m, otherwise
-  marks it unreachable for good and drives on. Hooking `release()`s the
-  target and puts a baked-wheel copy (same spec, paint, look, damage and
-  dents) in its place, winched in 3.5 s along a smoothstep arc with a 1.1 m
-  hop onto the bed (`TOW_BED`, top 1.25 m), turning to the truck's heading,
-  with a `THREE.Line` cable from the winch; `vehicles.bump` plays as it lands,
-  and after 1 s the truck drives off the map, where both are disposed. A
-  knocked truck stops for good with its load on the bed and is swept 150 m
-  from the player. `nearest`/`hijack` let the player steal a truck with an
-  empty bed (street value $14,000).
+  (`towTruck`, 7.8 m cab and flatbed, mass 6,500 kg, an amber beacon, colours
+  yellow, white, red, blue) that are never parked. Every number that tunes
+  them is `TOW_TUNING` (`streets/towTuning.ts`), which the city wiki article
+  reads. A drive-through starts every 60 to 150 s (`passEvery`) on
+  `RoadGraph.pass`: a route between two random edge intersections, in and out
+  45 m off the map.
+  - Dispatch, every 2 s (`scanSeconds`), reads `Game.towTargets()`. A target
+    is due once first seen 20 s ago (`dispatchDelay`), or 5 s while 3 or more
+    targets are waiting (`pileUp`, `pileUpDelay`). Every free truck (running,
+    no target, nothing on the bed, a drive-through included) claims the
+    closest due unclaimed target (`claim`: a route from its position to one of
+    the 4 nodes nearest it, ahead of it preferred, then `RoadGraph.route` to
+    the stop and the exit half of `RoadGraph.tour`). Then, while fewer trucks
+    hold a target than `ceil(due / wrecksPerTruck)` (2), capped at
+    `maxTowJobs` (5), one new truck per scan comes for the oldest unclaimed due
+    target from the nearest edge (`RoadGraph.tour`). No new truck at all while
+    `maxTrucks` (6) are running or 8 exist with the knocked-out ones
+    (`KNOCKED_SPARE`). A claimed target that is not a target for 8 s
+    (`lostAfter`: driven off, pushed and still moving, cleared) is dropped and
+    the truck is free again. A target with no route at all is marked
+    unreachable for good.
+  - The stop is `RoadGraph.stopNear` within 14 m (the nearest street with the
+    wreck on the right, 5.5 m past it and 11 m clear of the corners), else
+    within 120 m (`FAR_REACH`). At the stop, with the bed (`TOW_BED`, top
+    1.25 m, center 1.3 m behind the truck's) farther than 11 m (`hookReach`)
+    from the wreck, `pullUp` splices in an off-road waypoint that leaves the
+    wreck 3.4 m beside the bed and makes it the new stop. The truck also
+    hooks early when its own wreck is in the lane ahead and in reach
+    (`reached`). While its wreck is not a target (still rolling) it waits at
+    the stop, rechecking every 0.5 s.
+  - Driving: cruising, so it passes through walls and other cruising cars.
+    `blocker` looks 7 m ahead in its lane through the obstacle points (its own
+    wreck left out). The player, on foot or their car, is always waited for
+    (so a truck can still be carjacked). Anything else is waited for 2 s
+    (`pushAfter`), then shoved through at 4 m/s (`pushSpeed`): wrecks and
+    parked cars take the collision and are pushed, cruising traffic is driven
+    through. A truck is knocked out (stops for good, swept 150 m from the
+    player, its claim dropped) only when wrecked or burning, by a jolt over
+    0.5 m/s while the player's car is touching it, or by a jolt over 6 m/s
+    (`BLAST_DV`, a blast). Damage from anything else is undone each frame
+    (`TowJob.health`), so bulldozing never sets it smoking.
+  - Stuck: `stalled` tracks the closest it has come to its next waypoint; no
+    1 m (`stuckProgress`) closer in 15 s (`stuckSeconds`), not counting time
+    waiting for the player, calls `unstick`. On the way in it needs its wreck
+    to be a target right now (else it tries again each second): `load` puts
+    the baked copy straight on the bed and `release`s the wreck. Either way the
+    truck jumps to a `safeSpot` (`TowSpot`): points every 8 m along its path
+    from the next waypoint (the one after the stop on the way in), clear of
+    obstacle points by 7 m, other tow trucks by 10 m and the player by 20 m,
+    the first one outside the camera frustum or 220 m away (`TowWatch.camera`)
+    preferred, else the first clear one. With none clear it vanishes if the
+    player cannot see it, and otherwise tries again a second later.
+  - Hooking `release()`s the target and puts a baked-wheel copy (same spec,
+    paint, look, damage and dents) in its place, winched in 3.5 s along a
+    smoothstep arc with a 1.1 m hop onto the bed, turning to the truck's
+    heading, with a `THREE.Line` cable from the winch; `vehicles.bump` plays
+    as it lands, and after 1 s the truck drives off the map, where both are
+    disposed. `nearest`/`hijack` let the player steal a truck with an empty
+    bed (street value $14,000); the claim goes with it.
+  - Maps: `markers()` (`TowMarker`) feed `Minimap.tows`; `mapPoints()` adds a
+    `towTruck` point per truck to the city map with what it is doing.
   - `Game.towTargets()`: vehicles standing still, not burning, a wreck only
     once its hulk fire is out (`HULK_FIRE`), not driven, not the super car,
-    no trailer, at most 7.6 m long (`MAX_TOWED_LENGTH`: buses and rigs are
+    no trailer, at most 7.6 m long (`maxTowedLength`: buses and rigs are
     left), not in an owned garage (`Homes.garaged`) and not inside a store or
     home (`Downtown.indoors`, so the mechanic bay is safe). From the fleet:
     wrecks, and cars that are not the player's with damage at `SMOKE_AT` or
@@ -989,7 +1030,9 @@ moving cars near you.
   `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
   the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
-  S and W round the rim. M or the Minimap chip hides it. `paintCity` is that
+  S and W round the rim. Tow trucks (`tows`, from `TowTrucks.markers()`) get
+  a beacon dot over their body, flashing amber every 0.4 s (grey once
+  knocked out); a working one out of range is pulled in to the rim. M or the Minimap chip hides it. `paintCity` is that
   drawing in world metres onto any transform, shared with the city map, and
   `layout` (`CityLayout`: the tall building boxes, the absorbed lots and a
   `revision` that bumps on every `redraw`) is what both maps and the road
@@ -1287,7 +1330,8 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
   board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
   at its sale sign, for sale or owned, and the weight room, batting cages,
-  executive offices and bullpen once built). A new kind of place is one entry in
+  executive offices and bullpen once built, and `TowTrucks.mapPoints()`: a
+  `towTruck` per tow truck where it was as the map opened). A new kind of place is one entry in
   `POI_KINDS` and the points that use it; `owned` adds a green badge.
 - `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
   (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional

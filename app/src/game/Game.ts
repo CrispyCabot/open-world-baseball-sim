@@ -66,7 +66,8 @@ import { Daylight } from './Daylight.js';
 import { DAYBREAK, GAME_SECONDS_PER_SECOND, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
 import { RoadGraph } from './streets/RoadGraph.js';
 import type { TowTarget } from './streets/TowTarget.js';
-import { MAX_TOWED_LENGTH, TowTrucks } from './streets/TowTrucks.js';
+import { TowTrucks } from './streets/TowTrucks.js';
+import { TOW_TUNING } from './streets/towTuning.js';
 import { Traffic } from './Traffic.js';
 import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
@@ -613,6 +614,7 @@ export class Game extends CityHost {
       ...this.concessions.mapPoints(),
       ...this.downtown.homePoints(),
       ...this.crime.points(),
+      ...this.tows.mapPoints(),
       ...this.downtown.places().map((place) => ({
         id: `store:${place.id}`,
         kind: STORE_POI_KINDS[place.kind],
@@ -967,6 +969,7 @@ export class Game extends CityHost {
       this.navigation.route ? this.navigation.progress : null,
     );
     this.minimap.officers = this.crime.officersOnFoot();
+    this.minimap.tows = this.tows.markers();
 
     const hud = this.ballpark.hud();
     const key = JSON.stringify(hud);
@@ -1190,7 +1193,7 @@ export class Game extends CityHost {
       vehicle !== this.driving &&
       !vehicle.spec.trailer &&
       vehicle.spec.kind !== 'superCar' &&
-      vehicle.spec.length <= MAX_TOWED_LENGTH &&
+      vehicle.spec.length <= TOW_TUNING.maxTowedLength &&
       !vehicle.moving &&
       !vehicle.burning &&
       (!vehicle.wrecked || vehicle.wreckTime >= HULK_FIRE) &&
@@ -1258,7 +1261,8 @@ export class Game extends CityHost {
     for (const vehicle of traffic.vehicles) obstacles.push(...vehicle.points());
     this.downtown.update(dt, player.position, obstacles);
     for (const vehicle of trucks) obstacles.push(...vehicle.points());
-    this.tows.update(dt, obstacles, () => this.towTargets());
+    const onFoot = !driving && !this.ride.riding;
+    this.tows.update(dt, obstacles, () => this.towTargets(), { x: driving ? driving.x : player.position.x, z: driving ? driving.z : player.position.z, onFoot, driving, camera: this.camera });
     this.tows.sweep(player.position.x, player.position.z);
     this.claimGarageCars(dt);
     fleet.cull(player.position.x, player.position.z);

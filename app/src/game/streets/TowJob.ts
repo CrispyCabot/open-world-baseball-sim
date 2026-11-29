@@ -16,4 +16,12 @@ export interface TowJob {
   payload: Vehicle | null;
   from: { x: number; z: number; heading: number };
   cable: THREE.Line;
+  /** The closest the truck has come to its next waypoint, and for how long it has come no closer. */
+  progress: number;
+  stuck: number;
+  /** Seconds the claimed wreck has not been fair game, and before the truck looks at it again from its stop. */
+  missing: number;
+  retry: number;
+  /** Damage to keep, so bumps from anything but the player leave a working truck as it was. */
+  health: number;
 }
