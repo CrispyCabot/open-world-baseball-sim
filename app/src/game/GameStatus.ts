@@ -1,3 +1,5 @@
+import type { WantedStatus } from './crime/WantedStatus.js';
+
 /** What the page shows outside the ballpark: money, the running totals and the state of the vehicle being driven. */
 export interface GameStatus {
   money: number;
@@ -16,4 +18,10 @@ export interface GameStatus {
   night: boolean;
   /** The destination being guided to and the metres left along its route, or null with none. */
   route: { label: string; metres: number } | null;
+  /** The wanted level and what the police know, or null while nobody is after the player. */
+  wanted: WantedStatus | null;
+  /** True while the gun can be fired, for the crosshair and the touch Shoot button. */
+  gunReady: boolean;
+  /** True while something can be stolen right here, for the touch Steal button. */
+  steal: boolean;
 }

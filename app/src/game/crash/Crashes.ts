@@ -8,6 +8,7 @@ import type { VehicleWorld } from '../vehicles/VehicleWorld.js';
 import { Collisions } from './Collisions.js';
 import { Effects, LOOKS } from './Effects.js';
 import type { ParticleLook } from './ParticleLook.js';
+import type { Pilot } from './Pilot.js';
 
 /** Furthest anything may move in one substep, so a fast car cannot pass through a thin post. */
 const MAX_STEP = 0.3;
@@ -65,23 +66,28 @@ export class Crashes {
     this.effects.setDarkness(darkness);
   }
 
-  simulate(dt: number, driven: Vehicle | null, control: Drive | null, everyone: readonly Vehicle[], world: VehicleWorld) {
+  /** pilots are the vehicles bots drive, each with the controls it chose this frame. */
+  simulate(dt: number, driven: Vehicle | null, control: Drive | null, everyone: readonly Vehicle[], world: VehicleWorld, pilots: readonly Pilot[] = []) {
     const { movers, collisions } = this;
     collisions.begin();
     movers.length = 0;
     let fastest = 0;
+    const piloted = (vehicle: Vehicle) => pilots.find((pilot) => pilot.vehicle === vehicle) ?? null;
     for (const vehicle of everyone) {
-      if (vehicle !== driven && !vehicle.cruising && !vehicle.moving) continue;
+      if (vehicle !== driven && !vehicle.cruising && !vehicle.moving && !piloted(vehicle)) continue;
       movers.push(vehicle);
       fastest = Math.max(fastest, Math.abs(vehicle.speed) + Math.abs(vehicle.slip) + Math.abs(vehicle.spin) * vehicle.reach);
     }
     if (driven) fastest += Math.max(driven.spec.acceleration, driven.spec.tuning?.boost.acceleration ?? 0) * dt;
+    for (const pilot of pilots) fastest = Math.max(fastest, Math.abs(pilot.vehicle.speed) + pilot.vehicle.spec.acceleration * dt);
     const steps = THREE.MathUtils.clamp(Math.ceil((fastest * dt) / MAX_STEP), 1, MAX_SUBSTEPS);
     const h = dt / steps;
     let seen = 0;
     for (let step = 0; step < steps; step++) {
       for (const vehicle of movers) {
+        const pilot = vehicle === driven ? null : piloted(vehicle);
         if (vehicle === driven && control && !vehicle.wrecked) vehicle.drive(h, control, world);
+        else if (pilot && !vehicle.wrecked) vehicle.drive(h, pilot.control, world);
         else if (!vehicle.cruising) vehicle.coast(h, world);
       }
       collisions.resolve(movers, everyone);

@@ -345,6 +345,21 @@ export class StoreLedger {
     return { item, note: `Bought the ${item.name.toLowerCase()} for ${formatMoney(price)}` };
   }
 
+  /** Takes one item off the shelf of a store the player does not own, without paying; returns it with its shelf price. */
+  stealItem(id: string, slot: number): { item: StoreItem; price: number } | null {
+    const front = this.fronts.get(id);
+    const item = this.item(id, slot);
+    if (!front || !item || this.owned.has(id)) return null;
+    const price = this.priceOf(id, item);
+    if (front.kind === 'car' || front.kind === 'jewelry') {
+      const taken = this.taken.get(id) ?? new Map<number, number>();
+      taken.set(slot, this.rotation(id, slot));
+      this.taken.set(id, taken);
+    }
+    this.touch(id);
+    return { item, price };
+  }
+
   /** Sells one unit from a random filled slot of an owned store into the store's cash. */
   private sellOne(owned: OwnedStore, quiet = false): boolean {
     const filled = owned.stock.map((units, slot) => (units > 0 ? slot : -1)).filter((slot) => slot >= 0);

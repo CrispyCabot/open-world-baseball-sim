@@ -1,0 +1,517 @@
+import {
+  SHOT_HEAT,
+  SKETCHY_SHOP,
+  STOLEN_VEHICLE_VALUES,
+  STREET_VEHICLES,
+  bailFor,
+  fixerFee,
+  formatMoney,
+  officersFor,
+  wantedLevel,
+  type CrimeState,
+  type LootItem,
+  type StreetVehicle,
+} from '@owbs/shared';
+import * as THREE from 'three';
+import type { BuildingRecord } from '../buildings/BuildingRecord.js';
+import { frameGroup, frameOf, toWorld } from '../buildings/frame.js';
+import type { BuildingRegistry } from '../buildings/registry.js';
+import { letteredSign, SignAtlas } from '../buildings/SignAtlas.js';
+import type { ColliderGrid } from '../ColliderGrid.js';
+import type { Pilot } from '../crash/Pilot.js';
+import type { Economy } from '../Economy.js';
+import { CURB_HEIGHT } from '../layout.js';
+import type { GroundPoint } from '../navigation/GroundPoint.js';
+import { buildRoadGraph } from '../navigation/roads.js';
+import type { RoadGraph } from '../navigation/RoadGraph.js';
+import type { StoreView } from '../stores/StoreView.js';
+import { RoadGraph as StreetGraph } from '../streets/RoadGraph.js';
+import type { Area } from '../Area.js';
+import type { Vehicle } from '../vehicles/Vehicle.js';
+import type { PointOfInterest } from '../worldmap/PointOfInterest.js';
+import type { CrimeAction } from './CrimeAction.js';
+import type { CrimeScreen, CrimeView } from './CrimeView.js';
+import { Gun } from './Gun.js';
+import { clearLine } from './lineOfSight.js';
+import { Police } from './Police.js';
+import type { PoliceTarget } from './PoliceTarget.js';
+import type { PoliceWorld } from './PoliceWorld.js';
+import type { StationSpot } from './StationSpot.js';
+import type { WantedStatus } from './WantedStatus.js';
+
+/** Seconds after a crime that witnesses keep telling the police where the player is. */
+const TIP_SECONDS = 15;
+/** Seconds without being seen before the police have lost the player. */
+const LOSE_AFTER = 8;
+/** Going into a home this soon after being seen gives it away. */
+const SEEN_GOING_IN = 3;
+const TASE_FREEZE = 1.2;
+const DOOR_REACH = 2.2;
+const SELL_REACH = 9;
+const SELL_SPEED = 3;
+/** A stolen car left this far behind is towed away. */
+const TOW_DISTANCE = 140;
+const STATION_PIN = '#3b6fe0';
+const SHOP_PIN = '#8e5bc8';
+
+function stars(level: number): string {
+  return `${level} star${level === 1 ? '' : 's'}`;
+}
+
+/** Where the player is this frame and what they are in, for the police and the phone. */
+interface Whereabouts {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  vehicle: Vehicle | null;
+  /** The owned home the player is inside, or null. */
+  home: string | null;
+}
+
+/**
+ * Crime and the law: heat from what the player steals and from shooting at the police, the wanted level it sets,
+ * the police force that answers it, the Sketchy Shop, the fixer on the home phone and the cell at the station.
+ */
+export class Crime {
+  readonly group = new THREE.Group();
+  readonly gun = new Gun();
+  /** Called when a crime screen should open. */
+  onOpen: () => void = () => {};
+  heat = 0;
+  loot: LootItem[] = [];
+  ownsGun = false;
+  jail: { bail: number; level: number } | null = null;
+  private readonly police: Police | null;
+  private readonly station: BuildingRecord | null;
+  private readonly shop: BuildingRecord | null;
+  private readonly spot: StationSpot | null;
+  private readonly shopDoor: GroundPoint | null;
+  /** Stolen cars nobody owns, with what each is worth; they are not saved. */
+  private readonly loose = new Map<Vehicle, number>();
+  private screen: CrimeScreen | null = null;
+  private tip = 0;
+  private sinceSeen = Infinity;
+  private readonly known: GroundPoint = { x: 0, z: 0 };
+  private watched: string | null = null;
+  private wasHome: string | null = null;
+  private tasing = -1;
+  private graph: RoadGraph;
+  private readonly world: PoliceWorld;
+
+  constructor(
+    registry: BuildingRegistry,
+    private readonly economy: Economy,
+    grid: ColliderGrid,
+    private readonly announce: (text: string) => void,
+    colliders: (x: number, z: number, reach: number) => THREE.Box3[],
+    traffic: () => readonly Vehicle[],
+  ) {
+    this.station = registry.all.find((record) => record.role === 'police') ?? null;
+    this.shop = registry.all.find((record) => record.role === 'sketchy') ?? null;
+    this.spot = this.station ? stationSpot(this.station) : null;
+    this.shopDoor = this.shop ? toWorld(frameOf(this.shop.building), 0, -1.2) : null;
+    this.police = this.spot ? new Police(this.spot) : null;
+    this.graph = buildRoadGraph();
+    const self = this;
+    this.world = {
+      colliders,
+      clear: (ax, az, bx, bz) => clearLine(grid, ax, az, bx, bz),
+      get graph() {
+        return self.graph;
+      },
+      get traffic() {
+        return traffic();
+      },
+    };
+    this.dress();
+    if (this.police) this.group.add(this.police.group);
+    this.group.add(this.gun.group);
+  }
+
+  /** Closes the roads the ballpark has grown over, as the city map does. */
+  setBlocked(blocked: readonly Area[]) {
+    this.graph = buildRoadGraph(blocked);
+  }
+
+  get level(): number {
+    return wantedLevel(this.heat);
+  }
+
+  /** True while the player cannot move: tased on the ground or in a cell. */
+  get frozen(): boolean {
+    return this.tasing >= 0 || this.jail !== null;
+  }
+
+  get tased(): boolean {
+    return this.tasing >= 0;
+  }
+
+  get shopping(): boolean {
+    return this.screen !== null;
+  }
+
+  /** True while officers are out, so the gun has something to shoot at. */
+  get policeOut(): boolean {
+    return !!this.police?.active;
+  }
+
+  /** Police cars and stolen cars, for crashes, traffic and the minimap. */
+  vehicles(): Vehicle[] {
+    return [...(this.police?.cars() ?? []), ...this.loose.keys()];
+  }
+
+  pilots(): readonly Pilot[] {
+    return this.police?.driven() ?? [];
+  }
+
+  /** Officers on foot, for the minimap. */
+  officersOnFoot(): GroundPoint[] {
+    return (this.police?.officers ?? []).filter((officer) => !officer.inCar).map((officer) => ({ x: officer.x, z: officer.z }));
+  }
+
+  isLoose(vehicle: Vehicle): boolean {
+    return this.loose.has(vehicle);
+  }
+
+  private commit(heat: number) {
+    const before = this.level;
+    this.heat += heat;
+    this.tip = TIP_SECONDS;
+    if (this.level > before) this.announce(`Wanted: ${stars(this.level)}. ${officersFor(this.level) === 1 ? 'An officer is' : `${officersFor(this.level)} officers are`} on the way`);
+  }
+
+  /** Something taken off a store shelf: it goes in the pockets and its shelf price goes on the heat. */
+  shoplift(item: LootItem) {
+    if (this.jail) return;
+    this.loot.push({ ...item });
+    this.announce(`Stole the ${item.name.toLowerCase()}`);
+    this.commit(item.value);
+  }
+
+  /** A car taken from a showroom or out of traffic: it is the player's to drive and sell, and its value goes on the heat. */
+  stealCar(vehicle: Vehicle, value: number) {
+    this.loose.set(vehicle, value);
+    if (vehicle.object) this.group.add(vehicle.object);
+    this.commit(value);
+  }
+
+  /** What a street vehicle taken out of traffic is worth. */
+  streetValue(vehicle: Vehicle): number {
+    const kind = STREET_VEHICLES.find((street) => street === vehicle.spec.kind) as StreetVehicle | undefined;
+    return kind ? STOLEN_VEHICLE_VALUES[kind] : STOLEN_VEHICLE_VALUES.sedan;
+  }
+
+  /** Steps the police; returns true the moment a tased player is arrested. */
+  update(dt: number, me: Whereabouts): boolean {
+    this.gun.update(dt);
+    const police = this.police;
+    if (!police || this.jail) return false;
+    if (this.tasing >= 0) {
+      this.tasing += dt;
+      return this.tasing >= TASE_FREEZE;
+    }
+    this.tip = Math.max(0, this.tip - dt);
+    this.sinceSeen = police.seeing ? 0 : this.sinceSeen + dt;
+    const live = police.seeing || this.tip > 0;
+    if (live) {
+      this.known.x = me.x;
+      this.known.z = me.z;
+    }
+    if (me.home && me.home !== this.wasHome && this.level > 0 && (this.sinceSeen < SEEN_GOING_IN || this.tip > 0)) this.watched = me.home;
+    if (this.watched && me.home !== this.watched && this.lost) this.watched = null;
+    this.wasHome = me.home;
+    if (this.level > 0) police.call(officersFor(this.level));
+    if (police.active) {
+      const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live };
+      if (police.update(dt, target, this.known, this.world) && !me.vehicle) {
+        this.tasing = 0;
+        this.announce('Tased!');
+      }
+    }
+    for (const [vehicle] of this.loose) {
+      if (vehicle === me.vehicle || Math.hypot(vehicle.x - me.x, vehicle.z - me.z) < TOW_DISTANCE) continue;
+      this.loose.delete(vehicle);
+      vehicle.dispose();
+    }
+    return false;
+  }
+
+  private get lost(): boolean {
+    return this.tip <= 0 && this.sinceSeen >= LOSE_AFTER;
+  }
+
+  status(): WantedStatus | null {
+    if (this.jail) return { level: this.jail.level, state: 'jail', lieLow: 0 };
+    const level = this.level;
+    if (level === 0) return null;
+    if (this.tasing >= 0) return { level, state: 'tased', lieLow: 0 };
+    const seen = this.police?.seeing || this.tip > 0;
+    const state = seen ? 'spotted' : this.watched ? 'watched' : this.lost ? 'lost' : 'searching';
+    return { level, state, lieLow: seen || this.lost ? 0 : Math.ceil(LOSE_AFTER - this.sinceSeen) };
+  }
+
+  /** Fires the gun from the player along a ground direction; a hit knocks an officer down or damages their car. */
+  shoot(from: THREE.Vector3, dx: number, dz: number) {
+    const police = this.police;
+    if (!police || !this.gun.ready) return;
+    const hit = this.gun.fire(from, dx, dz, police.officers, this.world.clear);
+    if (!hit) return;
+    if (hit.car) {
+      hit.officer.hits++;
+      hit.officer.car.damage = Math.min(95, hit.officer.car.damage + 25);
+      if (hit.officer.carDisabled) this.announce('Police car disabled');
+    } else hit.officer.knockDown();
+    this.commit(SHOT_HEAT);
+  }
+
+  /** Taken in: the heat and stolen goods are gone and bail is a share of the money in hand. Returns where the cell is. */
+  arrest(): THREE.Vector3 | null {
+    const level = Math.max(1, this.level);
+    this.jail = { bail: bailFor(level, this.economy.money), level };
+    this.tasing = -1;
+    this.clearHeat();
+    this.police?.clear();
+    this.loot = [];
+    this.open('jail');
+    return this.cell();
+  }
+
+  /** Where the player waits in jail and walks out once bail is paid: just outside the station door. */
+  cell(): THREE.Vector3 | null {
+    const door = this.spot?.door;
+    return door ? new THREE.Vector3(door.x, CURB_HEIGHT, door.z) : null;
+  }
+
+  get cellHeading(): number {
+    return this.spot?.heading ?? 0;
+  }
+
+  private clearHeat() {
+    this.heat = 0;
+    this.tip = 0;
+    this.sinceSeen = Infinity;
+    this.watched = null;
+  }
+
+  /** Drops every officer and stolen car, for a load. */
+  reset() {
+    this.police?.clear();
+    for (const vehicle of this.loose.keys()) vehicle.dispose();
+    this.loose.clear();
+    this.tasing = -1;
+  }
+
+  /** The Sketchy Shop's door on foot, selling a stolen car at it, and paying bail in jail. Returns the prompt and any car sold. */
+  offer(position: THREE.Vector3, driving: Vehicle | null, interact: boolean): { prompt: string; used: boolean; sold: Vehicle | null } {
+    const result = { prompt: '', used: false, sold: null as Vehicle | null };
+    if (this.jail) {
+      result.prompt = `E  Pay bail of ${formatMoney(this.jail.bail)}`;
+      if (interact) {
+        result.used = true;
+        this.open('jail');
+      }
+      return result;
+    }
+    const door = this.shopDoor;
+    if (!door) return result;
+    if (driving) {
+      const value = this.loose.get(driving);
+      if (value === undefined || Math.hypot(driving.x - door.x, driving.z - door.z) > SELL_REACH || Math.abs(driving.speed) > SELL_SPEED) return result;
+      const pay = Math.round(value * SKETCHY_SHOP.carShare);
+      result.prompt = `E  Sell the stolen ${driving.spec.name} for ${formatMoney(pay)}`;
+      if (interact) {
+        result.used = true;
+        result.sold = driving;
+      }
+      return result;
+    }
+    if (Math.hypot(position.x - door.x, position.z - door.z) > DOOR_REACH) return result;
+    result.prompt = 'E  Sketchy Shop: sell stolen goods or buy a gun';
+    if (interact) {
+      result.used = true;
+      this.open('sketchy');
+    }
+    return result;
+  }
+
+  /** Pays out for a stolen car the player has just stepped out of, and takes it away. */
+  sellCar(vehicle: Vehicle) {
+    const value = this.loose.get(vehicle);
+    if (value === undefined) return;
+    const pay = Math.round(value * SKETCHY_SHOP.carShare);
+    this.economy.money += pay;
+    this.loose.delete(vehicle);
+    vehicle.dispose();
+    this.announce(`Sold the ${vehicle.spec.name} for ${formatMoney(pay)}. No questions asked`);
+  }
+
+  openPhone() {
+    this.open('phone');
+  }
+
+  private open(screen: CrimeScreen) {
+    this.screen = screen;
+    this.onOpen();
+  }
+
+  close() {
+    this.screen = null;
+  }
+
+  private phoneReason(): string {
+    if (this.level === 0) return 'Nobody is after you. The fixer only takes calls when the police are';
+    if (this.watched) return 'The police saw you come in here. Get out and lose them before you call';
+    if (this.police?.seeing) return 'An officer can see you. Lose them first';
+    if (this.tip > 0) return 'Witnesses are still telling the police where you are. Lie low first';
+    if (!this.lost) return `Lie low a little longer: ${Math.ceil(LOSE_AFTER - this.sinceSeen)} more seconds out of sight`;
+    return '';
+  }
+
+  view(): StoreView | null {
+    const screen = this.screen;
+    if (!screen) return null;
+    const money = this.economy.money;
+    const grouped = new Map<string, { id: string; name: string; count: number; offer: number }>();
+    for (const item of this.loot) {
+      const offer = Math.round(item.value * SKETCHY_SHOP.itemShare);
+      const row = grouped.get(item.id);
+      if (row) {
+        row.count++;
+        row.offer += offer;
+      } else grouped.set(item.id, { id: item.id, name: item.name, count: 1, offer });
+    }
+    const crime: CrimeView = {
+      screen,
+      level: this.jail?.level ?? this.level,
+      loot: [...grouped.values()],
+      lootTotal: this.loot.reduce((sum, item) => sum + Math.round(item.value * SKETCHY_SHOP.itemShare), 0),
+      itemShare: SKETCHY_SHOP.itemShare,
+      carShare: SKETCHY_SHOP.carShare,
+      gun: this.ownsGun,
+      gunPrice: SKETCHY_SHOP.gunPrice,
+      fee: fixerFee(this.level, money),
+      reason: this.phoneReason(),
+      bail: this.jail?.bail ?? 0,
+    };
+    const titles: Record<CrimeScreen, [string, string]> = {
+      sketchy: ['Sketchy Shop', 'Stolen goods bought, no questions asked'],
+      phone: ['Your phone', 'Call the fixer to make the police forget about you'],
+      jail: ['Police station', 'You are in a cell until bail is paid'],
+    };
+    const [title, subtitle] = titles[screen];
+    return { title, subtitle, money, store: null, home: null, items: [], floors: [], car: null, repair: null, rebuild: [], garage: null, job: null, barber: false, crime };
+  }
+
+  /** Does what a crime screen asked; close is true when the screen should shut. */
+  act(action: CrimeAction, position: THREE.Vector3): { note: string; close: boolean } {
+    const note = (text: string, close = false) => ({ note: text, close });
+    switch (action.kind) {
+      case 'sellLoot': {
+        const index = this.loot.findIndex((item) => item.id === action.id);
+        const item = this.loot[index];
+        if (!item) return note('Nothing like that to sell');
+        const pay = Math.round(item.value * SKETCHY_SHOP.itemShare);
+        this.loot.splice(index, 1);
+        this.economy.money += pay;
+        return note(`Sold the ${item.name.toLowerCase()} for ${formatMoney(pay)}`);
+      }
+      case 'sellAllLoot': {
+        if (!this.loot.length) return note('Your pockets are empty');
+        const pay = this.loot.reduce((sum, item) => sum + Math.round(item.value * SKETCHY_SHOP.itemShare), 0);
+        const count = this.loot.length;
+        this.loot = [];
+        this.economy.money += pay;
+        return note(`Sold ${count} item${count === 1 ? '' : 's'} for ${formatMoney(pay)}`);
+      }
+      case 'buyGun': {
+        if (this.ownsGun) return note('You already have one');
+        if (!this.economy.spend(SKETCHY_SHOP.gunPrice)) return note(`You need ${formatMoney(SKETCHY_SHOP.gunPrice)} for the gun`);
+        this.ownsGun = true;
+        this.announce('Bought a gun. It only comes out while the police are after you');
+        return note('');
+      }
+      case 'callFixer': {
+        const reason = this.phoneReason();
+        if (reason) return note(reason);
+        const fee = fixerFee(this.level, this.economy.money);
+        this.economy.money -= fee;
+        this.clearHeat();
+        this.police?.standDown(position.x, position.z);
+        this.announce(`The fixer made a few calls for ${formatMoney(fee)}. Nobody is looking for you now`);
+        return note('', true);
+      }
+      case 'payBail': {
+        const jail = this.jail;
+        if (!jail) return note('You are not in jail');
+        this.economy.money -= Math.min(jail.bail, Math.max(0, this.economy.money));
+        this.jail = null;
+        this.announce(`Paid ${formatMoney(jail.bail)} bail. You are free to go`);
+        return note('', true);
+      }
+    }
+  }
+
+  state(): CrimeState {
+    return { heat: this.heat, loot: this.loot.map((item) => ({ ...item })), gun: this.ownsGun, jail: this.jail ? { ...this.jail } : null };
+  }
+
+  restore(saved: CrimeState) {
+    this.heat = saved.heat;
+    this.loot = saved.loot.map((item) => ({ ...item }));
+    this.ownsGun = saved.gun;
+    this.jail = saved.jail ? { ...saved.jail } : null;
+    if (this.heat > 0) this.tip = TIP_SECONDS;
+    if (this.jail) this.screen = 'jail';
+  }
+
+  /** Dots on the minimap at the station and the shop doors. */
+  pins(): { x: number; z: number; color: string }[] {
+    const pins: { x: number; z: number; color: string }[] = [];
+    if (this.spot) pins.push({ x: this.spot.door.x, z: this.spot.door.z, color: STATION_PIN });
+    if (this.shopDoor) pins.push({ x: this.shopDoor.x, z: this.shopDoor.z, color: SHOP_PIN });
+    return pins;
+  }
+
+  points(): PointOfInterest[] {
+    const points: PointOfInterest[] = [];
+    if (this.spot) points.push({ id: 'policeStation', kind: 'policeStation', label: 'Police station', detail: 'Officers come out of here, and so do you after bail', x: this.spot.door.x, z: this.spot.door.z });
+    if (this.shopDoor) points.push({ id: 'sketchyShop', kind: 'sketchyShop', label: 'Sketchy Shop', detail: 'Sells a gun, buys stolen goods and stolen cars', x: this.shopDoor.x, z: this.shopDoor.z });
+    return points;
+  }
+
+  /** Signs and a door on the two plain buildings, which stay the city's solid boxes. */
+  private dress() {
+    const atlas = new SignAtlas(2);
+    for (const [record, text, plate] of [
+      [this.station, 'Police', '#1d3f8f'],
+      [this.shop, 'Sketchy Shop', '#4b2a6b'],
+    ] as const) {
+      if (!record) continue;
+      const frame = frameOf(record.building);
+      const front = frameGroup(frame);
+      const sign = atlas.sign(Math.min(frame.width - 1.5, 6), 1.3, letteredSign(text, plate, '#ffffff'));
+      if (sign) {
+        sign.position.set(0, frame.base + 3.7, -0.04);
+        sign.rotation.y = Math.PI;
+        front.add(sign);
+      }
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.6), new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.6 }));
+      door.position.set(0, frame.base + 1.3, -0.03);
+      door.rotation.y = Math.PI;
+      front.add(door);
+      this.group.add(front);
+    }
+  }
+}
+
+function stationSpot(record: BuildingRecord): StationSpot {
+  const frame = frameOf(record.building);
+  const door = toWorld(frame, 0, -1.2);
+  const curb = new StreetGraph().curb(record.building);
+  return {
+    door: { x: door.x, z: door.z },
+    heading: frame.heading + Math.PI,
+    curb: curb ? { x: curb.x, z: curb.z, heading: curb.heading } : { x: door.x, z: door.z - 6, heading: 0 },
+  };
+}

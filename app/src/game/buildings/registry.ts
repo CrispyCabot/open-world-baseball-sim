@@ -1,4 +1,5 @@
 import type { Area } from '../Area.js';
+import { assignCrimePlaces } from '../crime/crimePlaces.js';
 import type { CityBuilding } from '../CityBuilding.js';
 import { BALLPARK_LOT, DEALERSHIP_BLOCK, MECHANIC_BLOCK, PARK_BLOCK, blockCenter, isCoreBlock } from '../layout.js';
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../plots/plots.js';
@@ -42,7 +43,7 @@ export function maxFloors(building: CityBuilding): number {
 /**
  * Every city building with a stable id and a role. A seeded few become store buildings; the whole-block building in
  * the dealership block becomes the car dealership, the usable building nearest the spawn becomes Misters Pizza and the
- * big lot in the mechanic block becomes the mechanic, its whole ground floor a garage; the nearest deep enough ones become the gym and the batting cages.
+ * big lot in the mechanic block becomes the mechanic, its whole ground floor a garage; the nearest deep enough ones become the gym and the batting cages. The police station and the Sketchy Shop come last.
  */
 export class BuildingRegistry {
   readonly all: BuildingRecord[];
@@ -106,6 +107,7 @@ export class BuildingRegistry {
       if (record.role === 'plain' && random() < chance) record.role = 'store';
       if (record.role === 'store' || record.role === 'pizza' || record.role === 'mechanic' || record.role === 'gym' || record.role === 'cages') record.floors = 1 + Math.floor(random() * maxFloors(record.building));
     }
+    assignCrimePlaces(usable);
     this.enterable = this.all.filter((record) => record.floors > 0);
   }
 

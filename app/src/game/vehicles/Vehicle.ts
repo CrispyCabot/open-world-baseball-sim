@@ -254,6 +254,11 @@ export class Vehicle {
     return object;
   }
 
+  /** Mounts an extra piece on the cab, in vehicle space, such as a police light bar; it goes with the model. */
+  attach(piece: THREE.Object3D) {
+    this.cab?.add(piece);
+  }
+
   dispose() {
     this.object?.traverse((child) => {
       if (child instanceof THREE.Mesh) child.geometry.dispose();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { appearanceSchema } from './appearance.js';
+import { crimeStateSchema } from './crime.js';
 import { DRILLS, PROPERTIES, SPECIAL_CARS } from './economy.js';
 import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { homesStateSchema } from './homes.js';
@@ -123,6 +124,7 @@ export const snapshotSchema = z.object({
   stores: storesStateSchema.prefault({}),
   homes: homesStateSchema.prefault({}),
   appearance: appearanceSchema.prefault({}),
+  crime: crimeStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
 });

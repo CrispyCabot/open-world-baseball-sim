@@ -26,6 +26,7 @@ import { planLiving } from './planLiving.js';
 
 const OFFER_REACH = 1.6;
 const BED_REACH = 0.8;
+const PHONE_REACH = 1.2;
 const DOOR_OPEN = 14;
 /** Out from the door face across the pavement and the curb lane, kept clear so a car can turn in. */
 const DRIVEWAY = 9;
@@ -109,6 +110,13 @@ export class Homes {
     if (floor !== 1 || !this.owned.has(home.id)) return false;
     const bed = this.layout(home).bed;
     return s > bed.s0 - BED_REACH && s < bed.s1 + BED_REACH && v < bed.v1 + BED_REACH;
+  }
+
+  /** True when the player stands by the phone on the coffee table of the home that is loaded. */
+  atPhone(home: HomePlan, floor: number, s: number, v: number): boolean {
+    if (floor !== 1 || !this.owned.has(home.id)) return false;
+    const table = this.layout(home).table;
+    return Math.hypot(s - (table.s0 + table.s1) / 2, v - (table.v0 + table.v1) / 2) < PHONE_REACH;
   }
 
   private layout(home: HomePlan): LivingLayout {

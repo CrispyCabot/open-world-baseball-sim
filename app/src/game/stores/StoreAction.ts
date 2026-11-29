@@ -1,4 +1,5 @@
 import type { SpecialCar } from '@owbs/shared';
+import type { CrimeAction } from '../crime/CrimeAction.js';
 
 /** Something the player does on a store, home, elevator, car or job screen. */
 export type StoreAction =
@@ -22,4 +23,5 @@ export type StoreAction =
   | { kind: 'hire' }
   | { kind: 'quit' }
   | { kind: 'deliver' }
-  | { kind: 'cancelDelivery' };
+  | { kind: 'cancelDelivery' }
+  | CrimeAction;
