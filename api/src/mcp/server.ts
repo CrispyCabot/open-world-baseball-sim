@@ -87,6 +87,7 @@ function describeProfile(p: Profile) {
       kind: STORE_KIND_NAMES[store.kind],
       level: STORE_TIER_NAMES[store.kind][store.tier] ?? '',
       spent: formatMoney(store.spent),
+      manager: store.manager.hired ? store.manager.name : null,
     })),
     cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
     homes: (snapshot.homes?.owned ?? []).map((home) => ({ level: HOME_TIER_SPECS[home.tier].name, spent: formatMoney(home.spent) })),

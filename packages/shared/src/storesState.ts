@@ -5,6 +5,14 @@ import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
 
 const finite = z.number().finite();
 
+/** A store's manager: whether one is on the job, its name, and every fee and cut paid to managers, kept after one leaves. */
+export const storeManagerSchema = z.object({
+  hired: z.boolean().default(false),
+  name: z.string().max(30).default(''),
+  paid: finite.min(0).default(0),
+});
+export type StoreManager = z.infer<typeof storeManagerSchema>;
+
 /** A store the player owns: its tier, what has been spent on it, the units left in each wall slot, any campaign, its cash and its takings. */
 export const ownedStoreSchema = z.object({
   id: z.string().min(1).max(64),
@@ -27,6 +35,7 @@ export const ownedStoreSchema = z.object({
   day: z.number().int().min(0).default(0),
   dayRevenue: finite.min(0).default(0),
   daySold: z.number().int().min(0).default(0),
+  manager: storeManagerSchema.prefault({}),
 });
 export type OwnedStore = z.infer<typeof ownedStoreSchema>;
 

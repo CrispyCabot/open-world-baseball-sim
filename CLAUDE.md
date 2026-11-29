@@ -1374,7 +1374,8 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   `storesState.ts` the saved state (`snapshot.stores`: owned stores with
   tier, spent, stock and items per slot, restocks, marketing, and the books:
   `cash`, `revenue`, `restockSpent`, `sold`, and `day`, `dayRevenue` and
-  `daySold` for the game day they count, all defaulted so older saves load;
+  `daySold` for the game day they count, and `manager` (`storeManagerSchema`:
+  `hired`, `name`, `paid`, prefaulted), all defaulted so older saves load;
   the pizza job and `savedAt`).
 - `stores/StoreLedger.ts` keeps every front's stock and money. Unowned
   stores are always full and rotate each slot every 600 s on its own clock
@@ -1397,15 +1398,50 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   material, rebuilt when the ledger's version moves (every sale), at most
   every `SHELF_REFRESH` (0.25 s) so sped-up time cannot rebuild every frame;
   `items.ts` holds the procedural models.
+- Store managers (`STORE_MANAGER`, `managerFee`, `managerCut` in shared
+  `storeEconomics.ts`; see ECONOMY.md). `StoreLedger.hireManager` takes the
+  fee from the store's cash first, then the player, and picks a name from
+  `MANAGER_NAMES` (shared `stores.ts`); `fireManager` refunds nothing.
+  `sellOne` keeps revenue gross and moves the manager's cut (a share of the
+  sale less the item's wholesale cost, so no kind sells at a loss) from the
+  cash into `manager.paid`; the sale feed gets the net amount. `manage` runs
+  before every sale in `tick` and `catchUp`: once a managed store is down to
+  `restockBelow` of its capacity and no truck is due, `managerOrder` buys as
+  many units as the cash covers if that is at least `batch` of the wall (or
+  the whole gap), with no truck, through `refill` (emptiest slots first, an
+  empty slot takes new stock; `fill` is a full `refill`), and fires `onSale`
+  with `restocked` set. It never spends the player's money: `managerShort`
+  is what it waits for, shown on the screen. `takeProfits` leaves
+  `managerFloat` (the restock price of what has sold, capped at the cash) in
+  a managed store, so its manager never stalls on an empty wall. The books
+  add `managerPaid` and profit is takings less restocks and manager pay.
+- `stores/ManagerBot.ts`: one `Avatar` (white shirt, dark trousers) built once
+  in `Downtown` with a uniform worn on the torso (`Avatar.wear`: a vest
+  recoloured to the store's `KIND_ACCENTS`, collar, placket, tie and a name
+  badge) and a clipboard on `Avatar.hand`, each baked to one mesh per
+  material, casting no shadows. `Downtown.staff` shows it while the loaded
+  floor's store has a manager and hides it otherwise. It walks
+  `stores/managerRoute.ts`'s `RouteNode` graph in the building's frame at
+  1.15 m/s: in a shop a front lane behind the counter, a back lane in front of
+  the elevator and columns down the middle and the side aisles (between
+  `islandSpots`, shared with `dressStore`, and the wall shelves, or near the
+  walls without islands); in the mechanic's garage the two side walls and the
+  back, clear of the bay; in the dealership the centre lane from behind the
+  counter. At a node it picks a link other than the one it came by, and may
+  stop to face the shelf or counter. The player within 1 m ahead stops it; held
+  up 1.4 s it turns back.
 - Sale feed: `Game.listenSales` (a stable bound function) relays the
   ledger's sales to `ui/SaleFeed.tsx`, mounted while playing. It buffers
   sales and flushes every 400 ms, merging a store's new sales into its line
   while that line is under 1.5 s old (an item name, `x3`, or `N items` when
   they differ), keeps at most four lines (three under 600 px wide) and drops
-  each after 4 s. It sits bottom left (`.sale-feed`), raised to 160 px on
+  each after 4 s. A manager's restock (`StoreSale.restocked`) is its own line,
+  `Manager restocked N items` and the cost, merging only with restocks. It
+  sits bottom left (`.sale-feed`), raised to 160 px on
   coarse pointers to clear the touch stick, and draws under notices. The
   store panel's Manage section shows the books (cash, today, all-time
-  takings, restock spend, profit, items sold) and Take profits.
+  takings, restock spend, manager pay, profit, items sold), Take profits and
+  the manager's hire or let-go button with any cash it is waiting for.
 - `streets/RoadGraph.ts`: road nodes and edges (skipping `BALLPARK_LOT` and
   the expansions), BFS `route`, `curb` stops for north or south doors and
   right-hand `lane` paths. `RestockTrucks` drives a scripted semi (a
@@ -1466,7 +1502,7 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `stores`, `cars`, `homes`, `pizzaJob` and `appearance`.
+- The connector's `get_profile` returns `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob` and `appearance`.
 
 ## Homes (`app/src/game/homes/`)
 

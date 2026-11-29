@@ -9,6 +9,8 @@ export type StoreAction =
   | { kind: 'upgrade' }
   | { kind: 'restock' }
   | { kind: 'takeProfits' }
+  | { kind: 'hireManager' }
+  | { kind: 'fireManager' }
   | { kind: 'marketing' }
   | { kind: 'buyItem'; slot: number }
   | { kind: 'floor'; floor: number }

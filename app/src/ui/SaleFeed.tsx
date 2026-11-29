@@ -13,20 +13,23 @@ const MAX_SHOWN = 4;
 function merge(entries: readonly SaleFeedEntry[], pending: readonly StoreSale[], now: number, next: () => number): SaleFeedEntry[] {
   const live = entries.filter((entry) => now - entry.at < LIFE_MS).map((entry) => ({ ...entry }));
   for (const sale of pending) {
-    const line = live.find((entry) => entry.storeId === sale.storeId && now - entry.at < MERGE_MS);
+    const restocked = sale.restocked ?? 0;
+    const line = live.find((entry) => entry.storeId === sale.storeId && (entry.restocked > 0) === (restocked > 0) && now - entry.at < MERGE_MS);
     if (line) {
       line.count++;
       line.amount += sale.amount;
+      line.restocked += restocked;
       if (line.item !== sale.item) line.item = null;
       line.at = now;
       live.splice(live.indexOf(line), 1);
       live.push(line);
-    } else live.push({ key: next(), storeId: sale.storeId, store: sale.store, item: sale.item, count: 1, amount: sale.amount, at: now });
+    } else live.push({ key: next(), storeId: sale.storeId, store: sale.store, item: sale.item, count: 1, amount: sale.amount, restocked, at: now });
   }
   return live.slice(-MAX_SHOWN);
 }
 
 function text(entry: SaleFeedEntry): string {
+  if (entry.restocked > 0) return `Manager restocked ${entry.restocked} items`;
   if (entry.item === null) return `${entry.count} items`;
   return entry.count > 1 ? `${entry.item} x${entry.count}` : entry.item;
 }
@@ -60,7 +63,10 @@ export function SaleFeed({ listen }: SaleFeedProps) {
         <li key={entry.key} className="sale-feed__item">
           <span className="sale-feed__store">{entry.store}</span>
           <span className="sale-feed__what">{text(entry)}</span>
-          <span className="sale-feed__amount">+{formatMoney(entry.amount)}</span>
+          <span className="sale-feed__amount">
+            {entry.restocked > 0 ? '-' : '+'}
+            {formatMoney(entry.amount)}
+          </span>
         </li>
       ))}
     </ul>
