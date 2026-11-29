@@ -1,3 +1,5 @@
+import type { ConcessionSign } from '@owbs/shared';
+
 /** Which way the people in a stand look. */
 export type Facing = 'x+' | 'x-' | 'z+' | 'z-';
 
@@ -44,8 +46,8 @@ export type StadiumPiece =
    * with a parapet on its `guard` side (1 is the flight's own +X, the side with a drop).
    */
   | { kind: 'stairs'; x: number; z: number; turn: number; width: number; height: number; landing: number; guard: 1 | -1 }
-  /** A concession stand standing at height y, its counter facing the heading `turn`. */
-  | { kind: 'stall'; x: number; z: number; turn: number; y: number; text: string }
+  /** A concession stand standing at height y, its counter facing the heading `turn`; `spot` keeps its saved state across tiers. */
+  | { kind: 'stall'; spot: string; x: number; z: number; turn: number; y: number; text: ConcessionSign }
   | { kind: 'halo'; radius: number; height: number; z: number }
   /** The launch pad, with glowing guide lines from its north edge to field z `path`. */
   | { kind: 'rocket'; x: number; z: number; path?: number };

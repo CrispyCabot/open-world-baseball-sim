@@ -14,10 +14,12 @@ import {
   formatMoney,
   type Appearance,
   type CarLook,
+  type GameKind,
   type GameModeRules,
   type PlayerStats,
   type Snapshot,
   type SpecialCar,
+  type StadiumTier,
   type Stat,
 } from '@owbs/shared';
 import * as THREE from 'three';
@@ -25,6 +27,11 @@ import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
 import type { BallparkHud } from './ballpark/BallparkHud.js';
 import { BallparkManagement } from './ballpark/management/BallparkManagement.js';
+import { TIER_LOOKS } from './ballpark/management/tiers.js';
+import type { ConcessionAction } from './ballpark/concessions/ConcessionAction.js';
+import { ConcessionStands } from './ballpark/concessions/ConcessionStands.js';
+import type { ConcessionView } from './ballpark/concessions/ConcessionView.js';
+import { Crowd } from './ballpark/crowd/Crowd.js';
 import type { ManagementAction } from './ballpark/management/ManagementAction.js';
 import type { ManagementView } from './ballpark/management/ManagementView.js';
 import type { PlotSale } from './ballpark/management/PlotSale.js';
@@ -95,6 +102,8 @@ export class Game extends CityHost {
   onTraining: (hud: TrainingHud) => void = () => {};
   /** A store, elevator, car or repair screen wants to open. */
   onStore: () => void = () => {};
+  /** A ballpark concession stand's screen wants to open. */
+  onConcession: () => void = () => {};
   onArrive: (destination: Destination) => void = () => {};
   /** Routes to one destination at a time; anything can set one, and onArrive tells whoever set it. */
   readonly navigation = new Navigation();
@@ -124,6 +133,8 @@ export class Game extends CityHost {
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
   private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap, () => this.careerRows());
+  private readonly crowd = new Crowd();
+  private readonly concessions = new ConcessionStands(this.economy);
   private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
   private readonly guide = new RouteGuide();
   private roadsRevision = -1;
@@ -181,10 +192,18 @@ export class Game extends CityHost {
       this.downtown.clearPlots(plots);
       this.minimap.pins = this.downtown.pins();
     };
-    this.clock.listen((gameDt, clock) => this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day));
+    this.clock.listen((gameDt, clock) => {
+      this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day);
+      this.concessions.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day);
+    });
     this.downtown.ledger.onSale = (sale) => {
       for (const listener of this.saleListeners) listener(sale);
     };
+    this.concessions.onSale = this.downtown.ledger.onSale;
+    this.concessions.onOpen = () => this.onConcession();
+    this.concessions.onVendors = (vendors) => this.crowd.setVendors(vendors);
+    this.stadium.onRebuild = (tier) => this.placeConcessions(tier);
+    this.placeConcessions('sandlot');
     this.downtown.canSleep = () => this.clock.automatic;
     this.downtown.sleep = () => this.setNight(false);
     this.training.pay = (amount) => this.economy.spend(amount);
@@ -201,7 +220,7 @@ export class Game extends CityHost {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group);
     this.avatar.root.add(this.downtown.pizzaBox);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
@@ -225,6 +244,40 @@ export class Game extends CityHost {
       this.step(Math.min(this.frameClock.getDelta(), 0.05));
     };
     tick();
+  }
+
+  /** Puts the crowd and the concession stands in the stands of the tier just built. */
+  private placeConcessions(tier: StadiumTier) {
+    const look = TIER_LOOKS[tier];
+    this.concessions.setTier(tier);
+    this.crowd.setTier(look.pieces, look.palette);
+  }
+
+  /**
+   * Says a game is on at the ballpark, or over with null, for one source such as 'practice' or a season game: the stands
+   * fill to that kind of game's attendance and the concession stands sell to the crowd. Sources stack; the fullest wins.
+   */
+  setGameOn(source: string, kind: GameKind | null) {
+    this.crowd.setGame(source, kind);
+  }
+
+  /** Makes the crowd cheer, 1 for a run, less for a hit; the practice game's own hits and runs cheer by themselves. */
+  cheer(strength = 1) {
+    this.crowd.cheer(strength);
+  }
+
+  /** What the concession stand screen shows, or null when none is open. */
+  concessionView(): ConcessionView | null {
+    return this.concessions.view();
+  }
+
+  /** Acts on the concession stand screen; returns what to tell the player. */
+  concessionAct(action: ConcessionAction): string {
+    return this.concessions.act(action);
+  }
+
+  closeConcession() {
+    this.concessions.close();
   }
 
   /** Every sale an owned store makes on its own, for the HUD's sale feed. */
@@ -290,6 +343,7 @@ export class Game extends CityHost {
       stadium: this.stadium.state(),
       stores: this.downtown.state(),
       homes: this.downtown.homesState(),
+      concessions: this.concessions.state(),
       appearance: { ...this.appearance },
       playSeconds: this.playSeconds,
     };
@@ -329,7 +383,10 @@ export class Game extends CityHost {
     this.ballpark.flyBallDifficulty = snapshot.flyBallDifficulty;
     this.ballpark.pitchingDifficulty = snapshot.pitchingDifficulty;
     this.ballpark.throwMode = snapshot.throwMode;
+    this.concessions.restore(snapshot.concessions);
     this.stadium.restore(snapshot.stadium);
+    const made = this.concessions.catchUp();
+    if (made > 0) this.ballpark.announce(`While you were away your concession stands took ${formatMoney(made)}. Take it at any stand`);
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
@@ -445,6 +502,7 @@ export class Game extends CityHost {
       },
       { id: 'board', kind: 'board', label: 'Ballpark board', detail: 'Practice and management', x: HOME.x + BOARD.x, z: HOME.z + BOARD.z },
       ...this.stadium.mapPoints(),
+      ...this.concessions.mapPoints(),
       ...this.downtown.homePoints(),
       ...this.downtown.places().map((place) => ({
         id: `store:${place.id}`,
@@ -623,6 +681,8 @@ export class Game extends CityHost {
       return;
     }
     this.playSeconds += dt;
+    this.concessions.fans = this.crowd.attendance;
+    this.concessions.gameOn = this.crowd.gameOn;
     this.clock.advance(dt);
     if (this.training.aiming) {
       const aim = this.input.takeAim();
@@ -682,7 +742,10 @@ export class Game extends CityHost {
       this.ballparkHud = key;
       this.onBallpark(hud);
       this.stadium.showGame(hud.game);
+      this.crowd.setGame('practice', hud.game ? 'practice' : null);
+      this.crowd.follow(hud.game);
     }
+    this.crowd.update(dt);
     if (hud.homeRunId !== this.lastHomeRun) {
       this.lastHomeRun = hud.homeRunId;
       this.stats.homeRuns++;
@@ -803,8 +866,9 @@ export class Game extends CityHost {
     this.avatar.update(dt, Math.hypot(velocity.x, velocity.z), this.player.crouching, !this.player.onGround && this.player.diveAmount === 0);
 
     const managed = park.prompt || this.ballpark.holdingBat ? null : this.stadium.update(position, interact && !park.used);
-    const station = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used, this.input.swinging());
-    const taken = !!(park.prompt || park.used || managed?.prompt || managed?.used || station?.prompt || station?.used || this.ballpark.holdingBat);
+    const stand = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.concessions.walk(position, interact && !park.used && !managed?.used);
+    const station = park.prompt || managed?.prompt || stand?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used && !stand?.used, this.input.swinging());
+    const taken = !!(park.prompt || park.used || managed?.prompt || managed?.used || stand?.prompt || stand?.used || station?.prompt || station?.used || this.ballpark.holdingBat);
     const shop = this.downtown.walk(dt, position, interact && !taken);
     this.autoWalk = shop.walkTo;
     if (shop.teleport) {
@@ -822,7 +886,7 @@ export class Game extends CityHost {
       this.enter(nearest);
       return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || station?.prompt || shop.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
+    this.setPrompt(park.prompt || managed?.prompt || stand?.prompt || station?.prompt || shop.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);

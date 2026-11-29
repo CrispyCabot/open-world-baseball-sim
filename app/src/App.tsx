@@ -7,6 +7,8 @@ import { useAccount } from './account/AccountContext.js';
 import { AUTOSAVE_MS } from './account/autosave.js';
 import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
+import type { ConcessionAction } from './game/ballpark/concessions/ConcessionAction.js';
+import type { ConcessionView } from './game/ballpark/concessions/ConcessionView.js';
 import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { PitchingBoard } from './ui/PitchingBoard.js';
@@ -22,6 +24,7 @@ import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
+import { ConcessionPanel } from './ui/ConcessionPanel.js';
 import { BarberPanel } from './ui/BarberPanel.js';
 import { CarPanel } from './ui/CarPanel.js';
 import { SaleFeed } from './ui/SaleFeed.js';
@@ -36,7 +39,7 @@ import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WikiPanel } from './ui/WikiPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
-type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map';
+type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map' | 'concession';
 type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox' | 'wiki';
 
 const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox', wiki: 'Wiki' };
@@ -102,6 +105,9 @@ export function App() {
   const [storeId, setStoreId] = useState(0);
   const [store, setStore] = useState<StoreView | null>(null);
   const [storeNote, setStoreNote] = useState('');
+  const [standId, setStandId] = useState(0);
+  const [stand, setStand] = useState<ConcessionView | null>(null);
+  const [standNote, setStandNote] = useState('');
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [pendingSave, setPendingSave] = useState(false);
@@ -168,6 +174,7 @@ export function App() {
       built.onStatus = setStatus;
       built.onTraining = setTraining;
       built.onStore = () => setStoreId((id) => id + 1);
+      built.onConcession = () => setStandId((id) => id + 1);
       built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
       setMapOn(session.snapshot?.minimap ?? true);
@@ -307,6 +314,28 @@ export function App() {
     setMode('store');
     release();
   }, [storeId]);
+
+  useEffect(() => {
+    if (!standId || !game) return;
+    const view = game.concessionView();
+    if (!view) return;
+    setStand(view);
+    setStandNote('');
+    setMode('concession');
+    release();
+  }, [standId]);
+
+  const closeStand = () => {
+    game?.closeConcession();
+    setStand(null);
+    if (game) enter(game);
+  };
+
+  const standAct = (action: ConcessionAction) => {
+    if (!game) return;
+    setStandNote(game.concessionAct(action));
+    setStand(game.concessionView());
+  };
 
   const closeStore = () => {
     game?.closeStore();
@@ -508,7 +537,7 @@ export function App() {
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'map' || mode === 'paused';
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'concession' || mode === 'map' || mode === 'paused';
     lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
@@ -521,6 +550,7 @@ export function App() {
       setPickingMode(false);
     } else if (mode === 'managing') closeManage();
     else if (mode === 'store') closeStore();
+    else if (mode === 'concession') closeStand();
     else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
@@ -863,6 +893,7 @@ export function App() {
       {mode === 'map' && game && <WorldMapScreen game={game} touch={touchDevice} mapKey={mapKey} onClose={closeMap} />}
 
       {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
+      {mode === 'concession' && stand && <ConcessionPanel view={stand} note={standNote} onAction={standAct} onClose={closeStand} />}
       {mode === 'store' && store && game && store.barber && (
         <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
       )}
