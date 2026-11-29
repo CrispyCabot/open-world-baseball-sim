@@ -8,7 +8,7 @@ import { GRAVITY } from '../flight.js';
 import type { Pitch } from '../Pitch.js';
 import { PITCH_STEP, crossing } from '../pitching.js';
 import type { SwingDecision } from '../SwingDecision.js';
-import { batContact } from '../swing.js';
+import { batContact, contactQuality } from '../swing.js';
 import { faceDistance } from '../zone.js';
 import { BATTER_TUNING, DECEPTION, LOFT, tune } from './tuning.js';
 
@@ -71,7 +71,8 @@ export class BatterBot implements BatterController {
     const aim = new THREE.Vector2(read.x + gaussian() * aimSpread, read.y - LOFT + gaussian() * aimSpread);
     const load = tune(BATTER_TUNING.power, d) + (ahead ? 0.08 : 0) - (twoStrikes ? 0.1 : 0) + gaussian() * 0.08;
     const power = THREE.MathUtils.clamp(load, 0.3, 1);
-    return { swing: true, timing, batted: batContact({ ball, velocity, aim, timing, power, strength: this.strength, bat: this.bat }) };
+    const batted = batContact({ ball, velocity, aim, timing, power, strength: this.strength, bat: this.bat });
+    return { swing: true, timing, batted, quality: contactQuality({ ball, aim, bat: this.bat }) };
   }
 
   /** distance is how far off the zone the pitch was read, 0 inside it. */

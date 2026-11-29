@@ -23,6 +23,15 @@ export function batSpeed(power: number, strength = DEFAULT_STAT): number {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** How squarely and how near the sweet spot the bat met the ball, 0 to 1, from the same geometry as batContact; for its sound. */
+export function contactQuality({ ball, aim, bat: shape }: Pick<SwingInput, 'ball' | 'aim' | 'bat'>): number {
+  const along = aim.x - ball.x;
+  const reach = BALL_RADIUS + shape.radius(along);
+  const sin = THREE.MathUtils.clamp((ball.y - aim.y) / reach, -1, 1);
+  const sweet = THREE.MathUtils.clamp(shape.efficiency(along) / shape.efficiency(0), 0, 1);
+  return sweet * Math.sqrt(1 - sin * sin);
+}
+
 /**
  * The batted ball from a cylinder-on-sphere collision, or null on a miss. Nothing here is random:
  * the bat's height against the ball sets the contact normal (launch and backspin or topspin), where on the bat

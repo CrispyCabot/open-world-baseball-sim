@@ -1,9 +1,11 @@
 import { DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { createBall } from '../ballMesh.js';
+import { audio } from '../../audio/audio.js';
 import { Avatar } from '../../Avatar.js';
 import type { AvatarLook } from '../../AvatarLook.js';
 import type { CameraView } from '../../CameraView.js';
+import { UMPIRE, callPitch as callPitchSound, heard, playContact } from '../ballSounds.js';
 import type { BallparkStep } from '../BallparkStep.js';
 import { createBat } from '../bat.js';
 import type { BatPose } from '../BatPose.js';
@@ -14,9 +16,11 @@ import { basePoint } from '../fielding/diamond.js';
 import type { PitcherController } from '../fielding/PitcherController.js';
 import { BALL_RADIUS, PATH_STEP, flyBall } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
+import { PathSounds } from '../PathSounds.js';
 import type { Pitch } from '../Pitch.js';
 import type { PitchPlan } from '../PitchPlan.js';
 import { PITCH_STEP, crossing, pathAt, pitchFromMound } from '../pitching.js';
+import { PitchSounds } from '../PitchSounds.js';
 import type { SwingDecision } from '../SwingDecision.js';
 import { ZONE } from '../zone.js';
 import type { BattedOutcome } from './BattedOutcome.js';
@@ -128,6 +132,8 @@ export class PitchingPractice {
   private readonly count: Count = { balls: 0, strikes: 0, outs: 0 };
   private readonly line = { inning: 1, batters: 0, strikeouts: 0, walks: 0, hits: 0, homeRuns: 0, pitchCount: 0 };
   private readonly playAt = new THREE.Vector3();
+  private readonly pitchSounds = new PitchSounds();
+  private readonly flightSounds = new PathSounds();
 
   constructor() {
     this.group.position.copy(HOME);
@@ -343,6 +349,7 @@ export class PitchingPractice {
     this.pitch = pitch;
     this.plan = null;
     this.decision = this.batter.swing(this.count, pitch);
+    if (this.decision.swing) audio.play('baseball.swing', { at: heard(STANCE), delay: Math.max(0, pitch.crossAt + this.decision.timing - SWING_TIME * CONTACT_AT - late) });
     this.hit = null;
     this.outcome = null;
     this.judged = false;
@@ -360,6 +367,7 @@ export class PitchingPractice {
       return null;
     }
     pathAt(pitch.path, since, PITCH_STEP, this.ball.position);
+    this.pitchSounds.follow(pitch.path, PITCH_STEP, decision.batted ? Math.min(since, pitch.crossAt) : since, CAUGHT_Z);
     if (this.ball.position.z < CAUGHT_Z) this.ball.visible = false;
     const crossed = since >= pitch.crossAt || !Number.isFinite(pitch.crossAt);
     if (crossed && !this.judged) {
@@ -379,6 +387,7 @@ export class PitchingPractice {
   private contact(pitch: Pitch, decision: SwingDecision) {
     if (!decision.batted) return;
     const { ball } = crossing(pitch);
+    playContact(decision.quality ?? 0.5, decision.batted, 1, ball);
     const result = flyBall(ball, decision.batted.velocity, decision.batted.spin);
     this.hit = result;
     this.outcome = judgeBattedBall(result);
@@ -406,6 +415,7 @@ export class PitchingPractice {
     }
     const at = hit.path[Math.min(hit.path.length - 1, Math.floor(since / PATH_STEP))];
     if (at) this.playAt.lerp(at, 0.25);
+    this.flightSounds.follow(hit.path, PATH_STEP, since);
     if (!this.judged && since >= outcome.at) {
       this.judged = true;
       this.record(outcome);
@@ -438,12 +448,14 @@ export class PitchingPractice {
     if (decision.swing) this.strike(`Swing and a miss, ${thrown}`, 'swinging');
     else if (marker.x > HIT_BY_PITCH_X && marker.y > 0.2 && marker.y < 1.75 && !pitch.inDirt) {
       this.say(`Hit by pitch, ${thrown}. Batter takes first`);
+      callPitchSound('hitByPitch');
       this.line.walks++;
       this.rule('HIT BY PITCH');
       this.endBatter(false);
     } else if (pitch.call.strike) this.strike(`Called strike, ${thrown}`, 'looking');
     else {
       this.count.balls++;
+      callPitchSound('ball');
       if (this.count.balls >= 4) {
         this.say(`Ball four, ${thrown}. Walk`);
         this.line.walks++;
@@ -456,9 +468,11 @@ export class PitchingPractice {
   private strike(text: string, how: 'swinging' | 'looking') {
     this.count.strikes++;
     if (this.count.strikes < 3) {
+      if (how === 'looking') callPitchSound('strike');
       this.say(`${text}. Strike ${COUNT_WORDS[this.count.strikes]}`);
       return;
     }
+    callPitchSound('strikeout');
     this.say(`${text}. Strike three ${how}`);
     this.line.strikeouts++;
     this.rule('STRIKEOUT');
@@ -473,6 +487,7 @@ export class PitchingPractice {
         this.say(`Foul ball. ${this.count.balls} and ${this.count.strikes}`);
         return;
       case 'out':
+        audio.play('baseball.ump.out', { at: heard(UMPIRE) });
         this.say(`${outcome.call}${exit}`);
         this.rule('OUT');
         this.endBatter(true);

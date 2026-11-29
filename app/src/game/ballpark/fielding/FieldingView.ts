@@ -11,6 +11,7 @@ import { CatchCircle } from './CatchCircle.js';
 import { alongBases } from './diamond.js';
 import { THROW_TIME } from './FieldingPlay.js';
 import type { FielderState } from './FielderState.js';
+import { PlaySounds } from './PlaySounds.js';
 import type { PlayState } from './PlayState.js';
 import type { RunnerState } from './RunnerState.js';
 import { ThrowSight } from './ThrowSight.js';
@@ -51,6 +52,7 @@ export class FieldingView {
   private readonly sight = new ThrowSight();
   private readonly last = new Map<Avatar, THREE.Vector3>();
   private readonly scratch = new THREE.Vector3();
+  private readonly sounds = new PlaySounds();
 
   constructor() {
     this.group.position.copy(HOME);
@@ -140,6 +142,7 @@ export class FieldingView {
       if (this.ball.parent !== this.group) this.group.add(this.ball);
       this.ball.position.copy(ball.position);
     }
+    this.sounds.hear(play);
   }
 
   private pose(avatar: Avatar, at: THREE.Vector3, heading: number, dt: number, crouched = false) {

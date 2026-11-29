@@ -204,7 +204,9 @@ menus, buttons and money have soft sounds, vehicles, crashes and the police
 have theirs (`sounds/vehicles.ts`), on foot your steps change with the ground,
 doors, shop bells, tills and the training stations sound, and the city has a day
 bed of traffic, wind and birds that crossfades to crickets at night, muffled
-indoors. The pause menu's Sound tab has a
+indoors. The ballpark has the pitch, the bat by how well it met the ball,
+bounces, gloves, runners, a hummed umpire, a crowd that grows with attendance,
+an organ and a game-over horn (`sounds/baseball.ts`). The pause menu's Sound tab has a
 mute switch and Master, Effects, Ambience and Menus sliders, kept per device in
 local storage rather than in the save. To add sounds, see Sound in CLAUDE.md;
 the engine lives in `app/src/game/audio/`.

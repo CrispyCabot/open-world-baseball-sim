@@ -5,6 +5,7 @@ import { HOME } from '../field.js';
 import type { PracticeGameHud } from '../../practiceGame/PracticeGameHud.js';
 import type { StadiumPalette } from '../management/StadiumPalette.js';
 import type { StadiumPiece } from '../management/StadiumPiece.js';
+import { crowdNoise } from './CrowdNoise.js';
 import type { CrowdSpot } from './CrowdSpot.js';
 import { railSpots, seatSpots } from './crowdSpots.js';
 import { fanMaterial } from './fanMaterial.js';
@@ -148,8 +149,9 @@ export class Crowd {
     this.look.cheer.value = Math.max(this.look.cheer.value, strength);
   }
 
-  /** Cheers whenever the practice game's runs or hits go up, and when it ends. */
+  /** Cheers whenever the practice game's runs or hits go up, and when it ends; the noise of it is CrowdNoise's. */
   follow(game: PracticeGameHud | null) {
+    crowdNoise.follow(game, this.attendance);
     const score = game ? `${game.away.runs + game.home.runs}:${game.away.hits + game.home.hits}:${game.final ?? ''}` : '';
     const last = this.lastScore;
     this.lastScore = score;
@@ -160,6 +162,7 @@ export class Crowd {
   }
 
   update(dt: number) {
+    crowdNoise.update(dt, this.attendance, this.momentum, this.vendors, this.selling);
     this.look.time.value = (this.look.time.value + dt) % 10_000;
     this.look.cheer.value = Math.max(0, this.look.cheer.value - dt / CHEER_FADE);
     const share = this.share;

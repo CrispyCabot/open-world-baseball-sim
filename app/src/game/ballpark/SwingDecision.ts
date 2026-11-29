@@ -7,4 +7,6 @@ export interface SwingDecision {
   timing: number;
   /** The ball off the bat, or null for a take or a miss. */
   batted: BattedBall | null;
+  /** How well the bat met it, 0 to 1, for the sound of the contact. */
+  quality?: number;
 }
