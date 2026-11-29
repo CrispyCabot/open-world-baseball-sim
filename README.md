@@ -18,11 +18,16 @@ a bot pitcher, batter, runners, catcher and covering infielders (the second
 baseman takes second on balls to the left side, the shortstop on balls to the
 right) playing each attempt out to an OUT, SAFE or HOME RUN call at any base.
 Dives leap and recover fast enough to throw, and the jump key jumps with the
-glove over your head. Use starts the next attempt. One Purchase
+glove over your head. Use starts the next attempt. Pitching practice puts you
+on the mound against a bot batter: pick a 4-seam fastball, sinker, curveball,
+slider or changeup, hold left click to build power (the aim jumps off your spot
+when you press, so steer it back before you let go) and work the count through
+walks, strikeouts and hits on a small scoreboard. One Purchase
 practice time option buys minutes for any practice. The board's Difficulty
-screen sets each practice from 1 to 100 (easier pitching also hands you a
+screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
-show a bigger circle sooner; harder drills bring more line drives and home runs to rob, needing a better-timed dive or jump) and the throwing mode: Manual, where the throw
+show a bigger circle sooner; easier pitching practice knocks your aim off less, gives you
+longer to steer it back and faces a weaker, less patient batter; harder drills bring more line drives and home runs to rob, needing a better-timed dive or jump) and the throwing mode: Manual, where the throw
 goes exactly where you aim, elevation included, at the power you time, or
 Automatic, where you click or tap a fielder to throw to them. Once you own the ballpark, the
 board's Ballpark Management screen upgrades it from a sandlot through High

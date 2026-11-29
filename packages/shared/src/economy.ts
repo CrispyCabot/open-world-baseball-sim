@@ -6,7 +6,7 @@ export const STARTING_MONEY = 5_000_000;
 export const PRACTICE_PRICE = 50;
 export const PRACTICE_MINUTES = 10;
 
-export const DRILLS = ['batting', 'groundBalls', 'flyBalls'] as const;
+export const DRILLS = ['batting', 'groundBalls', 'flyBalls', 'pitching'] as const;
 export type Drill = (typeof DRILLS)[number];
 
 export const BALLPARK_PRICE = 250_000;

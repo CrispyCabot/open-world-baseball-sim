@@ -4,4 +4,6 @@ import type * as THREE from 'three';
 export interface CameraView {
   from: THREE.Vector3;
   at: THREE.Vector3;
+  /** Vertical field of view in degrees while on this view; the game's own when left out. */
+  fov?: number;
 }

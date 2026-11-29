@@ -50,7 +50,7 @@ function pick<T extends string>(weights: Record<T, number>): T {
 /** The pitcher's choice: easy pitching is fastballs down the middle, hard pitching mixes pitches, works the corners and wastes some. */
 export function planPitch(difficulty: number): PitchPlan {
   const t = difficultyLevel(difficulty);
-  const kind = pick<PitchKind>({ fastball: 1, curveball: 0.02 + 0.5 * t, changeup: 0.02 + 0.4 * t });
+  const kind = pick<PitchKind>({ fastball: 1, sinker: 0, curveball: 0.02 + 0.5 * t, slider: 0, changeup: 0.02 + 0.4 * t });
   const middle = new THREE.Vector2((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2);
   const command = lerp(0.03, 0.025, t);
   const approach = pick({ middle: 1 - 0.9 * t, edge: 0.55 * t, chase: 0.35 * t });
