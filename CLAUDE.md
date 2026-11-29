@@ -75,7 +75,7 @@ Wide screens: the `@media (min-width: 1024px)` block at the end of `App.css`
 spreads menus over `--cw-wide` (`min(1200px, 92vw)`); under 1024 px every menu
 keeps its phone-sized single column. Only layout changes there, never DOM order,
 so Tab order and the wiki's arrow keys read the same as on a phone.
-- Pause menu: one width for every tab. Paused centres its buttons; Stats and the
+- Pause menu: one width for every tab. Paused centers its buttons; Stats and the
   Sandbox Stats section are an auto-fill grid of stat cards; Sound puts its
   sliders in two columns; Controls flows the bindings into two CSS columns;
   Profiles (also `menu--home-profiles` on Home) is a grid of profile cards;
