@@ -78,15 +78,15 @@ export class Decor {
     this.quad(layer, under, a, b, c, d, [-facing[0], -facing[1], -facing[2]]);
   }
 
-  /** An axis-aligned box; `open` leaves out faces nobody sees: b bottom, t top, w the wall side (+v), f the front (-v). */
+  /** An axis-aligned box; `open` leaves out faces nobody sees: b bottom, t top, w the wall side (+v), f the front (-v), l and r the ends. */
   box(layer: DecorLayer, hex: string, s0: number, s1: number, y0: number, y1: number, v0: number, v1: number, open = 'b') {
     const q = (a: Point, b: Point, c: Point, d: Point, n: Point) => this.quad(layer, hex, a, b, c, d, n);
     if (!open.includes('f')) q([s0, y0, v0], [s1, y0, v0], [s1, y1, v0], [s0, y1, v0], [0, 0, -1]);
     if (!open.includes('w')) q([s0, y0, v1], [s1, y0, v1], [s1, y1, v1], [s0, y1, v1], [0, 0, 1]);
     if (!open.includes('t')) q([s0, y1, v0], [s1, y1, v0], [s1, y1, v1], [s0, y1, v1], [0, 1, 0]);
     if (!open.includes('b')) q([s0, y0, v0], [s1, y0, v0], [s1, y0, v1], [s0, y0, v1], [0, -1, 0]);
-    q([s0, y0, v0], [s0, y1, v0], [s0, y1, v1], [s0, y0, v1], [-1, 0, 0]);
-    q([s1, y0, v0], [s1, y1, v0], [s1, y1, v1], [s1, y0, v1], [1, 0, 0]);
+    if (!open.includes('l')) q([s0, y0, v0], [s0, y1, v0], [s0, y1, v1], [s0, y0, v1], [-1, 0, 0]);
+    if (!open.includes('r')) q([s1, y0, v0], [s1, y1, v0], [s1, y1, v1], [s1, y0, v1], [1, 0, 0]);
   }
 
   /** A square bar of the given thickness from one point to another, without end caps. */

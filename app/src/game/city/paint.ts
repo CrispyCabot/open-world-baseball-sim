@@ -67,7 +67,10 @@ export class ColorLayer {
     for (let y = 0; y < this.size; y++) {
       for (let x = 0; x < this.size; x++) {
         const color = paint((x + 0.5) / this.scaleX, (y + 0.5) / this.scaleY);
-        this.data.set([color[0], color[1], color[2]], (y * this.size + x) * 4);
+        const i = (y * this.size + x) * 4;
+        this.data[i] = color[0];
+        this.data[i + 1] = color[1];
+        this.data[i + 2] = color[2];
       }
     }
   }

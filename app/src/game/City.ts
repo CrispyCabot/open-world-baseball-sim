@@ -559,8 +559,9 @@ export class City {
       { x, z, w, d, base: CURB_HEIGHT, height, tier: setback, streets, door: streets[0]?.side ?? null, style: facade.style, palette: facade.palette },
       look,
     );
-    for (const mesh of dressed.standing.meshes(this.decorMaterial, this.lampMaterial)) this.add(mesh, mesh.castShadow);
-    for (const mesh of dressed.entrance.meshes(this.decorMaterial, this.lampMaterial)) this.add(mesh, mesh.castShadow).userData.tag = buildingTag(id);
+    const decor = this.decorMaterial;
+    for (const mesh of dressed.standing.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow);
+    for (const mesh of dressed.entrance.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow).userData.tag = buildingTag(id);
     if (streets[0]?.awning) this.awned.add(id);
   }
 

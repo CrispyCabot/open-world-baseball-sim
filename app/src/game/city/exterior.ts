@@ -38,17 +38,19 @@ export function windowColumns(width: number, x0: number, x1: number): number[] {
 
 /** A striped canvas awning hung from the wall at `top`, sloping down as it reaches out, with a valance at the front. */
 export function awning(decor: Decor, color: string, s0: number, s1: number, top: number, out: number, drop = 0.26, flap = 0.25) {
-  const stripes = Math.min(24, Math.max(3, Math.round((s1 - s0) / 0.55)));
+  const stripes = Math.min(13, Math.max(3, Math.round((s1 - s0) / 0.6)) | 1);
   const step = (s1 - s0) / stripes;
   const low = top - drop;
   for (let n = 0; n < stripes; n++) {
     const a = s0 + n * step;
     const b = a + step;
     const hex = n % 2 ? CANVAS : color;
-    const under = tone(hex, 0.72);
-    decor.sheet('solid', hex, under, [a, top, 0], [b, top, 0], [b, low, -out], [a, low, -out], [0, out, -drop]);
-    decor.sheet('solid', hex, under, [a, low, -out], [b, low, -out], [b, low - flap, -out], [a, low - flap, -out], [0, 0, -1]);
+    decor.quad('solid', hex, [a, top, 0], [b, top, 0], [b, low, -out], [a, low, -out], [0, out, -drop]);
+    decor.quad('solid', hex, [a, low, -out], [b, low, -out], [b, low - flap, -out], [a, low - flap, -out], [0, 0, -1]);
   }
+  const under = tone(color, 0.6);
+  decor.quad('solid', under, [s0, top, 0], [s1, top, 0], [s1, low, -out], [s0, low, -out], [0, -out, drop]);
+  decor.quad('solid', under, [s0, low, -out], [s1, low, -out], [s1, low - flap, -out], [s0, low - flap, -out], [0, 0, 1]);
 }
 
 /** A planter box with a shrub, standing on the ground in front of a wall. */
@@ -61,8 +63,7 @@ export function planter(decor: Decor, look: Random, s: number, base: number, wid
 
 /** A wall lamp: a glowing box on a dark back plate. */
 export function sconce(decor: Decor, s: number, y: number) {
-  decor.box('detail', IRON, s - 0.11, s + 0.11, y - 0.02, y + 0.34, -0.04, 0, 'wb');
-  decor.box('glow', '#ffffff', s - 0.08, s + 0.08, y, y + 0.3, -0.18, -0.04, 'w');
+  decor.box('glow', '#ffffff', s - 0.08, s + 0.08, y, y + 0.3, -0.16, 0, 'w');
 }
 
 function roof(decor: Decor, plan: DressPlan, look: Random) {
@@ -76,19 +77,19 @@ function roof(decor: Decor, plan: DressPlan, look: Random) {
     const rise = top + (kind === 'curtain' ? 1.1 : between(look, 0.45, 0.95));
     const rim = masonry ? palette.trim : tone(palette.wall, 0.86);
     const t = 0.24;
-    decor.box('solid', rim, -s, s, top, rise, 0, t);
-    decor.box('solid', rim, -s, s, top, rise, d - t, d);
-    decor.box('solid', rim, -s, -s + t, top, rise, t, d - t, 'bfw');
-    decor.box('solid', rim, s - t, s, top, rise, t, d - t, 'bfw');
+    decor.box('solid', rim, -s, s, top, rise, 0, t, 'bw');
+    decor.box('solid', rim, -s, s, top, rise, d - t, d, 'bf');
+    decor.box('solid', rim, -s, -s + t, top, rise, t, d - t, 'bfwr');
+    decor.box('solid', rim, s - t, s, top, rise, t, d - t, 'bfwl');
   }
   if (tier) return;
   const spot = (margin: number): [number, number] => [between(look, -s + margin, s - margin), between(look, margin, d - margin)];
   if (masonry && height < 22) {
-    for (let n = Math.floor(between(look, 1, 3.6)); n > 0; n--) {
+    for (let n = Math.floor(between(look, 1, 2.6)); n > 0; n--) {
       const [cs, cv] = spot(1.2);
       const rise = top + between(look, 1.1, 2.2);
       const brick = kind === 'brick' ? palette.wall : tone(palette.wall, 0.78);
-      decor.box('solid', brick, cs - 0.35, cs + 0.35, top, rise, cv - 0.35, cv + 0.35);
+      decor.box('solid', brick, cs - 0.35, cs + 0.35, top, rise, cv - 0.35, cv + 0.35, 'bt');
       decor.box('solid', tone(brick, 0.7), cs - 0.43, cs + 0.43, rise, rise + 0.12, cv - 0.43, cv + 0.43);
     }
   }
@@ -97,8 +98,8 @@ function roof(decor: Decor, plan: DressPlan, look: Random) {
     const r = between(look, 1, 1.35);
     const legs = top + 1.6;
     for (const [ds, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) decor.beam('solid', IRON, [cs + ds * r * 0.6, top, cv + dv * r * 0.6], [cs + ds * r * 0.6, legs, cv + dv * r * 0.6], 0.14);
-    decor.cylinder('solid', '#7a5a3e', cs, cv, legs, legs + 2.3, r, 9, r);
-    decor.cylinder('solid', '#4a4038', cs, cv, legs + 2.3, legs + 2.9, r + 0.06, 9, 0);
+    decor.cylinder('solid', '#7a5a3e', cs, cv, legs, legs + 2.3, r, 8, 0);
+    decor.cylinder('solid', '#4a4038', cs, cv, legs + 2.3, legs + 2.9, r + 0.06, 6, 0);
   }
   if (w > 8 && d > 8 && look() < 0.5) {
     const [cs, cv] = spot(2.2);
@@ -138,19 +139,19 @@ function face(decor: Decor, plan: DressPlan, side: Side, entrance: Decor | null,
 
   const plinth = masonry ? tone(palette.trim, 0.72) : tone(palette.wall, 0.62);
   if (entrance) {
-    ground.box('detail', plinth, -half, -1.0, base, base + 0.5, -0.07, 0, 'wb');
-    ground.box('detail', plinth, 1.0, half, base, base + 0.5, -0.07, 0, 'wb');
-  } else ground.box('detail', plinth, -half, half, base, base + 0.5, -0.07, 0, 'wb');
+    ground.box('detail', plinth, -half, -1.0, base, base + 0.5, -0.07, 0, 'wbl');
+    ground.box('detail', plinth, 1.0, half, base, base + 0.5, -0.07, 0, 'wbr');
+  } else ground.box('detail', plinth, -half, half, base, base + 0.5, -0.07, 0, 'wblr');
   if (masonry) {
-    ground.box('detail', palette.trim, -half, half, base + STOREY - 0.3, base + STOREY - 0.14, -0.1, 0, 'w');
+    ground.box('detail', palette.trim, -half, half, base + STOREY - 0.3, base + STOREY - 0.14, -0.1, 0, 'wlr');
     decor.box('detail', palette.trim, -half - 0.22, half + 0.22, top - 0.38, top, -0.28, 0, 'w');
-    if (look() < (kind === 'brick' ? 0.5 : 0.3)) {
-      for (const at of [-half + 0.25, half - 0.25]) decor.box('detail', tone(palette.trim, 0.92), at - 0.25, at + 0.25, base + 0.5, top - 0.38, -0.06, 0, 'wb');
+    if (look() < (kind === 'brick' ? 0.35 : 0.15)) {
+      for (const at of [-half + 0.25, half - 0.25]) decor.box('detail', tone(palette.trim, 0.92), at - 0.25, at + 0.25, base + 0.5, top - 0.38, -0.06, 0, 'wbt');
     }
   }
 
-  if (kind === 'ribbon' && look() < 0.6) {
-    for (let n = 0; n < floors; n++) decor.box('detail', tone(palette.frame, 1.2), -half, half, base + n * STOREY + 2.6, base + n * STOREY + 2.7, -0.5, 0, 'w');
+  if (kind === 'ribbon' && look() < 0.4) {
+    for (let n = 0; n < floors; n++) decor.box('detail', tone(palette.frame, 1.2), -half, half, base + n * STOREY + 2.6, base + n * STOREY + 2.7, -0.5, 0, 'wlr');
   }
   if (kind === 'curtain' && look() < 0.6) {
     for (let k = 1; k * BAY < width - 0.5; k++) {
@@ -174,7 +175,7 @@ function face(decor: Decor, plan: DressPlan, side: Side, entrance: Decor | null,
   }
   const balconies = kind === 'render' && floors >= 3 && look() < 0.35;
   const parity = Math.floor(look() * 2);
-  for (let n = 1; n < Math.min(floors, 7); n++) {
+  for (let n = 1; n < Math.min(floors, balconies ? 5 : 7); n++) {
     const pane = frameOf(n);
     if (!pane) continue;
     const [x0, x1, sill] = pane;
@@ -184,15 +185,13 @@ function face(decor: Decor, plan: DressPlan, side: Side, entrance: Decor | null,
       if (balconies && (k + parity) % 2 === 0) {
         const rail = palette.frame;
         decor.box('solid', palette.trim, c - across - 0.35, c + across + 0.35, y - 0.32, y - 0.18, -1, 0, 'w');
-        decor.box('solid', rail, c - across - 0.35, c + across + 0.35, y - 0.18, y + 0.75, -1, -0.95);
-        decor.box('solid', rail, c - across - 0.35, c - across - 0.3, y - 0.18, y + 0.75, -0.95, 0, 'w');
-        decor.box('solid', rail, c + across + 0.3, c + across + 0.35, y - 0.18, y + 0.75, -0.95, 0, 'w');
+        decor.box('solid', rail, c - across - 0.35, c + across + 0.35, y - 0.18, y + 0.75, -1, -0.95, 'bt');
         return;
       }
       if (masonry && n <= 3 && quota.boxes > 0 && look() < 0.3) {
         quota.boxes--;
         const bloom = new THREE.Color(pick(look, LEAVES)).lerp(new THREE.Color(pick(look, FLOWERS)), 0.55);
-        decor.box('detail', pick(look, ['#6b4a33', '#a65a3a', '#e9e4da']), c - across, c + across, y - 0.26, y, -0.32, 0, 'w');
+        decor.box('detail', pick(look, ['#6b4a33', '#a65a3a', '#e9e4da']), c - across, c + across, y - 0.26, y, -0.32, 0, 'wt');
         decor.box('detail', `#${bloom.getHexString()}`, c - across + 0.04, c + across - 0.04, y, y + 0.2, -0.29, -0.04, 'bw');
         return;
       }
@@ -209,8 +208,8 @@ function face(decor: Decor, plan: DressPlan, side: Side, entrance: Decor | null,
 function entranceOf(decor: Decor, plan: DressPlan, width: number, look: Random, covered: boolean) {
   const { base, palette } = plan;
   const trim = plan.style.kind === 'curtain' || plan.style.kind === 'ribbon' ? tone(palette.frame, 1.1) : palette.trim;
-  decor.box('detail', trim, -1.0, -0.8, base, base + 2.72, -0.12, 0, 'w');
-  decor.box('detail', trim, 0.8, 1.0, base, base + 2.72, -0.12, 0, 'w');
+  decor.box('detail', trim, -1.0, -0.8, base, base + 2.5, -0.12, 0, 'wbt');
+  decor.box('detail', trim, 0.8, 1.0, base, base + 2.5, -0.12, 0, 'wbt');
   decor.box('detail', trim, -1.08, 1.08, base + 2.5, base + 2.8, -0.15, 0, 'w');
   decor.box('detail', tone(palette.trim, 0.7), -1.15, 1.15, base, base + 0.12, -0.6, 0, 'wb');
   if (!covered && look() < 0.55) {
@@ -219,7 +218,7 @@ function entranceOf(decor: Decor, plan: DressPlan, width: number, look: Random, 
     for (const at of [-1.25, 1.25]) decor.beam('solid', hood, [at, base + 2.35, 0], [at, base + 2.9, -0.95], 0.06);
   }
   for (const at of [-1.3, 1.3]) sconce(decor, at, base + 1.9);
-  if (width / 2 > 3.4 && look() < 0.65) for (const at of [-2.2, 2.2]) planter(decor, look, at, base);
+  if (width / 2 > 3.4 && look() < 0.5) for (const at of [-2.2, 2.2]) planter(decor, look, at, base);
 }
 
 /**
@@ -231,7 +230,7 @@ export function dressBuilding(plan: DressPlan, look: Random): { standing: Decor;
   const standing = new Decor();
   const entrance = new Decor();
   roof(standing, plan, look);
-  const quota = { boxes: 8, units: 4 };
+  const quota = { boxes: 4, units: 2 };
   for (const { side, awning: color } of plan.streets) {
     const door = side === plan.door;
     face(standing, plan, side, door ? entrance : null, look, quota);
