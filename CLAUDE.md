@@ -56,7 +56,8 @@ on the right, through `Game.setAutomaticTime`), then the Time accelerator,
 `Game.buyAllPlots` and `BallparkManagement.buyAllPlots`, still needing the ballpark owned
 and the whole total, then Team momentum, `ui/MomentumSetting.tsx`, a -100 to 100 slider and
 `MOMENTUM_PRESETS` buttons through `Game.momentum` and `Game.setMomentum`, a note until the team exists; `SandboxPanel` holds the switch's state and passes it to the accelerator's hint). Add a
-Sandbox-only setting as another section there. The last tab is Wiki
+Sandbox-only setting as another section there. Sound (`ui/SoundPanel.tsx`, see
+Sound below) comes next, in every mode. The last tab is Wiki
 (`ui/WikiPanel.tsx`), which widens the card with `menu--wiki`. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
@@ -171,6 +172,171 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
 - `ui/fixedControls.ts` (`FIXED_CONTROLS`, the unbindable mouse, number and
   Esc controls) is shared by the Controls tab and the wiki, and
   `account/autosave.ts` holds `AUTOSAVE_MS`.
+
+## Sound (`app/src/game/audio/`)
+
+Every sound is synthesised at run time with the Web Audio API from oscillators,
+filtered noise and envelopes: there are no audio files and no audio libraries,
+and none should be added. Keep sounds short, soft and cheap (a handful of nodes
+each), since the Android WebView runs the same code.
+
+Pieces:
+- `audio.ts` exports `audio`, the one `AudioEngine`. Import it from anywhere
+  (`import { audio } from '../audio/audio.js'`); never make another engine or
+  AudioContext. Importing it installs capture-phase `pointerdown`, `keydown` and
+  `touchend` listeners on `window` that create and resume the context on the
+  first gesture (browsers and the WebView start it suspended), and a
+  `visibilitychange` listener that suspends it while the page is hidden. Until
+  the first gesture every call is a silent no-op, so callers never check.
+- Graph: each sound's voice gain (and a `StereoPannerNode` when placed) into one
+  of three buses, `effects`, `ambience` and `ui` (`SoundBus.ts`), then the
+  master gain, then a `DynamicsCompressorNode` used as a limiter at -6 dB, then
+  the speakers. Bus and master levels are the player's settings squared, so a
+  slider half way is about half as loud. Every level change ramps with
+  `setTargetAtTime` (30 ms), never a jump, so nothing clicks.
+- `Game.setPaused` calls `audio.setWorldPaused`: while paused (the pause menu,
+  any store, map or management screen) the effects and ambience buses fade to
+  silence, new effects and ambience one-shots are dropped and their loops let go
+  of their nodes, starting again by themselves on resume. The ui bus keeps
+  playing. `Game.dispose` stops every loop and pauses the world.
+- Muting suspends the whole context after the master fades (no CPU, no battery);
+  so does hiding the page.
+- The listener: `Game.step` calls `audio.setListener(x, z, forwardX, forwardZ)`
+  every frame with the player's position (the driven vehicle's while driving)
+  and the camera's facing, so left and right follow the view.
+- Placement (`at: { x, z }`, world metres on the ground plane): gain is
+  `(1 - distance / range) ** 2`, nothing at all past `range` (the sound is not
+  even built), and pan is the side the source is on relative to the camera,
+  up to 0.85, narrowing to centre within 4 m so a sound at the player's feet is
+  not hard to one side. Unplaced sounds play centred at full level.
+- Caps: at most 16 effects, 6 ambience and 6 ui one-shots at once (more are
+  dropped), each sound at most `maxVoices` (3) at once and never again within
+  `gapMs` (40 ms) of its last play, so a sound fired every frame plays about 25
+  times a second at most, and usually far less with a larger `gapMs`. At most 10
+  loops hold nodes at once; one that is out of range, paused or over the cap
+  holds none and starts by itself when it can.
+- Settings (`AudioSettings.ts`, `settings.ts`): `master`, `effects`,
+  `ambience`, `ui` (0 to 1) and `muted`, in `localStorage` under `owbs:audio`
+  (every access in try/catch), never in the cloud save. `audio.settings` reads
+  them and `audio.configure(changes)` applies and stores them. The pause menu's
+  Sound tab (`ui/SoundPanel.tsx`) is the only UI for them; its Menus slider is
+  the `ui` bus. The wiki article is `wiki/articles/sound.ts`, reading
+  `DEFAULT_AUDIO_SETTINGS`.
+
+### The API
+
+```ts
+audio.play(name: string, options?: { volume?: number; pitch?: number; at?: { x: number; z: number }; delay?: number }): void
+audio.loop(name: string, options?: { volume?: number; pitch?: number; at?: { x: number; z: number } | null }): LoopHandle
+handle.set(options: LoopOptions): void   // only the fields given change; smoothed, fine to call every frame
+handle.stop(fade?: number): void         // fades out (0.25 s by default); the handle is dead after
+handle.alive: boolean
+audio.stopLoops(): void
+audio.setListener(x, z, forwardX, forwardZ): void   // Game does this
+audio.setWorldPaused(paused): void                   // Game does this
+audio.settings / audio.configure(changes)            // the Sound tab does this
+```
+
+`volume` and `pitch` multiply the sound's own (1 each by default); `pitch`
+multiplies every frequency. `delay` is in seconds. A loop's owner keeps its
+handle, calls `set` with the new `pitch`, `volume` and `at` as things change
+(an engine's revs, a siren following its car) and calls `stop` when done, and
+on its own `dispose`. Names are strings; an unknown one warns once in the
+console in dev and does nothing.
+
+### Adding a sound
+
+Sounds live in `sounds/`, one file per area: `ui.ts` today, and for example
+`vehicles.ts`, `baseball.ts` and `city.ts`. Every file there that exports
+`library` (a `SoundLibrary`: `sounds` and `loops` records) is picked up by
+`registry.ts` through `import.meta.glob`, so a new file needs no list edited
+anywhere, and adding a sound is one change to its area's file plus the call
+site. Names are the full dotted name, area first (`ui.press`,
+`vehicles.horn`), so a call can be found by searching for its name; a
+duplicate name warns in the console.
+
+```ts
+import type { SoundLibrary } from '../SoundLibrary.js';
+import { noiseBurst, thump, toneLoop } from '../synth.js';
+
+export const library: SoundLibrary = {
+  sounds: {
+    'baseball.catch': {
+      bus: 'effects',
+      range: 50,
+      vary: 0.05,
+      gapMs: 80,
+      play: (voice) => Math.max(thump(voice, { from: 180, to: 70, length: 0.12, volume: 0.5 }), noiseBurst(voice, { frequency: 2500, length: 0.04, volume: 0.3 })),
+    },
+  },
+  loops: {
+    'vehicles.engine': { bus: 'effects', range: 70, build: (voice) => toneLoop(voice, { frequency: 55, lowpass: 600, volume: 0.25 }) },
+  },
+};
+```
+
+Then at the call site: `audio.play('baseball.catch', { at: ball.position })`,
+or `const engine = audio.loop('vehicles.engine', { at: car })` and each frame
+`engine.set({ pitch: 1 + revs, at: car })`.
+
+A `SoundDefinition` has `bus`, `play(voice)` returning how many seconds the
+sound lasts (the engine frees its nodes after that), and optional `volume`,
+`range` (60 m), `gapMs` (40), `maxVoices` (3) and `vary` (random pitch spread
+per play, such as 0.05). A `LoopDefinition` has `bus`, `build(voice)` returning
+a `LoopSynth` (`setPitch(pitch, at)` and `stop(at)`), and optional `volume` and
+`range`; the engine owns the loop's fade in, fade out, level and pan. A
+`SynthVoice` is `{ ctx, out, at, pitch, noise }`: connect everything to `out`,
+start it at `at`, multiply every frequency by `pitch`, and loop sources from
+`noise`, the engine's one shared second of white noise.
+
+Building blocks in `synth.ts`, each scheduled from `voice.at` and returning its
+length in seconds (combine with `Math.max`, or offset `{ ...voice, at: voice.at + 0.1 }`
+for a second part):
+- `envelope(voice, peak, attack, decay, hold?)`: the gain shape under all of
+  them, a linear rise from 0 then an exponential fall to -80 dB. Use it for any
+  new source so it cannot click.
+- `noiseBurst(voice, { length, volume?, attack?, type?, frequency?, to?, q? })`:
+  filtered white noise, the filter optionally sweeping to `to`.
+- `thump(voice, { from?, to?, length?, volume? })`: a falling low sine.
+- `click(voice, { frequency?, length?, volume?, type? })`: a tiny falling blip.
+- `chime(voice, { notes, gap?, length?, volume?, shimmer? })`: sine notes with a
+  fading octave above, one after another.
+- `whoosh(voice, { length?, from?, to?, volume?, q? })`: band-passed noise that
+  swells while its band sweeps.
+- `sweep(voice, { from, to?, length?, volume?, type?, attack?, lowpass? })`: one
+  gliding oscillator.
+- `noiseLoop(voice, { type?, frequency?, q?, volume? })` and
+  `toneLoop(voice, { frequency, type?, volume?, detune?, lowpass?, q? })`:
+  `LoopSynth`s for wind, tyres and crowds, and for engines and sirens.
+
+Levels: UI sounds peak at about 0.15 to 0.25 inside their definitions, which at
+the default settings (master 0.8, ui 0.7, both squared) comes out near -22 dBFS
+peak and -30 dBFS loudness. Band-passed noise carries far less energy than its
+`volume` suggests (a Q of 1 near 1 kHz keeps roughly a tenth), so noise parts
+need volumes near 1 to sit level with tones near 0.2. World sounds can run
+louder than UI ones, but keep any single sound's peak under about 0.7 and let
+distance and the buses do the rest; the limiter is a safety net, not a mixer.
+
+### Where the UI sounds come from
+
+- `ui/buttonSounds.ts` (`installButtonSounds`, called once from `App.tsx`): one
+  capture-phase listener ticks `ui.press` for every enabled button, switch label
+  and checkbox on `pointerdown` (and keyboard clicks, `detail` 0), and `ui.tab`
+  for an unselected `role="tab"`. Gameplay touch buttons (`.touch-buttons`,
+  `.touch-stick`) and anything inside `data-sound="none"` stay quiet; mark a
+  new silent control that way rather than adding another listener.
+- `App.tsx` plays `ui.open` when the mode leaves `playing` for a menu, store,
+  map or management screen, and `ui.close` when it comes back, and the same
+  pair as the ballpark board opens and closes.
+- Money: `Economy.money` is an accessor whose setter calls `Economy.onChange`
+  with the change, and `Game` (after a save is restored, so loading is silent)
+  plays `ui.earn` for a gain and `ui.purchase` for a spend. Store takings that
+  stay in a store or stand until collected make no sound until they are taken.
+- `ui.denied`: after a store, barber, mechanic, concession, management or
+  Buy all plots action, `App.turnedDown` plays it when the money did not move
+  and the returned note reads as a refusal (`ui/deniedNote.ts`, a pattern such
+  as "You need", "Not enough", "... first", "already"). Game code that refuses
+  something without a note can call `audio.play('ui.denied')` itself.
 
 ## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
 
