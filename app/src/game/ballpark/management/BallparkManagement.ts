@@ -38,11 +38,11 @@ import {
   FACILITY_BLURBS,
   buildBattingCages,
   buildExecutiveOffices,
-  buildLights,
   buildWeightRoom,
   facilityAllowed,
 } from './facilities.js';
 import { buildDugouts } from './dugouts.js';
+import { buildLights } from './lightTowers.js';
 import type { FacilityRow } from './FacilityRow.js';
 import type { LightRig } from './LightRig.js';
 import type { ManagementAction } from './ManagementAction.js';
@@ -50,6 +50,9 @@ import type { ManagementStep } from './ManagementStep.js';
 import type { ManagementView } from './ManagementView.js';
 import { ParkBuilder } from './ParkBuilder.js';
 import { buildStadium } from './stadium.js';
+import { buildHallInterior } from './hallBuilder.js';
+import type { HallOfFame } from './HallOfFame.js';
+import { inside, toLocal } from '../../buildings/frame.js';
 import type { OfficeRoom } from './OfficeRoom.js';
 import type { TrainingSpot } from '../../training/TrainingSpot.js';
 import { LIGHTS_SWITCH, TIER_LOOKS } from './tiers.js';
@@ -81,6 +84,7 @@ export class BallparkManagement {
   /** Always in the scene, dark until the offices are built, so adding them never changes the light count. */
   private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
   private office: OfficeRoom | null = null;
+  private hall: HallOfFame | null = null;
   /** The training stations of the weight room and batting cages as last built, in field space. */
   training: TrainingSpot[] = [];
   private readonly local = new THREE.Vector3();
@@ -92,6 +96,8 @@ export class BallparkManagement {
     private readonly fleet: Fleet,
     private readonly grid: ColliderGrid,
     private readonly minimap: Minimap,
+    /** The player's career as label and value rows, for the hall of fame's board. */
+    private readonly career: () => [string, string][],
   ) {
     for (let n = 0; n < SPOTS; n++) {
       const spot = new THREE.SpotLight('#fff4e0', 0, 0, 0.7, 0.5, 2);
@@ -138,6 +144,13 @@ export class BallparkManagement {
       }
       return step;
     }
+    const hall = this.hall;
+    if (hall && inside(hall.frame, position.x, position.z)) {
+      hall.board.show(this.career());
+      const { s, v } = toLocal(hall.frame, position.x, position.z);
+      step.prompt = hall.exhibits.find((exhibit) => s > exhibit.s0 && s < exhibit.s1 && v > exhibit.v0 && v < exhibit.v1)?.caption ?? '';
+      return step;
+    }
     const floor = this.office?.floor;
     if (floor && at.x > floor.x0 && at.x < floor.x1 && at.z > floor.z0 && at.z < floor.z1 && at.y < 3) {
       step.prompt = 'Executive offices. Nothing to run from here yet';
@@ -166,11 +179,18 @@ export class BallparkManagement {
     return step;
   }
 
+  /** True inside a walk-in building of the park's own, such as the hall of fame. */
+  indoors(position: THREE.Vector3): boolean {
+    return !!this.hall && inside(this.hall.frame, position.x, position.z);
+  }
+
   /** With auto lights, turns the lights on as night falls and off as day breaks; the switch still works in between. */
   setDark(dark: boolean) {
     const was = this.dark;
     this.dark = dark;
-    if (was === null || was === dark || !this.facilities.has('autoLights')) return;
+    if (was === dark) return;
+    this.applyBeams();
+    if (was === null || !this.facilities.has('autoLights')) return;
     this.switchLights(dark, dark ? 'Ballpark lights on for the night' : 'Ballpark lights off for the day');
   }
 
@@ -276,6 +296,7 @@ export class BallparkManagement {
     facility('facility:weightRoom', 'weightRoom', FACILITY_NAMES.weightRoom, exits(['bench', 'treadmill']));
     facility('facility:battingCages', 'battingCages', FACILITY_NAMES.battingCages, exits(['cage']));
     const floor = this.office?.floor;
+    if (this.hall) points.push({ id: 'stadium:hallOfFame', kind: 'hallOfFame', label: 'Hall of Fame', x: this.hall.frame.x, z: this.hall.frame.z });
     if (floor) facility('facility:executiveOffices', 'offices', FACILITY_NAMES.executiveOffices, [new THREE.Vector3((floor.x0 + floor.x1) / 2, 0, (floor.z0 + floor.z1) / 2)]);
     return points;
   }
@@ -318,6 +339,14 @@ export class BallparkManagement {
     if (this.office) this.officeLight.position.copy(this.office.light).add(HOME);
     this.officeLight.intensity = this.office ? OFFICE_LUX : 0;
     bake(builder.group);
+    const hall = look.pieces.find((piece) => piece.kind === 'hall');
+    if (hall) {
+      this.hall = buildHallInterior(hall, look.palette);
+      this.hall.board.show(this.career());
+      this.hall.builder.bake();
+      this.group.add(this.hall.builder.group);
+      this.grid.add(this.hall.builder.colliders);
+    }
     this.park = builder.group;
     this.parkColliders = builder.colliders;
     this.group.add(this.park);
@@ -331,7 +360,22 @@ export class BallparkManagement {
     this.minimap.redraw([...this.city.colliders, ...this.parkColliders], lots);
   }
 
+  /** Interior paints are shared with the city's interiors, so only the hall's geometry and its own textures go. */
+  private clearHall() {
+    const hall = this.hall;
+    if (!hall) return;
+    this.grid.remove(hall.builder.colliders);
+    hall.builder.group.removeFromParent();
+    hall.builder.group.traverse((child) => {
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    });
+    hall.board.dispose();
+    for (const atlas of hall.atlases) atlas.dispose();
+    this.hall = null;
+  }
+
   private clearPark() {
+    this.clearHall();
     if (!this.park) return;
     this.grid.remove(this.parkColliders);
     this.group.remove(this.park);
@@ -343,6 +387,10 @@ export class BallparkManagement {
     }
     this.park = null;
     this.parkColliders = [];
+  }
+
+  private applyBeams() {
+    if (this.rig?.beam) this.rig.beam.visible = this.lightsOn && this.dark === true;
   }
 
   private applyLights() {
@@ -364,6 +412,7 @@ export class BallparkManagement {
     rig.lamp.emissiveIntensity = on ? 2.6 : 0;
     rig.lamp.color.set(on ? '#fffaf0' : '#b9bcbf');
     for (const halo of rig.halos) halo.visible = on;
+    this.applyBeams();
     rig.indicator.color.set(on ? '#2fd16b' : '#c0392b');
     rig.indicator.emissive.set(on ? '#2fd16b' : '#c0392b');
     rig.indicator.emissiveIntensity = on ? 1.6 : 0.5;

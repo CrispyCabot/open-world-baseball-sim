@@ -34,6 +34,8 @@ export type StadiumPiece =
   | { kind: 'deck'; from: [number, number]; to: [number, number]; depth: number; height: number; rails?: [number, number][] }
   | { kind: 'scoreboard'; x: number; z: number; width: number; height: number; raise: number; style: ScoreboardStyle }
   | { kind: 'building'; x0: number; x1: number; z0: number; z1: number; height: number; raise?: number; sign?: string; signFacing?: Facing }
+  /** A walk-in building with its door in the middle of its z0 face; the hall of fame. */
+  | { kind: 'hall'; x0: number; x1: number; z0: number; z1: number; height: number; sign: string }
   | { kind: 'ground'; x0: number; x1: number; z0: number; z1: number; surface: 'plaza' | 'lawn' | 'parking' }
   /** A gate arch spanning along X, or turned about Y by `turn` to face a stair or a path. */
   | { kind: 'arch'; x: number; z: number; width: number; text: string; turn?: number }
