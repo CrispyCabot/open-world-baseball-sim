@@ -1129,8 +1129,8 @@ export class Game extends CityHost {
     }
     const den = !taken && !shop.prompt && !shop.used && !walkTo ? this.crime.offer(position, null, interact) : null;
     const free = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt;
-    const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
-    const locked = nearest ? this.lockedCar(nearest) : null;
+    const nearest = free && this.player.onGround ? (this.fleet.nearest(position.x, position.z) ?? this.crime.nearestLoose(position.x, position.z)) : null;
+    const locked = nearest && !this.crime.isStolen(nearest) ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used && !locked) {
       if (!this.ownCar(nearest) && !this.crime.isStolen(nearest)) this.crime.takeParked(nearest, this.crime.streetValue(nearest));
       this.enter(nearest);

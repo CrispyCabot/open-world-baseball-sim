@@ -1,7 +1,7 @@
 /** Which crime screen is open: the Sketchy Shop's counter, the home phone, or the cell at the police station. */
 export type CrimeScreen = 'sketchy' | 'phone' | 'jail';
 
-/** What a crime screen shows. reason says why the fixer cannot be called right now, or is empty when they can. */
+/** What a crime screen shows. reason says why the fixer cannot be called right now, or is empty when they can; clearPrice is their fee. */
 export interface CrimeView {
   screen: CrimeScreen;
   level: number;
@@ -13,4 +13,5 @@ export interface CrimeView {
   gunPrice: number;
   reason: string;
   bail: number;
+  clearPrice: number;
 }

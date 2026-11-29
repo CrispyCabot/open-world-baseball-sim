@@ -23,7 +23,7 @@ and `noUncheckedIndexedAccess`, zod v4.
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
   request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
   (wanted levels, police numbers, bail shares, `cooledHeat`, Sketchy Shop and
-  getaway prices, `crimeStateSchema`; see Crime below), `thieving.ts` (the
+  getaway prices, `CLEAR_HEAT_PRICES`, `crimeStateSchema`; see Crime below), `thieving.ts` (the
   Thieving skill's levels, XP and police timings; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
@@ -2786,17 +2786,32 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   `crime.vehicles()` for crashes, obstacles and colliders, never in the fleet
   and never saved (a save in one writes `driving: null`). One left more than
   140 m away is towed (disposed). `Crime.idle(driving)` lists the ones nobody
-  drives, for tow trucks and garage claims.
+  drives, for tow trucks and garage claims. They are not in `Fleet.all`, so
+  `stepWalking` falls back from `Fleet.nearest` to `Crime.nearestLoose` (the
+  same `ENTER_REACH` cab test) to get back into one, skipping the special car
+  lock for a stolen car; without it a car stolen from a showroom, traffic or a
+  tow truck could never be re-entered once the player got out.
 - `Police.ts`: the force. `call(count)` queues officers; one leaves the door
   every `POLICE.dispatchGap` and walks to a car parked back along the curb.
   Every 0.25 s each officer `sees` the player within `POLICE.sight` when
   `lineOfSight.clearLine` (2D slab test at eye height over the collider grid)
   is clear (`PoliceWorld.sight`: `POLICE.sight`, or `POLICE.nightSight` while
   `Crime.night`, which `Game` sets from `Daylight.night`). While `live` (seen
-  or tip running) they go at the player; once not, at the last known spot and
-  then random points in the `SearchArea` round it, whose radius grows from
-  `POLICE.searchStart` by `searchGrowth` a second to `searchMax` with
-  `Crime.sinceKnown`. `Crime.searchArea()` gives it to `Minimap.search`,
+  or tip running) they go at the player; once not, they sweep crossings round
+  the search area (`SearchArea`), whose radius grows from `POLICE.search.start`
+  by `growth` a second to `max` with `Crime.sinceKnown`. Its center starts at
+  the last known spot and `Crime.creep` moves it toward the player's real
+  position at `search.drift[level - 1]` m/s, stopping `search.closest` m short.
+  `Police.sweepFrom` picks each searcher's next road graph node on arrival
+  (within `ARRIVED` m) by score: distance from a ring drawn per pick (0.2 to
+  1.05 of the radius, or with chance `range` 1 to `reach` times it, so sweeps
+  reach past the circle and the city edge), drive distance x0.2, +120 within
+  `spread` m of another officer or their goal, +90 for a node handed out in the
+  last `revisit` s (`swept`, keyed by node index, on `Police.clock`), minus
+  `hunch[level - 1] * radius * cos` of the angle between the node and the
+  player as seen from the center, plus up to 15 of `Police.random` jitter. It
+  scans every node (about 100) only on arrival, so it is cheap.
+  `Crime.searchArea()` gives the circle to `Minimap.search`,
   drawn as a dashed red circle under the pins.
   `standDown` sends them off (far ones vanish), `clear` removes all.
 - Patrols: from `POLICE.patrolStars`, once `fromStation` officers are on duty,
@@ -2817,10 +2832,10 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   at 26 m/s, side roads 3 s worse), at least 15 m ahead and 30 m from any
   crossing already taken. A cutoff or hold car within 10 m of its goal brakes
   and waits (`PoliceDriver.hold`). Any car in sight within 22 m drives straight
-  at the player. While not live, half of the force (with more than two) are
+  at the player. While not live, `search.holdShare` (a third) of the force (with more than two) are
   `hold` at `exits`: crossings near the search circle's edge, the way the
   player was last heading first, 45 m apart, kept by the same officer between
-  passes; the rest `search` as before.
+  passes; the rest `search` (see `sweepFrom` above).
 - Roadblocks (`Roadblock.ts`, `SpikeStrip.ts`): from `POLICE.roadblock.stars`,
   up to `byLevel[level]` at once, one every `gap` s (retried sooner on a miss).
   Live and driving: on the straight-on path `near` to `far` m ahead; lost: on
@@ -2879,7 +2894,10 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   no tip, no response delay running and `loseAfterSeconds(thieving level)` of
   `sinceKnown` (`Crime.loseAfter`), the same at every star count. The phone (`Homes.atPhone`, on
   the living room coffee table) only connects when lost and not watched;
-  `phoneReason` says why not. The call is free.
+  `phoneReason` says why not. The fixer charges `clearHeatPrice(level)`
+  (`CLEAR_HEAT_PRICES`, $1,000 at 1 star to $120,000 at 5, at least the Sketchy
+  Shop's share of the dearest car that reaches each level); `callFixer` refuses
+  with "You need ..." when the money is short. `CrimeView.clearPrice` shows it.
 - Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
   pavement spots beside plain, usable, off-plot buildings, at least 25 m from
   every `blockedAreas()` area, by farthest-point sampling from the station door
@@ -2894,7 +2912,11 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   or driving within 9 m under `SELL_SPEED`. Interacting clears heat
   (`vanish`); in a stolen car the offer returns `sold` and `sellCar` pays
   `GETAWAY_CAR_SHARE` instead of the shop's share when the car is at the
-  getaway. Nothing about it is saved.
+  getaway. The contact charges the same `clearHeatPrice`: on foot it is paid
+  from money, and a stolen car handed over counts its `GETAWAY_CAR_SHARE`
+  toward it (`sellCar` pays the share minus the fee, which can be negative).
+  Short of money, `offer` plays `ui.denied` and announces what it takes, and
+  hands nothing over. Nothing about it is saved.
 - Arrest: a tase freezes the player `POLICE.taseFreeze`, then `arrest()` sets
   `jail` (`bailFor` at the level), clears heat and loot and every officer and
   puts the player at the station door; `Game.stepHeld` keeps them there and
@@ -2920,7 +2942,8 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   heat; cooling progress, the search area and the getaway are not. Officers are not saved; a saved
   wanted level calls them out again on load, and a jailed save loads in the
   cell.
-- Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the time to
+- Tuning: app-side numbers are `POLICE` in `crime/tuning.ts` (the search under
+  `POLICE.search`); the time to
   lose the police is the Thieving skill's, in shared `thieving.ts`. The wiki's
   Crime article (with a Thieving section and table) and Stats article read
   them and the shared constants.

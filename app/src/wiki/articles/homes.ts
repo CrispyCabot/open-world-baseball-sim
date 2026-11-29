@@ -32,7 +32,7 @@ export function homesArticle({ controls, touch }: WikiContext): WikiArticle {
             'The ground floor is a drive-in garage: its door slides up as you come near, so drive any car in and park it in a marked spot. Cars you leave there are saved where they stand, and tow trucks never take them.',
             'Any car you park in your garage and step out of becomes yours: a parked car you stole, one out of traffic or a showroom car. It is no longer stolen, it is saved with your game, the mechanic can do it up, and if it is wrecked or towed the mechanic can rebuild it or buy it back. Wanted stars you already have stay until they cool off.',
             `Press ${use} at the elevator in the garage to go up to the living room, with its kitchen, sofa, TV and bed.`,
-            `The phone on the coffee table calls the fixer, who clears your wanted level for free once the police have lost you and did not see you go in. See Crime and the police.`,
+            `The phone on the coffee table calls the fixer, who clears your wanted level for a fee that rises with your stars once the police have lost you and did not see you go in. See Crime and the police.`,
             `At the bed, ${use} sleeps until ${formatTime(DAYBREAK)} the next morning. This needs automatic day and night, so in Sandbox it only works while that switch is on.`,
           ),
         ],

@@ -14,7 +14,7 @@ const SEGMENT = 16.5;
 const GAP = 2.4;
 const SHOWCASE_GAP = 3.2;
 const DENSITY = 0.45;
-const ENTER_REACH = 1.6;
+export const ENTER_REACH = 1.6;
 /** Where cleared vehicles go: far outside the world, so nothing ever reaches them. */
 const RETIRED = 100_000;
 /** Traffic that has pulled over and parked, at most; past it the oldest one far from the player makes room. */
