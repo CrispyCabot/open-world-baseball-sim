@@ -718,7 +718,9 @@ through the fielding controllers, so either can later be a bot or the player.
   fielding drill spots.
 - Dugouts (`dugouts.ts`) are walk-in: a floor, back and end walls, a roof, a
   bench and a front rail over the middle half, so the outer quarters are open.
-  The colliders and the rack spot are the same at every tier; the look comes
+  `TierLook.dugout` is measured for a 90 ft base path and its centre and
+  stand-off scale with `BASE_PATH`, read at build time. The colliders and the
+  rack spot are the same at every tier; the look comes
   from `TierLook.dugoutStyle` (`DugoutStyle`): chain-link on posts with a
   sheet roof and a plank bench (Sandlot), block walls with a pipe rail and a
   painted HOME (first base side) or VISITORS sign (High School), padded rails
