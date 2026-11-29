@@ -33,8 +33,8 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
               ['4', 'Fly ball practice'],
               ['5', 'Pitching practice'],
               ['6', 'Difficulty'],
-              ['7', `Buy the ballpark, until you own it`],
-              ['8', 'Play a practice game, or end the one in progress'],
+              ['7', `Buy the ballpark, until you own it; then play your team's next season game`],
+              ['8', 'Play a practice game, or end the game in progress (a season game is simulated to the end)'],
               ['9', 'Ballpark Management, once you own it'],
             ],
           ),
@@ -45,7 +45,7 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         title: 'Practice time',
         blocks: [
           text(`Until you own the ballpark, practice runs on one clock shared by every practice and the practice game: ${formatMoney(PRACTICE_PRICE)} buys ${PRACTICE_MINUTES} more minutes, and purchases stack. The clock shows in the top bar while you practice and only runs while a practice is on.`),
-          text(`Buying the ballpark for ${formatMoney(BALLPARK_PRICE)} makes every practice free from then on and opens Ballpark Management.`),
+          text(`Buying the ballpark for ${formatMoney(BALLPARK_PRICE)} makes every practice free from then on, comes with a team of your own and opens Ballpark Management.`),
         ],
       },
       {
@@ -59,6 +59,6 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         ],
       },
     ],
-    related: ['management', 'batting', 'fielding', 'pitching', 'practice-game'],
+    related: ['management', 'team', 'batting', 'fielding', 'pitching', 'practice-game'],
   };
 }

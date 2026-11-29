@@ -1,5 +1,6 @@
 import { RUNNER_SPEED } from '../../game/ballpark/fielding/FieldingPlay.js';
 import { RUN_MARGIN } from '../../game/practiceGame/GameRunnerBot.js';
+import { SEASON_INNINGS } from '@owbs/shared';
 import { INNINGS } from '../../game/practiceGame/GameScore.js';
 import { PLAYABLE, POSITION_NAMES, SHORT_NAMES } from '../../game/practiceGame/lineup.js';
 import { list, table, text } from '../blocks.js';
@@ -70,7 +71,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
             'Fielders physically chase the ball, then throw where an out can still be made: the lead runner they can beat, so ground balls with a runner on first and fewer than two outs turn into double plays (short to second to first, or second to short to first).',
             'With no out to make, an outfielder throws the ball in to the base ahead of the lead runner, which is second on a single with the bases empty. When the throw is too long to make on a line, the free middle infielder goes out between the ball and second as the cutoff man and relays it.',
             'A run that can be stopped at home gets a throw home. A fielder covering a bag catches the throw and steps on it for a force, or tags a runner who is still off it.',
-            'When you field, you throw it in yourself, manually or by picking the fielder to throw to, and the play waits for the ball to come back in. Bots make every play you are not in.',
+            'When you field, you throw it in yourself, manually or by picking the fielder to throw to, and the play waits for the ball to come back in. Bots make every play you are not in. In a practice game every bot plays to the same average stats; in a season game each one plays to their own ratings.',
           ),
         ],
       },
@@ -94,9 +95,10 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
         title: 'The end',
         blocks: [
           text(`There are no extra innings: a game level after ${INNINGS} innings is a tie, and the bottom of the last inning is skipped when the home team already leads. End it at the board at any time to see the final score. The practice game pays nothing and is not saved.`),
+          text(`Once you own the ballpark, season games (board option 7, or the Team tab) are played the same way, but over ${SEASON_INNINGS} innings with extra innings, against a rated bot team and with your own rated team round you. The scoreboards then show the last ${SEASON_INNINGS} innings played. See Seasons and championships.`),
         ],
       },
     ],
-    related: ['ballpark', 'batting', 'pitching', 'fielding'],
+    related: ['ballpark', 'seasons', 'batting', 'pitching', 'fielding'],
   };
 }

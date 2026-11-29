@@ -4,6 +4,7 @@ import {
   MIN_DIFFICULTY,
   PRACTICE_MINUTES,
   PRACTICE_PRICE,
+  SEASON_INNINGS,
   formatMoney,
   type BatState,
   type Drill,
@@ -381,7 +382,7 @@ export class Ballpark {
     if (this.screen === 'season') {
       const next = this.team?.nextGame();
       return next
-        ? `${next.title} against the ${next.opponent}, level ${next.opponentLevel}: seven innings, your own team round you and a bot catching. Pick your position to start.`
+        ? `${next.title} against the ${next.opponent}, level ${next.opponentLevel}: ${SEASON_INNINGS} innings, your own team round you and a bot catching. Pick your position to start.`
         : 'No season game to play. Start a season in Ballpark Management.';
     }
     if (this.economy.owns('ballpark')) return 'You own this ballpark: every practice is free.';
