@@ -50,7 +50,7 @@ const boxTrailer: TrailerSpec = {
   ],
 };
 
-/** A flatbed: the bed's top and centre, in vehicle space, are where a towed vehicle rides. */
+/** A flatbed: the bed's top and center, in vehicle space, are where a towed vehicle rides. */
 export const TOW_BED = { y: 1.25, z: -1.25, front: 1.3, back: -3.9 } as const;
 
 const towTruck: BodyPart[] = [
@@ -309,7 +309,7 @@ export function vehicleSpec(kind: VehicleKind): VehicleSpec {
   return spec;
 }
 
-/** How far the whole rig reaches behind the cab's centre, trailer included. */
+/** How far the whole rig reaches behind the cab's center, trailer included. */
 export function rearReach(spec: VehicleSpec): number {
   const trailer = spec.trailer;
   return trailer ? -trailer.hitch + trailer.kingpin + trailer.length / 2 : spec.length / 2;

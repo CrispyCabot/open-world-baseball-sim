@@ -61,6 +61,7 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
             <p>
               {next.title} against the {next.opponent}, level {next.opponentLevel}, {next.due ? 'on now' : `starts ${next.when}`}.
             </p>
+            <p className="manage__hint">{next.stakes}. Leaving before the end counts as simulated.</p>
             {!next.due && <p className="manage__hint">Play and Simulate open at the start time. Walk onto the field then and this screen comes up.</p>}
             <label className="team__field">
               Play
@@ -139,7 +140,7 @@ export function TeamPanel({ view, onAction }: TeamPanelProps) {
         )}
       </section>
 
-      <section className="manage__section">
+      <section className="manage__section team__roster">
         <h3>Roster</h3>
         <p className="manage__hint">Training raises every rating of a player by one level. A recruit takes the place of the player at that position. Only the pitcher's Pitching counts.</p>
         {view.roster.map((row) => (

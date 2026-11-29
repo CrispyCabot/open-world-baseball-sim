@@ -280,7 +280,7 @@ function rectangle(west: number, east: number, north: number, south: number): [n
 
 /**
  * The core's edge loop. Its south side keeps clear of every road the stadium takes as it grows, going round by the
- * city's southern edge road past the deep centre field plots Space Leagues builds on.
+ * city's southern edge road past the deep center field plots Space Leagues builds on.
  */
 const EDGE_LOOP: [number, number][] = [
   [0, 0],
@@ -302,7 +302,7 @@ const ROUTES: [[number, number][], number][] = [
 /** How many cars are out in traffic at once, both ways round every loop. */
 export const TRAFFIC_CARS = ROUTES.reduce((sum, [, count]) => sum + count * 2, 0);
 
-/** A loop of road centre lines through corners given by road index, offset into the right-hand lane for its direction. */
+/** A loop of road center lines through corners given by road index, offset into the right-hand lane for its direction. */
 function loop(roads: [number, number][], clockwise: boolean): THREE.Vector3[] {
   const corners = roads.map(([x, z]) => new THREE.Vector3(roadCenter(x), 0, roadCenter(z)));
   if (!clockwise) corners.reverse();

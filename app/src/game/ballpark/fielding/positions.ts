@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CENTRE_FIELD, INFIELD_SCALE, SHORTSTOP } from '../field.js';
+import { CENTER_FIELD, INFIELD_SCALE, SHORTSTOP } from '../field.js';
 import { basePoint, firstBaseman } from './diamond.js';
 import type { FieldPosition } from './FieldPosition.js';
 
@@ -20,8 +20,8 @@ export function spotFor(position: FieldPosition, into = new THREE.Vector3()): TH
       return into.copy(REGULATION_THIRD_BASE).multiplyScalar(INFIELD_SCALE);
     case 'catcher':
       return into.copy(CATCHER);
-    case 'centreField':
-      return into.copy(CENTRE_FIELD);
+    case 'centerField':
+      return into.copy(CENTER_FIELD);
   }
 }
 

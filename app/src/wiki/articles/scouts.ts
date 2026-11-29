@@ -86,7 +86,7 @@ export function scoutsArticle({ controls, touch }: WikiContext): WikiArticle {
             `A scout's game is at least ${SCHEDULE.scoutLead} game hours away, picked from the first two free starts. Your next season game is booked at the first free start at least ${SCHEDULE.seasonLead} game hour away.`,
             `The HUD shows Game at its time ${SCHEDULE.remind} game hours before it starts, then Game on now once it opens.`,
             'Once a game is open, walk onto the field. A scouted game starts at once at the position you picked. A season game brings up the Team screen to play it or simulate it; Play starts it as you close the screen. The Team screen and the board cannot play or simulate a season game before its start time.',
-            `A game not started ${SCHEDULE.window} game hours after its start, or after the game before it ended if that was later, is missed. A missed scouted game pays nothing. A missed season game is simulated, so its prize, momentum and the championship still count.`,
+            `A game not started ${SCHEDULE.window} game hours after its start, or after the game before it ended if that was later, is missed. A missed scouted game pays nothing. A missed season game is simulated, so its momentum and the championship still count, and it pays the simulated share of its prize (see Seasons and championships).`,
             `A game hour is a real minute at 1x. ${night} and sleeping jump the clock, and any game the jump passes is missed.`,
           ),
         ],

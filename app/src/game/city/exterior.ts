@@ -29,7 +29,7 @@ export function faceFrame(plan: Pick<DressPlan, 'x' | 'z' | 'w' | 'd' | 'base' |
   return { x, z, heading: HEADINGS[side], width: across ? plan.w : plan.d, depth: across ? plan.d : plan.w, base: plan.base, height: plan.height };
 }
 
-/** The centres across a face of every whole window in one storey, matching the facade texture's bays. */
+/** The centers across a face of every whole window in one storey, matching the facade texture's bays. */
 export function windowColumns(width: number, x0: number, x1: number): number[] {
   const columns: number[] = [];
   for (let k = 0; k * BAY + x1 < width - 0.1; k++) columns.push(width / 2 - (k * BAY + (x0 + x1) / 2));

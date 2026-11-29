@@ -8,6 +8,7 @@ import { homesStateSchema } from './homes.js';
 import { playerStatsSchema } from './playerStats.js';
 import { storesStateSchema } from './storesState.js';
 import { scheduleStateSchema } from './schedule.js';
+import { legacySpelling } from './spelling.js';
 import { teamStateSchema } from './team.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
@@ -64,7 +65,7 @@ export type BatState = z.infer<typeof batStateSchema>;
 /** The ballpark's tier, the city plots bought for it, its facilities and whether its lights are on. */
 export const stadiumStateSchema = z.object({
   tier: z.enum(STADIUM_TIERS).default('sandlot'),
-  plots: z.array(z.enum(PLOTS)).default([]),
+  plots: z.array(legacySpelling(z.enum(PLOTS))).default([]),
   facilities: z.array(z.enum(FACILITIES)).default([]),
   lightsOn: z.boolean().default(false),
   layout: z.number().int().min(1).default(1),
@@ -72,13 +73,13 @@ export const stadiumStateSchema = z.object({
 export type StadiumState = z.infer<typeof stadiumStateSchema>;
 
 const OLD_MINOR_PLOTS: [Plot, Plot][] = [
-  ['westNorth', 'centreWest'],
-  ['westSouth', 'centreEast'],
+  ['westNorth', 'centerWest'],
+  ['westSouth', 'centerEast'],
 ];
 
 /**
  * Brings a stadium saved in an older plot layout up to date: a built tier owns every plot it now needs, and west plots
- * bought towards Minor Leagues before layout 2 move to the centre field plots that Minor Leagues needs now.
+ * bought towards Minor Leagues before layout 2 move to the center field plots that Minor Leagues needs now.
  */
 export function migrateStadium(state: StadiumState): StadiumState {
   if (state.layout >= STADIUM_LAYOUT) return state;

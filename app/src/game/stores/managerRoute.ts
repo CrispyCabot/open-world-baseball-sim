@@ -18,7 +18,7 @@ const SHOWROOM_STEP = 3;
 
 /**
  * Lanes a store's manager can walk without meeting a shelf, island, counter or parked car: the open floor round the
- * shop's islands, the mechanic's side walls and back, or the dealership's centre lane. start is the spot by the counter.
+ * shop's islands, the mechanic's side walls and back, or the dealership's center lane. start is the spot by the counter.
  */
 export function managerRoute(plan: BuildingPlan, floor: number, store: StoreFrontPlan): { nodes: RouteNode[]; start: number } {
   const nodes: RouteNode[] = [];

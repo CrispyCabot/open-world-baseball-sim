@@ -256,8 +256,8 @@ export class TowTrucks {
   }
 
   private bed(truck: Vehicle): THREE.Vector2 {
-    const centre = (TOW_BED.front + TOW_BED.back) / 2;
-    return new THREE.Vector2(truck.x + Math.sin(truck.heading) * centre, truck.z + Math.cos(truck.heading) * centre);
+    const center = (TOW_BED.front + TOW_BED.back) / 2;
+    return new THREE.Vector2(truck.x + Math.sin(truck.heading) * center, truck.z + Math.cos(truck.heading) * center);
   }
 
   private carry(job: TowJob) {

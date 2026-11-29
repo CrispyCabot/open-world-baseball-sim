@@ -105,7 +105,7 @@ export function pitchFromMound(kind: PitchKind, fastball: number, target: THREE.
   return throwPitch(kind, fastball * INFIELD_SCALE, pitchRelease(), target, spinShare);
 }
 
-/** The ball's centre and velocity as the pitch reaches the contact plane. */
+/** The ball's center and velocity as the pitch reaches the contact plane. */
 export function crossing(pitch: Pitch): { ball: THREE.Vector3; velocity: THREE.Vector3 } {
   const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
   const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);

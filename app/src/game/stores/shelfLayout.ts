@@ -4,7 +4,7 @@ import type { ShelfSpot } from './ShelfSpot.js';
 /** Trays and boxes stand on the shelf board at this height below the slot, so a shrunk one is lowered onto it. */
 const TRAY_BASE = -0.13;
 
-/** Units side by side across the slot, centred, each shrunk to the scale. */
+/** Units side by side across the slot, centered, each shrunk to the scale. */
 function side(count: number, gap: number, scale: number, base = 0): ShelfSpot[] {
   return Array.from({ length: count }, (_, index) => ({ x: (index - (count - 1) / 2) * gap, y: base * (1 - scale), scale }));
 }

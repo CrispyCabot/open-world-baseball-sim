@@ -797,7 +797,7 @@ export function App() {
 
       {mode === 'home' && homeProfiles && (
         <div className="game__panel game__panel--home">
-          <div className="game__card menu">
+          <div className="game__card menu menu--home-profiles">
             <div className="menu__row">
               <h2 className="menu__title">Profiles</h2>
               <button type="button" className="menu__link" onClick={() => setHomeProfiles(false)}>
@@ -822,7 +822,7 @@ export function App() {
 
       {mode === 'home' && pickingMode && (
         <div className="game__panel game__panel--home">
-          <div className="game__card menu">
+          <div className="game__card menu menu--modes">
             <div className="menu__row">
               <h2 className="menu__title">New game</h2>
               <button type="button" className="menu__link" onClick={() => setPickingMode(false)}>
@@ -891,7 +891,7 @@ export function App() {
 
       {mode === 'paused' && game && (
         <div className="game__panel">
-          <div className={`game__card menu${tab === 'wiki' ? ' menu--wiki' : ''}`}>
+          <div className={`game__card menu menu--pause menu--${tab}`}>
             <div className="menu__top">
               <div className="menu__tabs" role="tablist">
                 {tabs.map((name) => (

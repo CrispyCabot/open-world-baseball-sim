@@ -6,11 +6,11 @@ import type { ZoneSpec } from './ZoneSpec.js';
 
 const EDGE = 0.06;
 
-/** The catch circle for a batted ball from a zone spec, centred on the ground where it first lands. */
+/** The catch circle for a batted ball from a zone spec, centered on the ground where it first lands. */
 export function catchZoneFor(result: HitResult, spec: ZoneSpec | null): CatchZone | null {
   const landing = result.path[result.landing];
   if (!spec || !landing) return null;
-  return { centre: landing.clone().setY(0), radius: spec.radius, reach: spec.reach, delay: spec.delay };
+  return { center: landing.clone().setY(0), radius: spec.radius, reach: spec.reach, delay: spec.delay };
 }
 
 /**
@@ -31,7 +31,7 @@ export class CatchCircle {
     const showing = !!play && !!zone && play.contactAt !== null && play.ball.holder === null && !play.landed && play.clock - play.contactAt >= zone.delay;
     this.group.visible = showing;
     if (!showing || !zone) return;
-    this.group.position.set(zone.centre.x, 0.04, zone.centre.z);
+    this.group.position.set(zone.center.x, 0.04, zone.center.z);
     if (zone.radius === this.radius) return;
     this.radius = zone.radius;
     for (const child of [...this.group.children]) {

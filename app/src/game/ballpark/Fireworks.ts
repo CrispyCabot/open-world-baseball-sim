@@ -16,8 +16,8 @@ export class Fireworks {
   readonly group = new THREE.Group();
   private readonly bursts: Burst[] = [];
 
-  launch(centres: THREE.Vector3[]) {
-    centres.forEach((centre, index) => {
+  launch(centers: THREE.Vector3[]) {
+    centers.forEach((center, index) => {
       const positions = new Float32Array(PER_BURST * 3);
       const velocities = new Float32Array(PER_BURST * 3);
       const colors = new Float32Array(PER_BURST * 3);
@@ -25,7 +25,7 @@ export class Fireworks {
       const accent = new THREE.Color(COLORS[Math.floor(Math.random() * COLORS.length)]);
       const direction = new THREE.Vector3();
       for (let n = 0; n < PER_BURST; n++) {
-        centre.toArray(positions, n * 3);
+        center.toArray(positions, n * 3);
         direction.randomDirection().multiplyScalar(7 + Math.random() * 7);
         direction.toArray(velocities, n * 3);
         (n % 3 === 0 ? accent : base).toArray(colors, n * 3);

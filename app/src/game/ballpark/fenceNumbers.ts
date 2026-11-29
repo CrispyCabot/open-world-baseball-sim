@@ -3,7 +3,7 @@ import type { FieldLook } from './FieldLook.js';
 import { FENCE_HEIGHT, FOUL_ANGLE, feet, fenceLine, fenceReach } from './field.js';
 
 const DEGREE = Math.PI / 180;
-/** Down the lines, the power alleys, the gaps and straight-away centre, in degrees off centre from first base round to third. */
+/** Down the lines, the power alleys, the gaps and straight-away center, in degrees off center from first base round to third. */
 const MARKER_ANGLES = [-45, -30, -15, 0, 15, 30, 45];
 const DIGIT_HEIGHT = FENCE_HEIGHT * 0.58;
 const DIGIT_WIDTH = DIGIT_HEIGHT * 0.62;
@@ -79,7 +79,7 @@ class WallPath {
 }
 
 /**
- * The distance to the wall painted on its face at each foul line, power alley, gap and centre, read from the live field
+ * The distance to the wall painted on its face at each foul line, power alley, gap and center, read from the live field
  * shape and rounded to the foot; a gap reading the same as both its neighbours is left off. One mesh, one digit atlas.
  */
 export function fenceNumbers(look: FieldLook, thickness: number): THREE.Mesh {
@@ -100,8 +100,8 @@ export function fenceNumbers(look: FieldLook, thickness: number): THREE.Mesh {
     if (between && readings[index - 1] === label && readings[index + 1] === label) return;
     const width = label.length * DIGIT_WIDTH;
     const pole = Math.abs(angle) >= FOUL_ANGLE - 1e-6;
-    const centre = wall.along(angle) + (pole ? -Math.sign(angle) * (width / 2 + POLE_CLEARANCE) : 0);
-    const start = centre - width / 2;
+    const center = wall.along(angle) + (pole ? -Math.sign(angle) * (width / 2 + POLE_CLEARANCE) : 0);
+    const start = center - width / 2;
     if (start < previous + LABEL_GAP) return;
     previous = start + width;
 
