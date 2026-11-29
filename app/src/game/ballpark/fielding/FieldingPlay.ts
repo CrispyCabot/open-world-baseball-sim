@@ -29,6 +29,8 @@ const BODY = 0.4;
 export const THROW_TIME = 0.45;
 export const THROW_RELEASE = 0.26;
 export const CATCH_HEIGHT = 2.5;
+/** No glove gets to a batted ball this soon after contact, so a foul tip or a ball straight back past the catcher is only a foul. */
+export const OFF_THE_BAT = 0.3;
 /** How high the glove reaches above the feet in the air of a jump, the arm stretched over the head. */
 export const JUMP_GLOVE = 2.75;
 /** A jump within this many metres of the outfield wall plants a foot on it and springs high enough for the glove to clear its top by GLOVE_OVER. */
@@ -375,6 +377,7 @@ export class FieldingPlay {
     if (ball.holder || (ball.kind !== 'batted' && ball.kind !== 'thrown')) return;
     const zone = ball.kind === 'batted' && !state.landed ? state.zone : null;
     const since = state.clock - ball.startAt;
+    if (ball.kind === 'batted' && since < OFF_THE_BAT) return;
     segment.subVectors(ball.position, ball.previous);
     for (const fielder of state.fielders) {
       if (fielder.id === ball.thrower && since < OWN_THROW) continue;

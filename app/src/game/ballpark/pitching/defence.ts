@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BACKSTOP_Z, CENTRE_FIELD, INFIELD_SCALE, MOUND, feet, fenceReach } from '../field.js';
 import { firstBag } from '../fielding/diamond.js';
+import { OFF_THE_BAT } from '../fielding/FieldingPlay.js';
 import { spotFor } from '../fielding/positions.js';
 import { PATH_STEP } from '../flight.js';
 import type { HitResult } from '../HitResult.js';
@@ -46,6 +47,7 @@ function firstTouch(result: HitResult, gloves: Glove[]): { glove: Glove; time: n
     const air = n < result.landing;
     if (at.y > (air ? CATCH_HEIGHT : PICK_HEIGHT)) continue;
     const time = n * PATH_STEP;
+    if (time < OFF_THE_BAT) continue;
     for (const glove of gloves) {
       const run = glove.speed * Math.max(0, time - glove.react);
       if (Math.hypot(at.x - glove.at.x, at.z - glove.at.z) <= REACH + run) return { glove, time, at, air };

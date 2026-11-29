@@ -1,3 +1,4 @@
+import { OFF_THE_BAT } from '../../game/ballpark/fielding/FieldingPlay.js';
 import { RUN_MARGIN } from '../../game/practiceGame/GameRunnerBot.js';
 import { SEASON_INNINGS } from '@owbs/shared';
 import { INNINGS } from '../../game/practiceGame/GameScore.js';
@@ -15,7 +16,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
     title: 'The practice game',
     group: 'Ballpark',
     summary: `A ${INNINGS} inning game against a team of bots, playing any position but catcher.`,
-    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'tag up', 'sacrifice fly', 'double play', 'force out', 'cutoff', 'relay', 'dugout', 'catcher', 'catch circle', 'power meter'],
+    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'tag up', 'sacrifice fly', 'double play', 'force out', 'cutoff', 'relay', 'dugout', 'catcher', 'foul tip', 'foul out', 'catch circle', 'power meter'],
     sections: [
       {
         title: 'Starting a game',
@@ -67,6 +68,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
             'Force outs, tag outs, doubled-off runners, double and triple plays, and extra-base hits all come from where the runners and the ball actually were.',
             'A hit counts when the batter reaches safely on a ball nobody caught and no runner was forced out; a batter thrown out stretching a hit still gets the hit for the bases reached. Over the fence is a home run: everyone on base scores as they touch home, you included once you have rounded the bases.',
             'On the play that makes the third out, runs count only if they scored before it, and none count when the third out is a force or the batter out before reaching first.',
+            `No glove can get to a batted ball in its first ${OFF_THE_BAT} s, so a foul tip or a foul straight back past the catcher is just a foul ball. A foul pop-up that someone gets under before it lands is a foul out.`,
           ),
         ],
       },

@@ -1194,6 +1194,11 @@ itself is plain data.
     standing a little in front of the landing catches it at the chest; and as
     the ball lands, a fielder whose body (0.4 m, or the dive's segment at
     0.45 m) touches the circle has caught it.
+  - Off the bat: no fielder can catch the batted ball in its first `OFF_THE_BAT`
+    (0.3 s), and `Defence`'s chase plan and pitching practice's imagined
+    defence skip that stretch of the path too, so a foul tip or a foul straight
+    back past the crouched catcher is a dead foul, never a foul out; a real
+    pop-up behind the plate is still caught on its way down.
   - The umpire: a catch of the batted ball before its first bounce, whatever
     its launch (a low liner is classed `ground`), is on the fly: it outs the batter, lifts forces and makes a
     runner off their bag `mustReturn`; the ball held within 1.9 m
@@ -1313,7 +1318,7 @@ through the fielding controllers, so either can later be a bot or the player.
   free swinger with a slow bat to a patient hitter who squares it up.
 - `defence.ts` `judgeBattedBall` flies the batted ball (`flyBall`, the live
   field shape) against an imagined nine-man defence: caught in the air (a
-  foul only on a pop-up), thrown out at first against a 4.1 s runner, an
+  foul only on a pop-up, and never in its first `OFF_THE_BAT`), thrown out at first against a 4.1 s runner, an
   infield single, or a single, double or triple by where and when an
   outfielder gets to it; over the fence is a home run. The infielders stand at
   the live `spotFor` spots and the runner's times scale with `INFIELD_SCALE`.
