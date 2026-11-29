@@ -194,8 +194,8 @@ export class Fleet {
     const across = roadCenter(curb.road) + curb.side * PARKING_OFFSET;
     const heading = curb.alongX ? curb.side * (Math.PI / 2) : curb.side > 0 ? Math.PI : 0;
     const forward = curb.alongX ? Math.sin(heading) : Math.cos(heading);
-    const centre = blockCenter(curb.block);
-    if (curb.alongX ? inBallparkLot(centre, across) : inBallparkLot(across, centre)) return;
+    const center = blockCenter(curb.block);
+    if (curb.alongX ? inBallparkLot(center, across) : inBallparkLot(across, center)) return;
     let cursor = -SEGMENT;
     const queue = kinds ? [...kinds] : null;
     const gap = queue ? SHOWCASE_GAP : GAP;
@@ -216,7 +216,7 @@ export class Fleet {
         continue;
       }
       const offset = forward > 0 ? cursor + back : cursor + front;
-      const along = centre + offset;
+      const along = center + offset;
       this.place(spec, curb.alongX ? along : across, curb.alongX ? across : along, heading);
       cursor += span + gap;
     }

@@ -13,7 +13,7 @@ function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderin
   return texture;
 }
 
-/** A painted sign: one line of text centred on a coloured panel with a thin border. */
+/** A painted sign: one line of text centered on a coloured panel with a thin border. */
 export function signTexture(text: string, background: string, ink: string, font: string): THREE.CanvasTexture {
   return canvasTexture(512, 128, (ctx) => {
     ctx.fillStyle = background;

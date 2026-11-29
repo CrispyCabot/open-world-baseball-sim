@@ -19,7 +19,7 @@ const SPRINT_FROM = 2;
 const SPARE = 0.15;
 const BESIDE = 10;
 const BESIDE_TIME = 0.6;
-const OUTFIELDERS: readonly GamePosition[] = ['leftField', 'centreField', 'rightField'];
+const OUTFIELDERS: readonly GamePosition[] = ['leftField', 'centerField', 'rightField'];
 const HOME_PLATE = new THREE.Vector3();
 
 /**

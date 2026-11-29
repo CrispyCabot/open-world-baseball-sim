@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { teamMomentumSchema } from './momentum.js';
+import { legacySpelling } from './spelling.js';
 import { STADIUM_TIERS, type StadiumTier } from './stadium.js';
 
 /** The nine positions of a team, which are also the practice game's fielder ids. */
-export const ROSTER_POSITIONS = ['pitcher', 'catcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centreField', 'rightField'] as const;
+export const ROSTER_POSITIONS = ['pitcher', 'catcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centerField', 'rightField'] as const;
 export type RosterPosition = (typeof ROSTER_POSITIONS)[number];
 
 export const TEAM_RATINGS = ['batting', 'fielding', 'arm', 'speed', 'pitching'] as const;
@@ -62,7 +63,7 @@ export type TeamRatings = z.infer<typeof teamRatingsSchema>;
 
 export const teamPlayerSchema = z.object({
   name: z.string().min(1).max(40),
-  position: z.enum(ROSTER_POSITIONS),
+  position: legacySpelling(z.enum(ROSTER_POSITIONS)),
   level: z.number().int().min(MIN_LEVEL).max(MAX_LEVEL),
   ratings: teamRatingsSchema,
 });

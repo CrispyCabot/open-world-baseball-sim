@@ -9,14 +9,14 @@ smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
-pitch starts from a centred bat and an empty meter. After each swing a small
+pitch starts from a centered bat and an empty meter. After each swing a small
 panel at the right edge shows where the ball and the bat met, the power and the
 timing against the contact window (also after swings in the batting cages).
 Every ball you hit in batting practice is played out by a full bot defence
 while you run it out as in a game; walk back into the box to bat again, or
 press Use anywhere on the field to end the play (home run trot included) and
 go straight back to the box. The board also runs ground
-ball practice at shortstop and fly ball practice in centre field (catch the
+ball practice at shortstop and fly ball practice in center field (catch the
 fly by reaching its circle or standing in its way, now and then rob a home
 run with a jump at the wall, and throw in the line drives and grounders that
 get through; at shortstop, now and then dive or jump for a line drive), with
@@ -56,11 +56,11 @@ Automatic, where you click or tap a fielder to throw to them. Once you own the b
 board's Ballpark Management screen upgrades it from a sandlot through High
 School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
-pushes the fence back into the centre field plots, Major Leagues takes the
-blocks either side for a 400 ft centre field and a stadium you can walk
+pushes the fence back into the center field plots, Major Leagues takes the
+blocks either side for a 400 ft center field and a stadium you can walk
 through, from the gates up to a concourse of food stands, the upper deck and
 down to the field, plus a walk-in Hall of Fame with your own career board, and the Space Leagues grows into the outfield corners,
-deep corners and deep centre for 400 ft lines and a 500 ft centre field; every level paints its true
+deep corners and deep center for 400 ft lines and a 500 ft center field; every level paints its true
 fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice

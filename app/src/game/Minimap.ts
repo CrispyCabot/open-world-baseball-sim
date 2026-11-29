@@ -152,7 +152,7 @@ export class Minimap {
     ctx.restore();
   }
 
-  /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from centre to rim. */
+  /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from center to rim. */
   draw(x: number, z: number, yaw: number, heading: number, range: number, vehicles: readonly Vehicle[], driving: Vehicle | null, route: RouteProgress | null) {
     const canvas = this.canvas;
     if (!canvas) return;

@@ -155,15 +155,15 @@ function flatRoof(kit: DugoutKit, frame: THREE.Group, half: number, depth: numbe
 function canopyRoof(kit: DugoutKit, frame: THREE.Group, half: number, depth: number) {
   const { b } = kit;
   const reach = depth + 1.4;
-  const centre = 0.4;
+  const center = 0.4;
   const rise = Math.tan(CANOPY_SLOPE);
   const middle = HEIGHT + CANOPY_BASE + (reach / 2) * rise;
-  const at = (z: number) => middle + (z - centre) * rise;
+  const at = (z: number) => middle + (z - center) * rise;
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.6, 0.18, reach / Math.cos(CANOPY_SLOPE)), kit.roof);
-  canopy.position.set(0, middle, centre);
+  canopy.position.set(0, middle, center);
   canopy.rotation.x = -CANOPY_SLOPE;
   b.add(canopy, frame);
-  const lip = centre + reach / 2;
+  const lip = center + reach / 2;
   b.box(kit.glow ?? kit.trim, 0, at(lip), lip, half * 2 + 0.6, 0.08, 0.08, 0, frame, false);
   b.box(kit.frame, 0, HEIGHT - 0.1, depth / 2 - 0.1, half * 2 - WALL * 2, 0.2, 0.2, 0, frame);
   b.box(kit.glow ?? kit.trim, 0, HEIGHT - 0.21, depth / 2 - 0.1, half * 2 - WALL * 2 - 0.2, 0.03, 0.08, 0, frame, false);
@@ -322,7 +322,7 @@ function sign(kit: DugoutKit, frame: THREE.Group, text: string, depth: number, s
   kit.b.face(signTexture(text, look.facilities.trim, ink, font), 0, y, z, width, width / 4, frame, style.sign === 'painted');
 }
 
-/** Where one side's dugout stands in field space, read from the infield in use: its centre, the turn that faces it onto the field, its half length and depth. */
+/** Where one side's dugout stands in field space, read from the infield in use: its center, the turn that faces it onto the field, its half length and depth. */
 function dugoutPlace(tier: StadiumTier, side: number): { x: number; z: number; turn: number; half: number; depth: number } {
   const { dugout } = TIER_LOOKS[tier];
   const along = ((dugout.from + dugout.to) / 2) * INFIELD_SCALE;

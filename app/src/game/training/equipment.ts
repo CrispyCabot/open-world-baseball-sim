@@ -7,7 +7,7 @@ import type { TrainingSpot } from './TrainingSpot.js';
 export const BELT_HEIGHT = 0.22;
 /** How far up from the hips' end of the bench the bar rests on its uprights, and how far toward the head. */
 export const BAR_REST = new THREE.Vector3(0, 1.05, -0.56);
-/** The cage doors: a gap in each lane's end net on the batter's side, from this far past the lane's centre to the next. */
+/** The cage doors: a gap in each lane's end net on the batter's side, from this far past the lane's center to the next. */
 export const CAGE_DOOR: [number, number] = [0.4, 1.6];
 /** The runner stands this far behind the belt's middle. */
 const RUNNER_BACK = 0.1;

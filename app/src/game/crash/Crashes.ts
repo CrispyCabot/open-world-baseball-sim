@@ -197,8 +197,8 @@ export class Crashes {
     this.flames(vehicle, dt, (30 + 50 * progress) * Math.sqrt(spec.length / 4.6), ez, toward * span, ey, scale);
     this.rise(vehicle, LOOKS.blackSmoke, 10 + 12 * progress, dt, ez + (toward * span) / 2, ey + 0.6, 1);
     this.rise(vehicle, LOOKS.ember, 5, dt, ez, ey, 1);
-    const centre = this.toWorld(vehicle, 0, ey, ez + (toward * span) / 2);
-    this.effects.fireLight(centre.x, centre.y, centre.z, 0.6 + 0.6 * progress);
+    const center = this.toWorld(vehicle, 0, ey, ez + (toward * span) / 2);
+    this.effects.fireLight(center.x, center.y, center.z, 0.6 + 0.6 * progress);
   }
 
   /** A hulk burns over its whole length for a while after it blows, then smokes out. */
@@ -210,8 +210,8 @@ export class Crashes {
     if (age < HULK_FIRE) {
       const left = 1 - age / HULK_FIRE;
       this.flames(vehicle, dt, 45 * left * Math.sqrt(spec.length / 4.6), spec.length / 2, -spec.length, top, 0.6 + 0.6 * left);
-      const centre = this.toWorld(vehicle, 0, top, 0);
-      this.effects.fireLight(centre.x, centre.y, centre.z, 1.1 * left);
+      const center = this.toWorld(vehicle, 0, top, 0);
+      this.effects.fireLight(center.x, center.y, center.z, 1.1 * left);
     }
     this.rise(vehicle, age < HULK_FIRE ? LOOKS.blackSmoke : LOOKS.darkSmoke, 14 * (1 - age / HULK_SMOKE), dt, 0, top + 0.5, 1);
   }

@@ -1,6 +1,6 @@
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
-/** The Misters Pizza mascot: a black and white dog's face holding a slice, centred on (x, y) with radius r. */
+/** The Misters Pizza mascot: a black and white dog's face holding a slice, centered on (x, y) with radius r. */
 export function paintDog(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   ctx.save();
   ctx.translate(x, y);

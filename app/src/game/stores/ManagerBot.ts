@@ -18,7 +18,7 @@ const GIVE_WAY = 1;
 const PATIENCE = 1.4;
 const SAME_FLOOR = 1.5;
 
-/** A box's size and centre below the hand, for the clipboard. */
+/** A box's size and center below the hand, for the clipboard. */
 type Box = [w: number, h: number, d: number, x: number, y: number, z: number];
 
 const VEST_LAYER = 0.012;
