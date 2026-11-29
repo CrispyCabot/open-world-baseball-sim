@@ -23,7 +23,8 @@ and `noUncheckedIndexedAccess`, zod v4.
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
   request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
   (wanted levels, police numbers, bail shares, `cooledHeat`, Sketchy Shop and
-  getaway prices, `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
+  getaway prices, `crimeStateSchema`; see Crime below), `thieving.ts` (the
+  Thieving skill's levels, XP and police timings; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -45,7 +46,8 @@ the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
-Controls; Stats, every player stat as a read-only bar with its note; Schedule,
+Controls; Stats, every player stat as a read-only bar with its note, then the
+Thieving level with a bar of progress to the next; Schedule,
 `ui/SchedulePanel.tsx`, every booked game from `Game.scheduleView` (see Scouts
 and the schedule); and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
@@ -2262,7 +2264,11 @@ championship, Standard only). A new rule goes on that interface.
 - `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
   0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
-- The connector's `get_profile` returns `playerStats`.
+- The connector's `get_profile` returns `playerStats`, and `thieving` (`level`, `xp`).
+- Thieving is not a `STATS` entry: it lives in `Crime` (see Thieving under
+  Crime). `StatsPanel` draws it after the four stats from `thievingXp`, a
+  1 to 10 slider in the Sandbox (`Game.editThieving`, also gated on
+  `canEditStats`, which sets the level's starting XP).
 
 ## Random city (`game/citySeed.ts`, `CityDesign.ts`, `CityHost.ts`)
 
@@ -2679,7 +2685,32 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   `POLICE.alarm.tipSeconds`, and the first piece while the bell is quiet calls
   the force at once and `Police.rush`es `POLICE.alarm.units` of it out as
   patrols. The bell (`pursuit.alarm` loop at the store) rings
-  `POLICE.alarm.rings` from the last piece; clearing heat silences it.
+  `POLICE.alarm.rings` from the last piece; clearing heat silences it. Raised
+  during a response delay, the call and rush wait (`alarmCall`) and run in
+  `Crime.respond`, and the alarm's tip waits like any other.
+- Thieving (shared `thieving.ts`, `crime/Thieving.ts`, `Crime.thieving`):
+  levels `MIN_THIEVING_LEVEL` 1 to `MAX_THIEVING_LEVEL` 10, starting at
+  `THIEVING_XP` [0, 150, 450, 1000, 1800, 3000, 4500, 6500, 9000, 12000].
+  XP: `fenceXp(value)` (rounded square root) for each item sold at the Sketchy
+  Shop (`sellLoot`, `sellAllLoot`, on the shelf value) and each stolen car sold
+  or handed to the getaway contact (`sellCar`); and `ESCAPE_XP_PER_STAR` (40)
+  per star the first time the police lose the player in a chase, plus the
+  extra stars if they later lose them at a higher level (`escapedAt`, reset
+  when heat clears). `policeResponseSeconds` is 0 at level 1 to
+  `MAX_POLICE_RESPONSE_SECONDS` (20) at 10 and `loseAfterSeconds` 120 to 30,
+  both straight lines rounded to whole seconds. A level up sets
+  `Thieving.toast`/`toastId`, which `GameStatus.thievingToast(Id)` carries to
+  App's `game__stat-toast`. Saved as `snapshot.thieving` (`thievingStateSchema`,
+  prefault, so older saves are level 1 with 0 XP).
+- Response delay: `commit` from no stars (with a station) sets
+  `Crime.response` to `policeResponseSeconds`. While it runs the stars show
+  (`WantedStatus.state` `responding`, `respondIn`; the HUD reads "Police on the
+  way, N s"), but `police.call` is skipped, sightings are ignored, the tip does
+  not count down (so it starts when the police respond, reporting where the
+  player is then), `sinceKnown` stays 0, entering a home is not watched, there
+  is no search area and the phone refuses. A crime during a chase or during
+  the delay adds no new delay. `Crime.respond` plays `pursuit.radio` and
+  announces. Not saved: a load calls the police at once.
 - Cooling off: once lost (`Crime.lost`), `Crime.coolOff` counts `cooling` up to
   `POLICE.coolOff[level - 1]` and then sets heat to `cooledHeat` (the start of
   the level below, or 0); the last star clears heat and stands the police down.
@@ -2800,7 +2831,8 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Undetected: `Crime.update` tracks `sinceSeen`, `sinceKnown` (reset while seen
   or a tip runs), the tip and `watched` (a home entered while seen or within
   `POLICE.seenGoingIn`, kept until the player is outside it and lost). Lost is
-  no tip and `POLICE.loseAfter[level - 1]` of `sinceKnown` (`Crime.loseAfter`). The phone (`Homes.atPhone`, on
+  no tip, no response delay running and `loseAfterSeconds(thieving level)` of
+  `sinceKnown` (`Crime.loseAfter`), the same at every star count. The phone (`Homes.atPhone`, on
   the living room coffee table) only connects when lost and not watched;
   `phoneReason` says why not. The call is free.
 - Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
@@ -2832,7 +2864,8 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Screens: `Crime.view()` is a `StoreView` with `crime` set (`CrimeView`,
   screens `sketchy`, `phone`, `jail`), drawn by `ui/CrimeSection.tsx` in the
   store panel; `Game.storeAct` routes `CRIME_ACTIONS` to `Crime.act`.
-- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching or Watched with the
+- HUD: `ui/WantedStars.tsx` (stars and Police on the way with the
+  `respondIn` countdown, Spotted, Searching or Watched with the
   `lieLow` countdown, cooling with the `coolIn` countdown, dimmed stars and the
   top one fading, Tased or In jail), police cars flashing and officers as dots on the minimap
   (`Minimap.officers`), and `policeStation` and `sketchyShop` pins
@@ -2842,8 +2875,10 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   heat; cooling progress, the search area and the getaway are not. Officers are not saved; a saved
   wanted level calls them out again on load, and a jailed save loads in the
   cell.
-- Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the wiki's
-  Crime article reads them and the shared constants.
+- Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the time to
+  lose the police is the Thieving skill's, in shared `thieving.ts`. The wiki's
+  Crime article (with a Thieving section and table) and Stats article read
+  them and the shared constants.
 
 ## API (`api/src/`)
 
@@ -2898,7 +2933,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job, the team and its championships, crime (wanted stars, stolen items carried, gun, bail owed in jail) and the player's look |
+| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, the Thieving level and XP, stores, bought cars, homes, the pizza job, the team and its championships, crime (wanted stars, stolen items carried, gun, bail owed in jail) and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

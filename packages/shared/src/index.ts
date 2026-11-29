@@ -19,6 +19,8 @@ export * from './snapshot.js';
 export * from './stadium.js';
 export * from './stores.js';
 export * from './team.js';
+export * from './thieving.js';
+export type * from './ThievingProgress.js';
 export * from './storeEconomics.js';
 export * from './storesState.js';
 export type * from './StoreItem.js';

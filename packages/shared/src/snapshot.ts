@@ -10,6 +10,7 @@ import { storesStateSchema } from './storesState.js';
 import { scheduleStateSchema } from './schedule.js';
 import { legacySpelling } from './spelling.js';
 import { teamStateSchema } from './team.js';
+import { thievingStateSchema } from './thieving.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
 const finite = z.number().finite();
@@ -136,6 +137,8 @@ export const snapshotSchema = z.object({
   concessions: concessionsStateSchema.prefault({}),
   appearance: appearanceSchema.prefault({}),
   crime: crimeStateSchema.prefault({}),
+  /** Thieving XP; saves from before the skill start at level 1. */
+  thieving: thievingStateSchema.prefault({}),
   /** Booked games: scouted ones and the season's, with when the next scout may come. */
   schedule: scheduleStateSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
