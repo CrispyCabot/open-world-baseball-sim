@@ -13,10 +13,10 @@ export function tune(knob: Knob, difficulty: number): number {
 export const PITCHING_TUNING = {
   /** Metres the aim is knocked off the chosen spot when the button goes down. */
   offset: [0.1, 0.42] as Knob,
-  /** Seconds for power to rise from nothing to full. */
-  charge: [1.3, 0.5] as Knob,
-  /** Seconds full power can be held before the pitch goes by itself. */
-  hold: [1.1, 0.2] as Knob,
+  /** Seconds for power to rise from nothing to full; it then falls back at the same rate, and so on while held. */
+  charge: [0.9, 0.28] as Knob,
+  /** Seconds past the first peak before the pitch goes by itself at whatever power the meter shows. */
+  hold: [0.6, 0.12] as Knob,
   /** Spread of where the pitch really goes round the aim at full power, in metres; half that with no power. */
   scatter: [0.008, 0.03] as Knob,
 };

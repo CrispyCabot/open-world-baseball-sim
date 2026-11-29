@@ -17,12 +17,15 @@ get through; at shortstop, now and then dive or jump for a line drive), with
 a bot pitcher, batter, runners, catcher and covering infielders (the second
 baseman takes second on balls to the left side, the shortstop on balls to the
 right) playing each attempt out to an OUT, SAFE or HOME RUN call at any base.
-Dives leap and recover fast enough to throw, and the jump key jumps with the
-glove over your head. Use starts the next attempt. Pitching practice puts you
+Jump and dive work the same everywhere on foot (not while driving, batting,
+pitching, training or at the board); in the field a dive leaps and recovers
+fast enough to throw, and a jump reaches with the glove over your head. Use starts the next attempt. Pitching practice puts you
 on the mound against a bot batter: pick a 4-seam fastball, sinker, curveball,
 slider or changeup, hold left click to build power (the aim jumps off your spot
-when you press, so steer it back before you let go) and work the count through
-walks, strikeouts and hits on a small scoreboard. One Purchase
+when you press, so steer it back before you let go; the meter peaks and then
+falls, faster at higher difficulty, and the pitch goes by itself soon after) and work the count through
+walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
+batted ball playing out and goes straight to the next pitch). One Purchase
 practice time option buys minutes for any practice. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
@@ -51,8 +54,15 @@ ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices
 and world positions, so saves and plot purchases stay valid when it changes.
 
+G (or the Map chip) opens a full-screen city map you can drag and zoom, with
+the ballpark, its facilities, plots for sale, owned property and other places
+marked. Tap anywhere or on a place to set a waypoint: the route along the
+roads shows on both maps and as chevrons on the road, and the waypoint clears
+itself when you get there. The routing lives in `app/src/game/navigation/` for
+any job that needs to send the player somewhere.
+
 Esc pauses while you play. On any open screen (the pause menu, the board and
-its Difficulty screen, Ballpark Management, sign-in) it closes the screen and
+its Difficulty screen, Ballpark Management, the city map, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 

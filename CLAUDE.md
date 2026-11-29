@@ -49,10 +49,10 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,
   so steering, looking and pressing buttons all work at once. Every in-game
-  button (Run, Crouch, Use, Jump, Swing, Dive, Throw, the Map, Night and Pause chips and
+  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Minimap, Night and Pause chips and
   the board options) acts on `pointerdown`, never `onClick`: mobile browsers
   drop the click of a tap made while another finger is down. Hold buttons
-  (Swing, Throw, Jump as brake) set their flag on down and clear it on up or cancel;
+  (Swing, Throw, Brake, Boost) set their flag on down and clear it on up or cancel;
   the rest use `ui/pressHandlers.ts`, which acts on down, swallows the click
   that follows (so a Pause tap cannot also press the menu button that appears
   under the finger) and still acts on keyboard clicks (`detail` 0). The Run
@@ -79,7 +79,7 @@ Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
 everything back to play: the pause menu (any tab), Ballpark Management, the
-board (both screens, through `Game.closeBoard`) and the sign-in screen. On
+city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - The browser eats Esc while the pointer is locked and unlocks instead, so an
@@ -188,10 +188,20 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   took out so the grid can drop them. `Fleet.clearArea` retires parked
   vehicles there.
 - `game/Player.ts`: an axis-aligned box resolved one axis at a time against
-  the colliders. Steps up to 0.45 m (curbs, benches), coyote time and a jump
+  the colliders, horizontal moves split into steps of at most 0.25 m (under
+  the box's 0.3 m half width) so a sprint or a dive never passes through a
+  thin wall. Gravity is 9.81 m/s^2 (the same as the ball and the fielders).
+  Steps up to 0.45 m (curbs, benches), coyote time and a jump
   buffer, crouch shrinks the box and stays on while something is overhead.
-  `ground` is the collider underfoot. `speedScale` (the Speed stat's
-  `runSpeedFactor`) multiplies walking, sprinting and crouching. `drift` is horizontal speed carried
+  Jump and dive are the shared on-foot moves (see On foot): `leaps` is its
+  `LeapState`, timed on the player's own clock; the take-off sets
+  `velocity.y` to the move's lift and the arc integrates exactly (half the
+  gravity step applied before the move), so it matches the fielders' arc. A
+  dive overrides the ground velocity through its air and slide and holds
+  still while getting up; a jump that lands early (on a ledge) ends at once.
+  `ground` is the collider underfoot. `speed` is the Speed stat
+  (`runSpeedFactor` on walking, sprinting and crouching, `diveSpeedFactor` on
+  the dive). `drift` is horizontal speed carried
   off a vehicle: kept whole through the air (air control acts on `velocity`
   alone, so a jump on a moving vehicle comes down on it) and folded into `velocity` on landing, so ground
   friction bleeds it. `ride()` moves the box by a platform's motion through
@@ -325,7 +335,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
   the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
-  S and W round the rim. M or the Map chip hides it.
+  S and W round the rim. M or the Minimap chip hides it. `paintCity` is that
+  drawing in world metres onto any transform, shared with the city map, and
+  `layout` (`CityLayout`: the tall building boxes, the absorbed lots and a
+  `revision` that bumps on every `redraw`) is what both maps and the road
+  graph are built from. While a destination is set it also strokes the route
+  ahead and pins the destination, pulled in to the rim when it is out of range.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
@@ -461,17 +476,107 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     where it lands and the distance and exit speed are called out; a home
     run also fires `Fireworks.ts` over the fence and a banner.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
-  lock, Shift sprint (boost in the super car), Space jump or handbrake, C crouch (hold), Q dive (fielding),
-  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, N day or night. `dive` has a
-  zod default so controls saved before it existed still parse. Fixed: digits pick on the
+  lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
+  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
+  zod defaults so controls saved before them still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
-  Use, Jump (brake while driving) and, while batting, Swing (Pitch on the mound); dragging aims.
-  While fielding, Dive, and once the ball is in hand Throw (held for power)
+  Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake while
+  driving and, while batting, Swing (Pitch on the mound); dragging aims.
+  While fielding, once the ball is in hand, Throw (held for power)
   in manual throwing; in automatic throwing there is no Throw button and a
   tap (under 10 px and 350 ms on the look layer) on a fielder throws to them
   (`Input.pressPick` with the tap in device coordinates).
   In the super car the Run button becomes a held Boost button.
+
+## On foot (`app/src/game/onFoot/`)
+
+Jump and dive are one on-foot mechanic, the same everywhere the player walks
+(city, ballpark, buildings) and in fielding, where it gets its catching use.
+
+- `leaps.ts` is the only implementation: the constants (`JUMP_LIFT` 5 m/s,
+  1.02 s in the air and 1.27 m high; `DIVE_LIFT` 2.6 m/s, `DIVE_AIR`,
+  `DIVE_SLIDE`, `GET_UP`, `DIVE_TOTAL`; `JUMP_WINDOW` 0.15 s for a buffered
+  press; gravity is `flight.ts`'s 9.81) and functions on a `LeapState`
+  (`diveAt`, `diveDirection`, `diveSpeed`, `jumpAt`, `jumpLift`, `readyAt`)
+  and a clock: `startDive`, `startJump`, `settleLeaps`, `landJump`,
+  `diveVelocity` (the ground velocity through the air and slide), `leapHeight`,
+  `diving`, `gettingUp`, `jumping`, `leaping`, and the poses `diveAmount` and
+  `jumpAmount`. `Player` and `FieldingPlay` both call them, so a dive in the
+  street and a dive for a liner are the same leap; the player's figure takes
+  the dive pose anywhere, and the glove over the head only in fielding.
+- `ControlContext.ts`: what the controls mean this frame. `Game.controlContext()`
+  is the one place that picks it: `menu` (paused or any screen), `driving`,
+  `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
+  with the ball in hand, `fielding` while an attempt drives the body,
+  `batting` in the stance, `board` while the board is open), else `onFoot`.
+  `leapsIn` is true only for `onFoot` and `fielding`; `Game` passes it to
+  `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
+  everywhere else, so those contexts keep the keys for their own meaning,
+  such as Space as the handbrake) and to `GameStatus.leaps`, which shows the
+  touch Jump and Dive buttons. A new mode that needs those keys adds a
+  context here and returns it, instead of discarding presses itself.
+- `LEAP_HINT` (`{jump} to jump, {dive} to dive`) is the wording every prompt
+  uses; the page fills in the bound keys, or Jump and Dive on touch.
+
+## City map and navigation (`app/src/game/worldmap/`, `app/src/game/navigation/`)
+
+- The map key (`map`, G) or the Map chip opens `ui/WorldMapScreen.tsx`: App
+  mode `map`, which pauses the game, releases the pointer lock and calls
+  `Game.setMapOpen`, so `controlContext()` reads `menu` and the paused world
+  is not drawn under it (only the 2D canvas draws while it is open). The same
+  key, Esc (through `escapeRef`, like Ballpark Management) or Close goes back
+  to play and relocks; a refused lock falls back to Click to resume. The key
+  is handled in App's capture `keydown` listener, since `Input` is off while
+  the map is open, and the Click to resume key listener skips it.
+- The screen reads `Game.mapLayout()` once and `Game.mapState()`
+  (`WorldMapState`: player, the driven vehicle's rects, points, destination,
+  route progress, metres left) on open and after each change, and redraws on
+  demand from `drawWorldMap` (vectors every frame: `paintCity`, the route,
+  the vehicle, then icons, labels, the pin and the player's arrow at fixed
+  pixel sizes), so it is sharp at any zoom. Drag pans, wheel or pinch zooms
+  about the pointer (from the whole city fitting the screen to 16 px a
+  metre), + and - zoom about the centre, Recenter goes back to the player. A
+  tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
+  it there with the place's name, elsewhere sets a plain Waypoint inside the
+  wall. Legend toggles each kind on and off for this opening.
+- Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
+  legend name, colour, icon (an SVG path in a 24 box, filled even-odd) and the
+  zoom at which its icon and label show. `Game.mapPoints()` gathers
+  `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
+  board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
+  at its sale sign, for sale or owned, and the weight room, batting cages and
+  executive offices once built). A new kind of place is one entry in
+  `POI_KINDS` and the points that use it; `owned` adds a green badge.
+- `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
+  (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
+  `radius` and `exact`): `setDestination` replaces any destination and plans
+  from where the player was last seen, `clear`, `onArrive(listener)` returns
+  an unsubscribe, `route` (`Route`: the start, the road points at each turn,
+  the destination, with `roadStart` and `roadEnd` marking the off-road legs)
+  and `progress` (`RouteProgress`: the part ahead from the player's spot on it,
+  where its road part starts and ends, and the metres already behind).
+  `Game` calls `update` every frame with the player or the driven vehicle: it
+  arrives within 8 m on foot or 16 m driving of the destination or, unless
+  `exact`, of the road point nearest it, clears itself and calls every
+  listener (App shows "Arrived at ..."); more than 16 m off the route plans
+  again (at most every 0.6 s). `Game.setWaypoint` and `clearWaypoint` are the
+  map's own destination; nothing of it is saved.
+- `roads.ts`: `buildRoadGraph(blocked)` makes a node at every crossing of the
+  road grid (`ROAD_INDICES` both ways, 100) and an edge along each road
+  between neighbours unless it runs through the ballpark lot or a blocked
+  area; `Game.syncRoads` passes the minimap layout's lots whenever its
+  `revision` changes, so the roads a tier absorbs close. `nearestOnRoad`
+  projects a spot onto the nearest open road. `findRoute` runs Dijkstra over
+  (intersection, heading) states with 14 m for a turn and 60 m for a U-turn,
+  so of equal routes the one with fewer turns wins, then keeps only the
+  corners.
+- `RouteGuide` draws it in the world: flat chevrons every 6 m along the road
+  part of the route for 200 m ahead (one `InstancedMesh`, fixed in the world
+  and rebuilt only when `Navigation.revision` changes) and a tall see-through
+  violet beam over the destination with fog off. The route is violet
+  (`ROUTE_COLOUR`, `worldmap/marks.ts`, which also draws the route line and the
+  pin) on every map. The HUD shows the destination and the metres left.
 
 ## Fielding (`app/src/game/ballpark/fielding/`)
 
@@ -520,9 +625,8 @@ itself is plain data.
   a 30 m/s fastball down the middle; `PracticeBatterBot` hits the drill's
   planned ball at its difficulty.
 - `PlayerFielder` is the player: move keys relative to the camera, Shift, Dive,
-  Jump (the jump key or the touch Jump button, read with `Input.takeJump` and a
-  0.15 s window; `Game` leaves the press for it while fielding drives the
-  body), and with the ball in hand, once landed, a throw by `mode`. Manual: the aim starts on the
+  Jump (the jump key or the touch Jump button, read with `Input.takeJump` and
+  `JUMP_WINDOW`; the `fielding` control context leaves both moves on), and with the ball in hand, once landed, a throw by `mode`. Manual: the aim starts on the
   camera's heading and the last throw's elevation (6 degrees the first time);
   the mouse or a drag turns it (0.0025 rad per pixel) and raises or lowers it
   (0.0018, from -20 to 57 degrees), and a held click (or Throw) loads power
@@ -538,10 +642,14 @@ itself is plain data.
   0.15 s, leads of 1.5 m) and umpires. `FielderState.stats` scales each
   fielder's run speed (Speed) and throw speed (Strength); `RunnerState.speed`
   is each runner's own pace.
+  - Jump and dive are the shared on-foot moves from `onFoot/leaps.ts`
+    (`FielderState` extends `LeapState`, timed on the play clock;
+    `leapHeight` gives the analytic height), the same the player has walking
+    anywhere. Fielding adds the catching below.
   - A dive is a leap along the move direction (or facing): 2.6 m/s up, so
     0.53 s in the air at the higher of 7.5 m/s and the speed already going
-    that way plus 2 (at most 10), a 0.14 s slide at half that speed, then
-    0.26 s to get up: about 4 to 5 m covered and ready to throw 0.93 s after
+    that way plus 2 (at most 10; both bounds times `diveSpeedFactor`), a 0.14 s slide at half that speed, then
+    0.26 s to get up: about 4 to 5.5 m covered and ready to throw 0.93 s after
     take-off. In the air and the slide anything within catch range is caught:
     0.9 m round the ground segment from the body 1.5 m out along the dive,
     up to 1.8 m above the body. Only getting up cannot field.
@@ -650,8 +758,10 @@ through the fielding controllers, so either can later be a bot or the player.
   mouse (or a drag on touch) steers the aim inside the zone area. Pressing
   left click (or holding the touch Pitch button, `Input.touchSwing`) starts
   the load and knocks the aim `offset` metres off at a random angle; power
-  rises over `charge` seconds, full power can be held `hold` seconds more,
-  and letting go (or running out of time) throws. The plan is the aim plus
+  rises over `charge` seconds (0.9 easiest to 0.28 hardest), then falls back
+  at the same rate and keeps rising and falling while held, so a late release
+  loses power. `hold` seconds after the first peak (0.6 to 0.12) the pitch
+  goes by itself at whatever the meter shows; letting go throws sooner. The plan is the aim plus
   `scatter`, the fastball speed from `ARM` (29 to 41 m/s by power, times
   `throwSpeedFactor`) and a spin share that grows with power. `offset`,
   `charge`, `hold` and `scatter` are [easiest, hardest] knobs in `tuning.ts`.
@@ -675,13 +785,18 @@ through the fielding controllers, so either can later be a bot or the player.
   (`CameraView.fov` narrows the lens; the live ball gets a high view from
   behind home), a crouched catcher and three bot batters taking turns in the
   box. `TargetView` draws the zone, the gold reticle, the intended spot, a
-  power meter and a time fuse on the contact plane, and marks the last pitch.
+  power meter (a peak line at full, red while falling) and a time fuse on
+  the contact plane, and marks the last pitch.
   It keeps the count, outs and innings, and calls balls, strikes, walks, hit
   batters, strikeouts and batted-ball results (`ruling` STRIKEOUT, OUT, WALK,
   HIT BY PITCH, HIT or HOME RUN). `PitchingHud` feeds `ui/PitchingBoard.tsx`,
   the scoreboard (balls, strikes, outs, inning, K, BB, H, HR, pitch count)
   and the pitch picker. Walking off the mound between pitches puts it on
-  hold; E resumes.
+  hold; E resumes. From release until the next pitch is ready the prompt is
+  "E  Skip": Use settles the pitch or batted ball at once from its worked-out
+  result (count, scoreboard, call), clears the banner and readies the next
+  pitch. While on the mound the step always reports Use as used, so a press
+  never reaches the board, a vehicle or anything else.
 
 ## Ballpark management (`app/src/game/ballpark/management/`)
 
@@ -767,9 +882,10 @@ through the fielding controllers, so either can later be a bot or the player.
   100. Strength: `batSpeedFactor` (0.93 to 1.18, exit speed) and
   `throwSpeedFactor` (0.92 to 1.16, every fielder's throw and the player's
   pitches). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
-  scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners).
+  scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners)
+  and `diveSpeedFactor` (0.95 to 1.1, the dive's speed and cap, on foot and in the field).
 - `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
-  (`speedScale`) and `Ballpark.setPlayerStats` (bat size and strength in
+  (`speed`) and `Ballpark.setPlayerStats` (bat size and strength in
   batting practice, the player's fielder in fielding practice).
 - `Training` offers the station whose exit is within 1.2 m (E), holds the
   camera on the spot's `view` and runs a `MiniGame` driven by Swing presses:

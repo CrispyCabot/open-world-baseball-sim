@@ -19,8 +19,6 @@ export interface BallparkHud {
   homeRunId: number;
   notice: string;
   noticeId: number;
-  /** True while a fielding practice attempt moves the player, so touch shows Dive. */
-  fielding: boolean;
   /** True while the ball is in hand and the throw is being aimed, so touch shows Throw. */
   throwing: boolean;
   /** True while that throw is automatic: a click or tap on a fielder throws to them, so touch shows no Throw button. */
