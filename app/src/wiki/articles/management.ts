@@ -66,7 +66,7 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
               ];
             }),
           ),
-          text('The mound, the fielders and every practice move with the infield size. From the Major Leagues the stadium can be walked through, from the gates up to a concourse of food stands and the upper deck.'),
+          text('The mound, the fielders and every practice move with the infield size. From the Major Leagues the stadium can be walked through, from the gates up to a concourse of food stands and the upper deck. The food stands are concession stands you run yourself (see Concession stands).'),
         ],
       },
       {
@@ -109,6 +109,6 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
           ]
         : []),
     ],
-    related: ['ballpark', 'stats', 'day-night'],
+    related: ['concessions', 'ballpark', 'stats', 'day-night'],
   };
 }

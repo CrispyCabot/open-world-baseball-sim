@@ -92,6 +92,8 @@ export class BallparkManagement {
   private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
   private office: OfficeRoom | null = null;
   private hall: HallOfFame | null = null;
+  /** Called after every rebuild with the tier just built, for whatever sits in the park's stands. */
+  onRebuild: (tier: StadiumTier) => void = () => {};
   /** The training stations of the weight room and batting cages as last built, in field space. */
   training: TrainingSpot[] = [];
   private readonly local = new THREE.Vector3();
@@ -395,6 +397,7 @@ export class BallparkManagement {
       return grown ? grown.areas : [];
     });
     this.minimap.redraw([...this.city.colliders, ...this.parkColliders], lots);
+    this.onRebuild(this.tier);
   }
 
   /** Interior paints are shared with the city's interiors, so only the hall's geometry and its own textures go. */

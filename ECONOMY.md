@@ -151,6 +151,70 @@ Pizza delivery pays (60 + $0.45 a metre of route + $12 a turn) times a random
 0.85 to 1.2, falling steadily to $0 over 35 s plus 0.16 s a metre. Routes run
 160 to 700 m. Owning Misters Pizza adds $120 to every delivery.
 
+## Concession stands
+
+The Major Leagues and Space Leagues parks each have 12 concession stands, six
+on the concourse down the lines and six in the outfield food courts. They come
+with the park, cost nothing to open and keep their level and cash when the
+park grows (`packages/shared/src/concessions.ts`). Each starts with its
+signature dish, the one on its sign, plus bottled water. Sales run on the
+store clock (1x minutes below; the time accelerator divides them like a
+store's sale times) and go into the stand's cash until taken.
+
+| Upgrade | Cost | Serves a minute | Menu items | Prices fans accept |
+| --- | --- | --- | --- | --- |
+| Counter (comes with the park) | Free | 3 | 3 | x1 |
+| Upgraded | $6,000 | 5 | 4 | x1.1 |
+| Deluxe | $15,000 | 8 | 5 | x1.25 |
+| Premium | $32,000 | 12 | 6 | x1.4 |
+
+Upgrades and menu kit are paid from the stand's cash first, then the player's
+money. All three upgrades for all 12 stands cost $636,000.
+
+| Demand | Value |
+| --- | --- |
+| Passers-by at each stand with no game on | 0.6 a minute |
+| What a fan at a game buys | 0.02 items a minute (1.2 an hour), spread over every stand |
+| Seats filled | 55% for a practice game, 90% for a season game (Major 7,108 seats, Space 7,548) |
+| Fair price | Base price x level x1.2 during a game x1.25 in the Space Leagues |
+| Under the fair price | Demand x(1 + 0.6 x the discount), so half price sells 1.3 times as many |
+| Over the fair price | Demand x exp(-1.8 x the overshoot), so twice the price sells about a sixth |
+| Food and cups | 35% of the item's base price, out of every sale |
+| Price range | $1 to 3.75 times the base price |
+| Time away | Passers-by only, for up to 8 real hours at the 1x pace |
+
+Each item wants `footfall x appeal x demand`, its appeal 1 for the signature
+and 0.35 to 0.5 for the rest, and a stand sells the smaller of what is wanted
+and what its counter serves. At a game the queue is far longer than the
+counter, so raising prices costs no sales until the queue is gone.
+
+| Menu item | Base price | Kit | Needs |
+| --- | --- | --- | --- |
+| Signature dishes (hot dog, soft pretzel, fountain soda, nachos, cheeseburger, ice cream cone, pulled pork sandwich, pizza slice, street tacos, coffee, fries, lemonade) | $4 to $11 | Free | Their own stand |
+| Space signatures (astro dog, moon pie, comet cola, star fries, orbit tacos, rocket pop) | $5 to $11 | Free | Their own stand, Space Leagues |
+| Bottled water | $3 | Free | Every stand starts with it |
+| Popcorn | $5 | $400 | Any stand |
+| Peanuts | $4 | $300 | Any stand |
+| Caramel corn | $5 | $600 | Upgraded |
+| Cotton candy | $5 | $700 | Upgraded |
+| Churros | $6 | $900 | Upgraded |
+| Souvenir soda cup | $9 | $1,200 | Upgraded |
+| Chicken tenders | $10 | $1,800 | Deluxe |
+| Loaded fries | $9 | $1,500 | Deluxe |
+| Foot-long hot dog | $12 | $2,000 | Deluxe |
+| Sundae in a mini helmet | $12 | $2,800 | Premium |
+| Double stack burger | $15 | $3,200 | Premium |
+| Zero-G smoothie | $10 | $2,000 | Upgraded, Space Leagues |
+| Meteor bites | $12 | $3,000 | Deluxe, Space Leagues |
+| Galaxy sundae | $16 | $4,000 | Premium, Space Leagues |
+
+What the 12 Major Leagues stands net an hour at 1x, after food, at the fair
+price (a practice game fills 3,909 seats): at the base level with the starting
+menu about $2,000 with no game on and $9,600 during a practice game (about
+$13,400 priced at 1.5 times, since the counter is the limit); fully upgraded
+with six items about $10,800 with no game and $83,000 during a game. That sits
+between Misters Pizza and the jewelry store, and only while games are played.
+
 ## Homes
 
 Every city building that is not a store can be bought as a home, at its front

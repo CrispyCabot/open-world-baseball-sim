@@ -62,6 +62,11 @@ sandlot to lattice and pylon towers with big lamp banks, catwalks and night
 light beams in the Major and Space Leagues, with a switch by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, executive offices you can walk into and, from
 High School, a bullpen past the outfield fence with a bot catcher.
+The food stands in the Major and Space Leagues parks are concession stands you
+run: walk up to a counter to set prices, add menu items and upgrade the stand,
+and they sell on game time, mostly to the crowd. Fans fill the stands (one
+instanced draw call) whenever a practice or season game is on and cheer hits
+and runs; `Game.setGameOn(source, kind)` says a game is on.
 Your player has Strength, Contact, Speed and Control stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill, in the batting cages and pitching to the glove in the bullpen, and see them in the pause menu's Stats tab.

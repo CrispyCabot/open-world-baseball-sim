@@ -16,7 +16,7 @@ const POST_INSET = 0.07;
 
 const FACING_TURN: Record<Facing, number> = { 'x+': Math.PI / 2, 'x-': -Math.PI / 2, 'z+': 0, 'z-': Math.PI };
 
-function spans(from: number, to: number, gaps: [number, number][] = []): [number, number][] {
+export function spans(from: number, to: number, gaps: [number, number][] = []): [number, number][] {
   let open: [number, number][] = [[from, to]];
   for (const [g0, g1] of gaps) {
     open = open.flatMap(([a, b]): [number, number][] => {
@@ -76,14 +76,19 @@ function stand(b: ParkBuilder, piece: Piece<'stand'>, palette: StadiumPalette) {
   }
 }
 
-/** Seat rows built in a frame turned along their front edge: local +X runs along it and +Z back, away from the field. */
-function seatFrame(b: ParkBuilder, from: [number, number], to: [number, number]): { frame: THREE.Group; length: number } {
+/** The frame seat rows are built in, turned along their front edge: local +X runs along it and +Z back, away from the field. */
+export function seatAxes(from: [number, number], to: [number, number]): { x: number; z: number; turn: number; length: number } {
   let [a, c] = [from, to];
   const outward = (p: [number, number], q: [number, number]) => -(q[1] - p[1]) * (p[0] + q[0]) + (q[0] - p[0]) * (p[1] + q[1]);
   if (outward(a, c) < 0) [a, c] = [c, a];
   const dx = c[0] - a[0];
   const dz = c[1] - a[1];
-  return { frame: b.frame(a[0], a[1], Math.atan2(-dz, dx)), length: Math.hypot(dx, dz) };
+  return { x: a[0], z: a[1], turn: Math.atan2(-dz, dx), length: Math.hypot(dx, dz) };
+}
+
+function seatFrame(b: ParkBuilder, from: [number, number], to: [number, number]): { frame: THREE.Group; length: number } {
+  const axes = seatAxes(from, to);
+  return { frame: b.frame(axes.x, axes.z, axes.turn), length: axes.length };
 }
 
 const SEAT_CELL = 1.6;
@@ -320,7 +325,7 @@ function rocket(b: ParkBuilder, piece: Piece<'rocket'>, palette: StadiumPalette)
   for (const side of [-1, 1]) b.block(glow, x + side * 2.2 - 0.08, x + side * 2.2 + 0.08, 0.005, 0.02, piece.path, z - 9, false);
 }
 
-const STALL_WIDTH = 4;
+export const STALL_WIDTH = 4;
 
 /** Builds every piece of a tier's stadium around the field; returns the scoreboards' faces. */
 export function buildStadium(b: ParkBuilder, look: TierLook): ScoreboardFace[] {
