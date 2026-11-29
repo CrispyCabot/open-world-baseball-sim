@@ -179,6 +179,10 @@ function lounge(builder: InteriorBuilder, look: HomeLook, layout: LivingLayout, 
     [table.s0 + 0.05, table.v1 - 0.1],
     [table.s1 - 0.1, table.v1 - 0.1],
   ] as const) builder.block(interiorPaint('#2a2b2e', 0.5), a, a + 0.05, y, y + 0.36, b, b + 0.05, false);
+  const ps = (table.s0 + table.s1) / 2;
+  const pv = (table.v0 + table.v1) / 2;
+  builder.block(interiorPaint('#1b1c1f', 0.4), ps - 0.09, ps + 0.09, y + 0.42, y + 0.47, pv - 0.12, pv + 0.12, false);
+  builder.block(interiorPaint('#c0392b', 0.5), ps - 0.05, ps + 0.05, y + 0.47, y + 0.51, pv - 0.13, pv + 0.13, false);
 
   const chair = layout.armchair;
   if (chair) {

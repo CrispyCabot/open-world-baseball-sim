@@ -24,6 +24,8 @@ export const POI_KINDS = {
   cityGym: { name: 'Gym', colour: '#c0563f', icon: 'M2 10h3v4H2Z M5 6.5h3v11H5Z M16 6.5h3v11h-3Z M19 10h3v4h-3Z M8 11h8v2H8Z', iconScale: 0.8, labelScale: 2.5 },
   cityCages: { name: 'Batting cages', colour: '#c58a2b', icon: 'M3 4h18v16H3Z M5 6v12h14V6Z M9 6h1.5v12H9Z M13.5 6H15v12h-1.5Z M5 11.25h14v1.5H5Z', iconScale: 0.8, labelScale: 2.5 },
   home: { name: 'Your home', colour: '#3a9ad9', icon: 'M12 3L2 11.5h3V21h5.5v-6h3v6H19v-9.5h3Z', iconScale: 0.8, labelScale: 2.5 },
+  policeStation: { name: 'Police station', colour: '#3b6fe0', icon: 'M12 2l8 3v6c0 5-3.5 9-8 11c-4.5-2-8-6-8-11V5Z M12 7l1.4 2.9l3.1.4l-2.3 2.1l.6 3.1l-2.8-1.5l-2.8 1.5l.6-3.1l-2.3-2.1l3.1-.4Z', iconScale: 0.8, labelScale: 2.5 },
+  sketchyShop: { name: 'Sketchy Shop', colour: '#8e5bc8', icon: 'M4 9l2-5h12l2 5Z M5 10h14v10H5Z M9.5 13a2.5 2.5 0 1 1 5 0c0 1.6-2.5 1.8-2.5 3.5 M11 18h2v1.5h-2Z', iconScale: 0.8, labelScale: 2.5 },
   mistersPizza: { name: 'Misters Pizza', colour: '#c8302a', icon: 'M12 21L3 5a14 14 0 0 1 18 0Z M8 8h2v2H8Z M13 10h2v2h-2Z M11 14h2v2h-2Z', iconScale: 0.8, labelScale: 2.5 },
 } as const satisfies Record<string, PoiStyle>;
 

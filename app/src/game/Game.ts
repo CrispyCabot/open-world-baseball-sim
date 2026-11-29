@@ -39,6 +39,8 @@ import { CameraRig } from './CameraRig.js';
 import { CityHost } from './CityHost.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
+import { Crime } from './crime/Crime.js';
+import type { CrimeAction } from './crime/CrimeAction.js';
 import { disposeTree } from './dispose.js';
 import { PlayerFielder } from './ballpark/fielding/PlayerFielder.js';
 import { Economy } from './Economy.js';
@@ -88,6 +90,7 @@ const THROWN_SPEED = 11;
 const THROWN_LIFT = 5.5;
 const FOV = 62;
 const BOOST_FOV = 11;
+const CRIME_ACTIONS: readonly string[] = ['sellLoot', 'sellAllLoot', 'buyGun', 'callFixer', 'payBail'] satisfies readonly CrimeAction['kind'][];
 
 /** Three decimals is plenty for a save and keeps it small. */
 function round(value: number): number {
@@ -140,7 +143,18 @@ export class Game extends CityHost {
   private readonly crowd = new Crowd();
   private readonly concessions = new ConcessionStands(this.economy);
   private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
+  private readonly crime = new Crime(
+    this.downtown.registry,
+    this.economy,
+    this.grid,
+    (text) => this.ballpark.announce(text),
+    (x, z, reach) => this.nearbyColliders(x, z, reach),
+    () => this.everyone,
+  );
   private readonly guide = new RouteGuide();
+  /** True while the prompt offers something to steal, for the touch Steal button. */
+  private canSteal = false;
+  private gunReady = false;
   private roadsRevision = -1;
   /** True while the full-screen city map covers the world, which is then not drawn at all. */
   private mapOpen = false;
@@ -191,10 +205,14 @@ export class Game extends CityHost {
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
+    this.crime.onOpen = () => this.onStore();
+    this.downtown.onShoplift = (item) => this.crime.shoplift(item);
+    this.downtown.onCarTheft = (vehicle, value) => this.crime.stealCar(vehicle, value);
+    this.downtown.usePhone = () => this.crime.openPhone();
     this.stadium.occupants = (plot) => this.downtown.ownedOn(plot);
     this.stadium.onGrow = (plots) => {
       this.downtown.clearPlots(plots);
-      this.minimap.pins = this.downtown.pins();
+      this.refreshPins();
     };
     this.clock.listen((gameDt, clock) => {
       this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day);
@@ -211,7 +229,7 @@ export class Game extends CityHost {
     this.downtown.canSleep = () => this.clock.automatic;
     this.downtown.sleep = () => this.setNight(false);
     this.training.pay = (amount) => this.economy.spend(amount);
-    this.minimap.pins = this.downtown.pins();
+    this.refreshPins();
     this.navigation.onArrive((destination) => this.onArrive(destination));
 
     this.player = new Player(this.city.spawn);
@@ -224,8 +242,9 @@ export class Game extends CityHost {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group);
     this.avatar.root.add(this.downtown.pizzaBox);
+    this.avatar.hand.add(this.crime.gun.model);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
     this.downtown.placeSpecialCars();
@@ -314,7 +333,7 @@ export class Game extends CityHost {
       drill: this.ballpark.drill,
       player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
       camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
-      driving: driving ? fleet.idOf(driving) : null,
+      driving: driving && fleet.idOf(driving) >= 0 ? fleet.idOf(driving) : null,
       vehicles: fleet.live.map((vehicle) => ({
         id: fleet.idOf(vehicle),
         x: vehicle.x,
@@ -350,6 +369,7 @@ export class Game extends CityHost {
       homes: this.downtown.homesState(),
       concessions: this.concessions.state(),
       appearance: { ...this.appearance },
+      crime: this.crime.state(),
       playSeconds: this.playSeconds,
       ...(team ? { team } : {}),
     };
@@ -375,13 +395,16 @@ export class Game extends CityHost {
       vehicle.restoreDamage(pose.damage, pose.wrecked, pose.dents);
     }
     this.downtown.restoreHomes(snapshot.homes);
-    this.minimap.pins = this.downtown.pins();
+    this.refreshPins();
     const { player } = snapshot;
     this.player.placeAt(new THREE.Vector3(player.x, player.y, player.z), player.heading);
+    this.crime.restore(snapshot.crime);
+    const cell = this.crime.jail ? this.crime.cell() : null;
+    if (cell) this.player.placeAt(cell, this.crime.cellHeading);
     this.rig.yaw = snapshot.camera.yaw;
     this.rig.pitch = snapshot.camera.pitch;
     this.rig.zoomDistance = snapshot.camera.distance;
-    const driven = snapshot.driving === null ? undefined : fleet.byId(snapshot.driving);
+    const driven = snapshot.driving === null || cell ? undefined : fleet.byId(snapshot.driving);
     if (driven && !driven.wrecked && !this.lockedCar(driven)) this.enter(driven);
     this.ballpark.restoreBat(snapshot.bat, this.avatar);
     this.ballpark.difficulty = snapshot.difficulty;
@@ -511,6 +534,7 @@ export class Game extends CityHost {
       ...this.stadium.mapPoints(),
       ...this.concessions.mapPoints(),
       ...this.downtown.homePoints(),
+      ...this.crime.points(),
       ...this.downtown.places().map((place) => ({
         id: `store:${place.id}`,
         kind: STORE_POI_KINDS[place.kind],
@@ -530,6 +554,11 @@ export class Game extends CityHost {
     if (layout.revision === this.roadsRevision) return;
     this.roadsRevision = layout.revision;
     this.navigation.setBlocked(layout.lots);
+    this.crime.setBlocked(layout.lots);
+  }
+
+  private refreshPins() {
+    this.minimap.pins = [...this.downtown.pins(), ...this.crime.pins()];
   }
 
   /** Where to draw the minimap, or null while it is hidden. */
@@ -615,17 +644,23 @@ export class Game extends CityHost {
 
   /** What the store screen shows, or null when nothing is open. */
   storeView(): StoreView | null {
-    return this.downtown.view(this.driving);
+    return this.crime.view() ?? this.downtown.view(this.driving);
   }
 
   /** Acts on the store screen; close is true when the screen should shut. */
   storeAct(action: StoreAction): { note: string; close: boolean } {
+    if (CRIME_ACTIONS.includes(action.kind)) {
+      const result = this.crime.act(action as CrimeAction, this.player.position);
+      this.avatar.root.visible = !this.driving && !this.crime.jail;
+      return result;
+    }
     const result = this.downtown.act(action, this.driving);
-    if (action.kind === 'buyHome' || action.kind === 'sellHome') this.minimap.pins = this.downtown.pins();
+    if (action.kind === 'buyHome' || action.kind === 'sellHome') this.refreshPins();
     return result;
   }
 
   closeStore() {
+    this.crime.close();
     this.downtown.close();
     this.avatar.setAppearance(this.appearance);
   }
@@ -674,7 +709,7 @@ export class Game extends CityHost {
 
   /** The one place that decides what the controls mean this frame; jump and dive follow from it. */
   private controlContext(): ControlContext {
-    if (this.downtown.shopping) return 'shop';
+    if (this.downtown.shopping || this.crime.shopping) return 'shop';
     if (this.paused || this.mapOpen) return 'menu';
     if (this.driving) return 'driving';
     if (this.autoWalk) return 'delivering';
@@ -715,6 +750,8 @@ export class Game extends CityHost {
     const zoom = this.input.takeZoom();
     if (!this.ballpark.aiming && !this.training.active) this.rig.zoom(zoom);
     const interact = this.input.takeInteract();
+    const steal = this.input.takeSteal();
+    const shot = this.input.takeShot();
 
     const city = this.downtown.trainingSpots;
     const park = this.stadium.training;
@@ -726,8 +763,10 @@ export class Game extends CityHost {
     this.training.tick(dt);
     if (!this.driving) this.ride.hold();
     this.stepVehicles(dt);
-    if (this.driving) this.stepDriving(dt, this.driving, interact);
-    else this.stepWalking(dt, interact);
+    if (this.crime.frozen) this.stepHeld(dt, interact);
+    else if (this.driving) this.stepDriving(dt, this.driving, interact);
+    else this.stepWalking(dt, interact, steal, shot);
+    this.stepCrime(dt);
     this.startQueuedGame();
     this.crashes.update(dt, this.everyone, this.camera, this.daylight.fog);
     this.kickFov(dt);
@@ -752,6 +791,7 @@ export class Game extends CityHost {
       driving,
       this.navigation.route ? this.navigation.progress : null,
     );
+    this.minimap.officers = this.crime.officersOnFoot();
 
     const hud = this.ballpark.hud();
     const key = JSON.stringify(hud);
@@ -817,14 +857,18 @@ export class Game extends CityHost {
       headlights: driving ? this.headlights.on : null,
       night: this.daylight.night,
       route: this.navigation.destination ? { label: this.navigation.destination.label, metres: Math.round(this.navigation.remaining() / 10) * 10 } : null,
+      wanted: this.crime.status(),
+      gunReady: this.gunReady,
+      steal: this.canSteal,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
+    const { wanted } = status;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${status.gunReady}:${status.steal}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
   }
 
-  private stepWalking(dt: number, interact: boolean) {
+  private stepWalking(dt: number, interact: boolean, steal: boolean, shot: boolean) {
     const move = this.input.move();
     const forward = this.rig.forward();
     this.wish.set(forward.x * move.y - forward.y * move.x, forward.y * move.y + forward.x * move.x);
@@ -888,8 +932,9 @@ export class Game extends CityHost {
     const stand = park.prompt || managed?.prompt || this.ballpark.holdingBat ? null : this.concessions.walk(position, interact && !park.used && !managed?.used);
     const station = park.prompt || managed?.prompt || stand?.prompt || this.ballpark.holdingBat ? null : this.training.offer(position, interact && !park.used && !managed?.used && !stand?.used, this.input.swinging());
     const taken = !!(park.prompt || park.used || managed?.prompt || managed?.used || stand?.prompt || stand?.used || station?.prompt || station?.used || this.ballpark.holdingBat);
-    const shop = this.downtown.walk(dt, position, interact && !taken);
+    const shop = this.downtown.walk(dt, position, interact && !taken, steal && !taken);
     this.autoWalk = shop.walkTo;
+    this.canSteal = shop.prompt.includes('{steal}');
     if (shop.teleport) {
       this.player.placeAt(shop.teleport.spot, shop.teleport.heading);
       this.rig.yaw = shop.teleport.heading + Math.PI;
@@ -898,14 +943,22 @@ export class Game extends CityHost {
       this.enter(shop.enter);
       return;
     }
-    const free = !taken && !shop.prompt && !shop.used && !walkTo;
+    const den = !taken && !shop.prompt && !shop.used && !walkTo ? this.crime.offer(position, null, interact) : null;
+    const free = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt;
     const nearest = free && this.player.onGround ? this.fleet.nearest(position.x, position.z) : null;
     const locked = nearest ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used && !locked) {
       this.enter(nearest);
       return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || stand?.prompt || station?.prompt || shop.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : ''));
+    const jack = free && !nearest && this.player.onGround ? this.traffic.nearest(position.x, position.z) : null;
+    if (jack && interact && !park.used && this.traffic.hijack(jack, position)) {
+      this.crime.stealCar(jack, this.crime.streetValue(jack));
+      this.enter(jack);
+      return;
+    }
+    this.setPrompt(park.prompt || managed?.prompt || stand?.prompt || station?.prompt || shop.prompt || den?.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : jack ? `E  Steal the ${jack.spec.name}` : ''));
+    this.aimGun(shot, taken || !!walkTo);
 
     if (park.stance) {
       this.rig.yaw += Math.atan2(Math.sin(Math.PI - this.rig.yaw), Math.cos(Math.PI - this.rig.yaw)) * Math.min(1, dt * 6);
@@ -957,7 +1010,10 @@ export class Game extends CityHost {
     for (const vehicle of traffic.vehicles) everyone.push(vehicle);
     const trucks = this.downtown.trucks.vehicles;
     for (const vehicle of trucks) everyone.push(vehicle);
+    const lawful = everyone.length;
+    for (const vehicle of this.crime.vehicles()) everyone.push(vehicle);
     const obstacles = fleet.live.flatMap((vehicle) => vehicle.points());
+    for (let n = lawful; n < everyone.length; n++) obstacles.push(...(everyone[n]?.points() ?? []));
     if (!driving && !this.ride.riding) obstacles.push(new THREE.Vector2(player.position.x, player.position.z));
     const parked = obstacles.length;
     for (const vehicle of trucks) obstacles.push(...vehicle.points());
@@ -972,18 +1028,27 @@ export class Game extends CityHost {
       this.control.handbrake = this.input.handbrake();
       this.control.boost = this.input.boosting();
     }
-    this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world);
+    this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world, this.crime.pilots());
   }
 
   private stepDriving(dt: number, vehicle: Vehicle, interact: boolean) {
     this.player.position.set(vehicle.x, vehicle.y, vehicle.z);
     this.skids.update(vehicle);
 
+    this.canSteal = false;
+    this.gunReady = false;
+    this.crime.gun.model.visible = false;
     const shop = this.downtown.drive(vehicle, interact && !vehicle.burning);
     if (shop.exit && this.exit(vehicle)) return;
+    const fence = shop.prompt || shop.used || vehicle.burning ? null : this.crime.offer(this.player.position, vehicle, interact);
+    if (fence?.sold) {
+      this.exit(vehicle);
+      this.crime.sellCar(fence.sold);
+      return;
+    }
     const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
-    if (interact && !shop.used && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
-    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : shop.prompt || (slow ? 'E  Get out' : ''));
+    if (interact && !shop.used && !fence?.used && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
+    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : shop.prompt || fence?.prompt || (slow ? 'E  Get out' : ''));
     this.rig.follow(vehicle.travelHeading, dt);
     this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
     this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));
@@ -1027,11 +1092,64 @@ export class Game extends CityHost {
   }
 
   private nearbyColliders(x: number, z: number, reach: number): THREE.Box3[] {
+    const crime = this.crime.vehicles().filter((vehicle) => Math.abs(vehicle.x - x) < reach + 12 && Math.abs(vehicle.z - z) < reach + 12);
     return [
       ...this.grid.near(x, z, reach),
       ...this.fleet.colliders(x, z, reach),
       ...this.traffic.colliders,
+      ...crime.flatMap((vehicle) => vehicle.colliders),
     ];
+  }
+
+  /** Shows the gun while the police are out and the player is free on foot, and fires it along the camera on a click. */
+  private aimGun(shot: boolean, busy: boolean) {
+    const context = this.context;
+    this.gunReady = this.crime.ownsGun && this.crime.policeOut && !busy && !this.ballpark.holdingBat && (context === 'onFoot' || context === 'indoors');
+    this.crime.gun.model.visible = this.gunReady;
+    if (!this.gunReady || !shot) return;
+    const forward = this.rig.forward();
+    this.player.heading = Math.atan2(forward.x, forward.y);
+    this.avatar.root.rotation.y = this.player.heading;
+    const { position } = this.player;
+    this.crime.shoot(new THREE.Vector3(position.x, position.y + 1.3, position.z), forward.x, forward.y);
+  }
+
+  /** Lying tased on the ground, or waiting in a cell at the station until bail is paid. */
+  private stepHeld(dt: number, interact: boolean) {
+    this.canSteal = false;
+    this.gunReady = false;
+    this.crime.gun.model.visible = false;
+    this.autoWalk = null;
+    this.ride.clear();
+    this.skids.update(null);
+    const { position } = this.player;
+    if (this.driving) this.exit(this.driving);
+    const jailed = !!this.crime.jail;
+    this.avatar.root.visible = !jailed;
+    this.avatar.root.position.copy(position);
+    this.avatar.diving(jailed ? 0 : 1);
+    this.avatar.update(dt, 0, false, false);
+    this.setPrompt(jailed ? this.crime.offer(position, null, interact).prompt : 'Tased! The officer is cuffing you');
+    this.rig.scale = 1;
+    this.rig.update(dt, position, this.player.height, this.grid.near(position.x, position.z, 16));
+  }
+
+  /** The police and the heat: steps them with where the player is and takes the player in once tased. */
+  private stepCrime(dt: number) {
+    const driving = this.driving;
+    const { position, velocity } = this.player;
+    const arrested = this.crime.update(dt, {
+      x: driving ? driving.x : position.x,
+      z: driving ? driving.z : position.z,
+      vx: driving ? Math.sin(driving.heading) * driving.speed : velocity.x,
+      vz: driving ? Math.cos(driving.heading) * driving.speed : velocity.z,
+      vehicle: driving,
+      home: driving ? null : this.downtown.homeAt(position),
+    });
+    if (!arrested) return;
+    const cell = this.crime.arrest();
+    if (cell) this.player.placeAt(cell, this.crime.cellHeading);
+    this.avatar.diving(0);
   }
 
   /** An explosion throws the player out of the vehicle that blew and knocks them off their feet nearby. */

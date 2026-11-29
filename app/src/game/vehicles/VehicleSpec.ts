@@ -2,7 +2,7 @@ import type { BodyPart } from './BodyPart.js';
 import type { TrailerSpec } from './TrailerSpec.js';
 import type { Tuning } from './Tuning.js';
 
-export type VehicleKind = 'sedan' | 'suv' | 'pickup' | 'boxTruck' | 'bus' | 'semi' | 'semiTrailer' | 'superCar' | 'dealerCar';
+export type VehicleKind = 'sedan' | 'suv' | 'pickup' | 'boxTruck' | 'bus' | 'semi' | 'semiTrailer' | 'superCar' | 'dealerCar' | 'police';
 
 export interface VehicleSpec {
   kind: VehicleKind;

@@ -7,4 +7,6 @@ import type { LandmarkSpec } from './LandmarkSpec.js';
 export const LANDMARKS: readonly LandmarkSpec[] = [
   { role: 'gym', width: 9, depth: 14 },
   { role: 'cages', width: 8, depth: 16 },
+  { role: 'police', width: 10, depth: 10 },
+  { role: 'sketchy', width: 6, depth: 6 },
 ];

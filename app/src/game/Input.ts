@@ -8,6 +8,8 @@ export class Input {
   private zoomSteps = 0;
   private jumpAt = -Infinity;
   private interact = false;
+  private steal = false;
+  private shot = false;
   private dive = false;
   private headlights = false;
   private mouseSwing = false;
@@ -145,6 +147,27 @@ export class Input {
     this.interact = true;
   }
 
+  takeSteal(): boolean {
+    const pressed = this.steal;
+    this.steal = false;
+    return pressed;
+  }
+
+  pressSteal() {
+    this.steal = true;
+  }
+
+  /** A left click or the touch Shoot button since the last call; only fired while a gun is out. */
+  takeShot(): boolean {
+    const pressed = this.shot;
+    this.shot = false;
+    return pressed;
+  }
+
+  pressShot() {
+    this.shot = true;
+  }
+
   takeDive(): boolean {
     const pressed = this.dive;
     this.dive = false;
@@ -212,6 +235,7 @@ export class Input {
       if (this.bound('night', event.code)) this.onToggleNight();
       if (this.bound('minimap', event.code)) this.onToggleMap();
       if (this.bound('use', event.code)) this.pressInteract();
+      if (this.bound('steal', event.code)) this.pressSteal();
       if (this.bound('dive', event.code)) this.pressDive();
       if (this.bound('headlights', event.code)) this.pressHeadlights();
       const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
@@ -228,6 +252,8 @@ export class Input {
     this.held.clear();
     this.mouseSwing = false;
     this.interact = false;
+    this.steal = false;
+    this.shot = false;
     this.dive = false;
     this.headlights = false;
     this.pick = null;
@@ -239,7 +265,9 @@ export class Input {
   };
 
   private readonly mouseDown = (event: MouseEvent) => {
-    if (event.button === 0 && this.enabled && document.pointerLockElement === this.element) this.mouseSwing = true;
+    if (event.button !== 0 || !this.enabled || document.pointerLockElement !== this.element) return;
+    this.mouseSwing = true;
+    this.shot = true;
   };
 
   private readonly mouseUp = (event: MouseEvent) => {
