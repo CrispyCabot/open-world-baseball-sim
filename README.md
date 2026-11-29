@@ -22,7 +22,8 @@ glove over your head. Use starts the next attempt. Pitching practice puts you
 on the mound against a bot batter: pick a 4-seam fastball, sinker, curveball,
 slider or changeup, hold left click to build power (the aim jumps off your spot
 when you press, so steer it back before you let go) and work the count through
-walks, strikeouts and hits on a small scoreboard. One Purchase
+walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
+batted ball playing out and goes straight to the next pitch). One Purchase
 practice time option buys minutes for any practice. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies

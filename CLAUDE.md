@@ -672,7 +672,11 @@ through the fielding controllers, so either can later be a bot or the player.
   HIT BY PITCH, HIT or HOME RUN). `PitchingHud` feeds `ui/PitchingBoard.tsx`,
   the scoreboard (balls, strikes, outs, inning, K, BB, H, HR, pitch count)
   and the pitch picker. Walking off the mound between pitches puts it on
-  hold; E resumes.
+  hold; E resumes. From release until the next pitch is ready the prompt is
+  "E  Skip": Use settles the pitch or batted ball at once from its worked-out
+  result (count, scoreboard, call), clears the banner and readies the next
+  pitch. While on the mound the step always reports Use as used, so a press
+  never reaches the board, a vehicle or anything else.
 
 ## Ballpark management (`app/src/game/ballpark/management/`)
 

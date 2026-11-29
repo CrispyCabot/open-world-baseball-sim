@@ -232,11 +232,13 @@ export class PitchingPractice {
     this.rulingId++;
   }
 
-  /** held is the pitch button (left click or Pitch); moving is true while move keys are held. */
-  update(dt: number, avatar: Avatar, moving: boolean, held: boolean): BallparkStep {
+  /** held is the pitch button (left click or Pitch); interact is this frame's Use press, which skips a play out to the next pitch. */
+  update(dt: number, avatar: Avatar, interact: boolean, moving: boolean, held: boolean): BallparkStep {
     const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
     if (!this.active) return step;
     this.clock += dt;
+    if (this.phase !== 'hold') step.used = interact;
+    if (interact && this.skippable) this.skip();
     this.drawFigures(dt);
     this.updateBatted();
     if (this.phase === 'hold') {
@@ -303,7 +305,8 @@ export class PitchingPractice {
     step.view = live
       ? { from: toWorld(PLAY_VIEW_FROM), at: toWorld(this.playAt), fov: PLAY_FOV }
       : { from: toWorld(PITCHER_VIEW.from), at: toWorld(PITCHER_VIEW.at), fov: PITCHER_VIEW.fov };
-    if (this.phase === 'set') {
+    if (this.skippable) step.prompt = 'E  Skip';
+    else if (this.phase === 'set') {
       step.prompt = loading
         ? 'Steer back to your spot, let go to pitch'
         : 'Pick a pitch ({pick}) and aim with the mouse. Hold left click, steer back to your spot, let go to pitch';
@@ -474,6 +477,26 @@ export class PitchingPractice {
     this.line.batters++;
     if (out) this.count.outs++;
     this.batterDone = true;
+  }
+
+  private get skippable(): boolean {
+    return this.phase === 'pitch' || this.phase === 'live' || this.phase === 'result';
+  }
+
+  /** Settles the pitch or batted ball now from its worked-out result, clears the banner and readies the next pitch. */
+  private skip() {
+    const { pitch, decision } = this;
+    if (this.phase === 'pitch' && !this.judged && pitch && decision) {
+      this.judged = true;
+      if (decision.batted) this.contact(pitch, decision);
+      else this.callPitch(pitch, decision);
+    }
+    if (this.phase === 'live' && !this.judged && this.outcome) {
+      this.judged = true;
+      this.record(this.outcome);
+    }
+    this.rule('');
+    this.nextPitch();
   }
 
   private nextPitch() {
