@@ -11,6 +11,9 @@ const BRAKING = 20;
 const STUCK_AFTER = 1.1;
 const REVERSE_FOR = 1.0;
 const ARRIVED = 6;
+/** Metres beside the player a flanking car aims for, and how close another police car has to be before it steers clear. */
+const FLANK = 3.5;
+const ROOM = 8;
 
 function wrap(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -30,10 +33,17 @@ function cornerSpeed(turn: number): number {
 export class PoliceDriver {
   readonly control: Drive = { throttle: 0, steer: 0, handbrake: false, boost: false };
   private route: GroundPoint[] = [];
-  private sincePlan = REPLAN;
+  private sincePlan: number;
+  /** Metres of road the last plan took to the goal, for telling when it is quicker to get out and run. */
+  routeLength = 0;
   private stuck = 0;
   private reversing = 0;
   private readonly aim = new THREE.Vector2();
+
+  /** stagger, 0 to 1, spreads the first plan over the replan period so a whole force never plans in one frame. */
+  constructor(stagger = 0) {
+    this.sincePlan = REPLAN * (1 - stagger);
+  }
 
   /** Plans again on the next update, after the goal jumps somewhere new. */
   replan() {
@@ -45,7 +55,18 @@ export class PoliceDriver {
     return Math.hypot(goal.x - car.x, goal.z - car.z) < ARRIVED;
   }
 
-  update(dt: number, car: Vehicle, goal: GroundPoint, lead: GroundPoint, direct: boolean, graph: RoadGraph, others: readonly Vehicle[]) {
+  /** Brakes to a stand and waits, wheels straight. */
+  hold(car: Vehicle) {
+    const { control } = this;
+    control.steer = 0;
+    control.handbrake = false;
+    control.throttle = car.speed > 0.5 ? -1 : car.speed < -0.5 ? 1 : 0;
+    this.stuck = 0;
+    this.reversing = 0;
+  }
+
+  /** side, -1 to 1, is which side of the player a car in sight comes up on, so two cars in pursuit do not pile into each other. */
+  update(dt: number, car: Vehicle, goal: GroundPoint, lead: GroundPoint, direct: boolean, graph: RoadGraph, others: readonly Vehicle[], side = 0) {
     const { control } = this;
     control.handbrake = false;
     if (this.reversing > 0) {
@@ -57,7 +78,9 @@ export class PoliceDriver {
     this.sincePlan += dt;
     if (!direct && this.sincePlan >= REPLAN) {
       this.sincePlan = 0;
-      this.route = findRoute(graph, { x: car.x, z: car.z }, goal)?.points ?? [];
+      const route = findRoute(graph, { x: car.x, z: car.z }, goal);
+      this.route = route?.points ?? [];
+      this.routeLength = route?.length ?? 0;
     }
     const speed = car.speed;
     let target = 40;
@@ -65,6 +88,12 @@ export class PoliceDriver {
       const distance = Math.hypot(goal.x - car.x, goal.z - car.z);
       const ahead = distance < 12 ? 0 : Math.min(1.2, distance / Math.max(12, speed));
       this.aim.set(goal.x + lead.x * ahead, goal.z + lead.z * ahead);
+      const pace = Math.hypot(lead.x, lead.z);
+      if (side !== 0 && distance > 14 && pace > 3) {
+        this.aim.x -= (lead.z / pace) * side * FLANK;
+        this.aim.y += (lead.x / pace) * side * FLANK;
+      }
+      this.makeRoom(car, others);
       target = distance < 10 ? 30 : 40;
     } else target = this.follow(car, others);
 
@@ -81,6 +110,20 @@ export class PoliceDriver {
     if (this.stuck > STUCK_AFTER) {
       this.stuck = 0;
       this.reversing = REVERSE_FOR;
+    }
+  }
+
+  /** Pushes the aim away from other police cars close by, so cars going straight at the player fan out round them. */
+  private makeRoom(car: Vehicle, others: readonly Vehicle[]) {
+    for (const other of others) {
+      if (other === car || other.spec.kind !== 'police') continue;
+      const dx = car.x - other.x;
+      const dz = car.z - other.z;
+      const apart = Math.hypot(dx, dz);
+      if (apart < 0.1 || apart > ROOM) continue;
+      const push = ((ROOM - apart) / apart) * 0.9;
+      this.aim.x += dx * push;
+      this.aim.y += dz * push;
     }
   }
 

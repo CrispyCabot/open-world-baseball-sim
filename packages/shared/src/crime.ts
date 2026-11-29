@@ -10,7 +10,7 @@ export const WANTED_LEVELS = 5;
 export const WANTED_THRESHOLDS = [1, 2_500, 15_000, 50_000, 150_000] as const;
 
 /** Officers out on the street at each wanted level, from no stars up; each drives a police car of their own. */
-export const OFFICERS_BY_LEVEL = [0, 1, 2, 3, 4, 6] as const;
+export const OFFICERS_BY_LEVEL = [0, 1, 2, 4, 6, 8] as const;
 
 /** Bail as a share of the money in hand (store cash not counted) at each wanted level, from no stars up. */
 export const BAIL_SHARES = [0, 0.2, 0.3, 0.4, 0.5, 0.6] as const;
@@ -25,6 +25,12 @@ export const SKETCHY_SHOP = {
 
 /** What the contact at a getaway spot pays for a stolen car handed over there, as a share of its value: half the Sketchy Shop's. */
 export const GETAWAY_CAR_SHARE = SKETCHY_SHOP.carShare / 2;
+
+/** A jewelry store's alarm: what is taken there counts this many times over, and the first piece sets the wanted level to at least minimumLevel stars. */
+export const JEWELRY_ALARM = {
+  heatMultiplier: 2,
+  minimumLevel: 3,
+} as const;
 
 /** Heat added by every shot that hits an officer or a police car. */
 export const SHOT_HEAT = 4_000;

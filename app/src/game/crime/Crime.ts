@@ -1,9 +1,12 @@
 import {
   GETAWAY_CAR_SHARE,
+  JEWELRY_ALARM,
   SHOT_HEAT,
   SKETCHY_SHOP,
   STOLEN_VEHICLE_VALUES,
+  STORE_ITEMS,
   STREET_VEHICLES,
+  WANTED_THRESHOLDS,
   bailFor,
   cooledHeat,
   formatMoney,
@@ -15,6 +18,7 @@ import {
 } from '@owbs/shared';
 import * as THREE from 'three';
 import { audio } from '../audio/audio.js';
+import type { LoopHandle } from '../audio/LoopHandle.js';
 import { bake } from '../bake.js';
 import type { BuildingRecord } from '../buildings/BuildingRecord.js';
 import { hashString } from '../buildings/hash.js';
@@ -58,6 +62,10 @@ const TOW_DISTANCE = 140;
 const STATION_PIN = '#3b6fe0';
 const SHOP_PIN = '#8e5bc8';
 const GETAWAY_PIN = '#5fb83f';
+const JEWELRY = new Set(STORE_ITEMS.jewelry.map((item) => item.id));
+/** Metres a second a car with shredded tyres loses each second over the speed it can still make. */
+const FLAT_DRAG = 14;
+const SPIKED_GRIP = 0.35;
 
 function stars(level: number): string {
   return `${level} star${level === 1 ? '' : 's'}`;
@@ -72,6 +80,8 @@ interface Whereabouts {
   vehicle: Vehicle | null;
   /** The owned home the player is inside, or null. */
   home: string | null;
+  /** True inside any building, where the helicopter cannot see. */
+  indoors: boolean;
 }
 
 /**
@@ -111,6 +121,12 @@ export class Crime {
   private watched: string | null = null;
   private wasHome: string | null = null;
   private tasing = -1;
+  /** Seconds the jewelry store alarm still rings, and where. */
+  private alarm = 0;
+  private alarmSound: LoopHandle | null = null;
+  private readonly here: GroundPoint = { x: 0, z: 0 };
+  /** Cars that ran over a spike strip, with their damage then: a repair since fixes the tyres too. */
+  private readonly flats = new WeakMap<Vehicle, number>();
   private graph: RoadGraph;
   private readonly world: PoliceWorld;
 
@@ -136,6 +152,9 @@ export class Crime {
       clear: (ax, az, bx, bz) => clearLine(grid, ax, az, bx, bz),
       get sight() {
         return self.night ? POLICE.nightSight : POLICE.sight;
+      },
+      get night() {
+        return self.night;
       },
       get graph() {
         return self.graph;
@@ -203,12 +222,35 @@ export class Crime {
     if (this.level > before) this.announce(`Wanted: ${stars(this.level)}. ${officersFor(this.level) === 1 ? 'An officer is' : `${officersFor(this.level)} officers are`} on the way`);
   }
 
-  /** Something taken off a store shelf: it goes in the pockets and its shelf price goes on the heat. */
+  /** Something taken off a store shelf: it goes in the pockets and its shelf price goes on the heat, more for jewelry. */
   shoplift(item: LootItem) {
     if (this.jail) return;
     this.loot.push({ ...item });
     this.announce(`Stole the ${item.name.toLowerCase()}`);
-    this.commit(item.value);
+    if (JEWELRY.has(item.id)) this.raiseAlarm(item.value);
+    else this.commit(item.value);
+  }
+
+  /** A jewelry store's alarm: the piece counts several times over, the wanted level jumps and nearby patrols answer at once. */
+  private raiseAlarm(value: number) {
+    const heat = value * JEWELRY_ALARM.heatMultiplier;
+    const floor = WANTED_THRESHOLDS[JEWELRY_ALARM.minimumLevel - 1] ?? 0;
+    this.commit(Math.max(heat, floor - this.heat));
+    this.tip = Math.max(this.tip, POLICE.alarm.tipSeconds);
+    if (this.alarm <= 0) {
+      this.announce('The alarm is going off. Police are on their way');
+      this.police?.call(officersFor(this.level), this.here.x, this.here.z, this.level);
+      this.police?.rush(POLICE.alarm.units, this.here, this.world);
+      this.alarmSound?.stop();
+      this.alarmSound = audio.loop('pursuit.alarm', { at: { x: this.here.x, z: this.here.z } });
+    }
+    this.alarm = POLICE.alarm.rings;
+  }
+
+  private silenceAlarm() {
+    this.alarm = 0;
+    this.alarmSound?.stop(0.6);
+    this.alarmSound = null;
   }
 
   /** A car taken from a showroom or out of traffic: it is the player's to drive and sell, and its value goes on the heat. */
@@ -227,6 +269,12 @@ export class Crime {
   /** Steps the police; returns true the moment a tased player is arrested. */
   update(dt: number, me: Whereabouts): boolean {
     this.gun.update(dt);
+    this.here.x = me.x;
+    this.here.z = me.z;
+    if (this.alarm > 0) {
+      this.alarm -= dt;
+      if (this.alarm <= 0) this.silenceAlarm();
+    }
     const police = this.police;
     if (!police || this.jail) return false;
     if (this.tasing >= 0) {
@@ -246,15 +294,16 @@ export class Crime {
     this.wasHome = me.home;
     this.coolOff(dt, me.x, me.z);
     this.showGetaway(me.x, me.z);
-    if (this.level > 0) police.call(officersFor(this.level), me.x, me.z);
+    if (this.level > 0) police.call(officersFor(this.level), me.x, me.z, this.level);
     if (police.active) {
-      const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live };
+      const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live, hidden: me.indoors || me.home !== null };
       if (police.update(dt, target, this.search(), this.world) && !me.vehicle) {
         this.tasing = 0;
         audio.play('police.taser');
         this.announce('Tased!');
       }
     }
+    if (me.vehicle) this.tyres(dt, me.vehicle, police);
     for (const [vehicle] of this.loose) {
       if (vehicle === me.vehicle || Math.hypot(vehicle.x - me.x, vehicle.z - me.z) < TOW_DISTANCE) continue;
       this.loose.delete(vehicle);
@@ -264,8 +313,34 @@ export class Crime {
     return false;
   }
 
+  /** Spike strips shred the tyres: a hit, a slide and a lower top speed until the car is repaired. */
+  private tyres(dt: number, vehicle: Vehicle, police: Police) {
+    const strip = police.spikes(vehicle);
+    if (strip) {
+      vehicle.damage = Math.max(vehicle.damage, Math.min(95, vehicle.damage + POLICE.roadblock.spikeDamage));
+      vehicle.traction = Math.min(vehicle.traction, SPIKED_GRIP);
+      this.flats.set(vehicle, vehicle.damage);
+      audio.play('pursuit.spikes', { at: strip });
+      this.announce('Spike strip! Your tyres are shredded');
+    }
+    const spiked = this.flats.get(vehicle);
+    if (spiked === undefined) return;
+    if (vehicle.damage < spiked - 1) {
+      this.flats.delete(vehicle);
+      return;
+    }
+    const cap = vehicle.spec.maxSpeed * POLICE.roadblock.flatSpeed;
+    if (vehicle.speed > cap) vehicle.speed = Math.max(cap, vehicle.speed - FLAT_DRAG * dt);
+  }
+
+  /** Seconds out of sight before the police lose the player, longer at high wanted levels. */
+  private get loseAfter(): number {
+    const steps = POLICE.loseAfter;
+    return steps[Math.min(steps.length, Math.max(1, this.level)) - 1] ?? 30;
+  }
+
   private get lost(): boolean {
-    return this.tip <= 0 && this.sinceKnown >= POLICE.loseAfter;
+    return this.tip <= 0 && this.sinceKnown >= this.loseAfter;
   }
 
   private get coolSeconds(): number {
@@ -325,7 +400,7 @@ export class Crime {
     const seen = this.police?.seeing || this.tip > 0;
     if (seen) return { level, state: 'spotted', lieLow: 0, coolIn: 0 };
     if (this.lost) return { level, state: 'cooling', lieLow: 0, coolIn: Math.max(1, Math.ceil(this.coolSeconds - this.cooling)) };
-    return { level, state: this.watched ? 'watched' : 'searching', lieLow: Math.ceil(POLICE.loseAfter - this.sinceKnown), coolIn: 0 };
+    return { level, state: this.watched ? 'watched' : 'searching', lieLow: Math.ceil(this.loseAfter - this.sinceKnown), coolIn: 0 };
   }
 
   /** Fires the gun from the player along a ground direction; a hit knocks an officer down or damages their car. */
@@ -367,6 +442,7 @@ export class Crime {
   }
 
   private clearHeat() {
+    this.silenceAlarm();
     this.heat = 0;
     this.tip = 0;
     this.sinceSeen = Infinity;
@@ -470,7 +546,7 @@ export class Crime {
     if (this.watched) return 'The police saw you come in here. Get out and lose them before you call';
     if (this.police?.seeing) return 'An officer can see you. Lose them first';
     if (this.tip > 0) return 'Witnesses are still telling the police where you are. Lie low first';
-    if (!this.lost) return `Lie low a little longer: ${Math.ceil(POLICE.loseAfter - this.sinceKnown)} more seconds out of sight`;
+    if (!this.lost) return `Lie low a little longer: ${Math.ceil(this.loseAfter - this.sinceKnown)} more seconds out of sight`;
     return '';
   }
 

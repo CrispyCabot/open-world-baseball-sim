@@ -10,6 +10,7 @@ export interface PoliceWorld {
   clear(ax: number, az: number, bx: number, bz: number): boolean;
   /** Metres an officer can see across right now, shorter at night. */
   sight: number;
+  night: boolean;
   graph: RoadGraph;
   /** Every other vehicle on the road, for passing. */
   traffic: readonly Vehicle[];
