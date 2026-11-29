@@ -1,0 +1,57 @@
+import type { RouteProgress } from '../navigation/RouteProgress.js';
+
+export const ROUTE_COLOUR = '#b77bff';
+const ROUTE_CASING = '#2a1747';
+
+/** Strokes the route still ahead in whatever units ctx is in: solid along the road, dashed on and off it. */
+export function traceRoute(ctx: CanvasRenderingContext2D, route: RouteProgress, width: number) {
+  const { ahead, roadFrom, roadTo } = route;
+  if (ahead.length < 2) return;
+  const piece = (from: number, to: number) => {
+    ctx.beginPath();
+    for (let n = from; n <= to; n++) {
+      const point = ahead[n];
+      if (point) ctx.lineTo(point.x, point.z);
+    }
+    ctx.stroke();
+  };
+  const last = ahead.length - 1;
+  const legs: [number, number, boolean][] = roadTo > roadFrom ? [[0, roadFrom, false], [roadFrom, roadTo, true], [roadTo, last, false]] : [[0, last, false]];
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [from, to, road] of legs) {
+    if (to <= from) continue;
+    ctx.setLineDash(road ? [] : [width * 1.2, width * 1.1]);
+    if (road) {
+      ctx.strokeStyle = ROUTE_CASING;
+      ctx.lineWidth = width * 1.6;
+      piece(from, to);
+    }
+    ctx.strokeStyle = ROUTE_COLOUR;
+    ctx.lineWidth = road ? width : width * 0.7;
+    piece(from, to);
+  }
+  ctx.restore();
+}
+
+/** A map pin in pixels with its point at the origin. */
+export function drawPin(ctx: CanvasRenderingContext2D, size: number) {
+  ctx.save();
+  ctx.fillStyle = ROUTE_COLOUR;
+  ctx.strokeStyle = '#151614';
+  ctx.lineWidth = Math.max(1.5, size * 0.16);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-size * 0.25, -size * 0.7, -size, -size * 1.1, -size, -size * 1.7);
+  ctx.arc(0, -size * 1.7, size, Math.PI, 0);
+  ctx.bezierCurveTo(size, -size * 1.1, size * 0.25, -size * 0.7, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(0, -size * 1.7, size * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}

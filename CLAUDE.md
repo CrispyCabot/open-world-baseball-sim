@@ -49,7 +49,7 @@ every style (`--cw-` variables), and `preview.svg` is the portfolio card image.
 - Touch is multi-touch: the move stick and the look layer (a full-screen div
   under the controls) each track their own pointer id with pointer capture,
   so steering, looking and pressing buttons all work at once. Every in-game
-  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Night and Pause chips and
+  button (Run, Crouch, Use, Jump, Dive, Brake, Swing, Throw, the Map, Minimap, Night and Pause chips and
   the board options) acts on `pointerdown`, never `onClick`: mobile browsers
   drop the click of a tap made while another finger is down. Hold buttons
   (Swing, Throw, Brake, Boost) set their flag on down and clear it on up or cancel;
@@ -79,7 +79,7 @@ Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
 everything back to play: the pause menu (any tab), Ballpark Management, the
-board (both screens, through `Game.closeBoard`) and the sign-in screen. On
+city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - The browser eats Esc while the pointer is locked and unlocks instead, so an
@@ -335,7 +335,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `redraw` repaints it after a tier change) at 3 px a metre out to 12 m past
   the wall (about 1570 px square), then each frame crops it into a round
   map that turns with the camera, with vehicles, the player's arrow and N, E,
-  S and W round the rim. M or the Map chip hides it.
+  S and W round the rim. M or the Minimap chip hides it. `paintCity` is that
+  drawing in world metres onto any transform, shared with the city map, and
+  `layout` (`CityLayout`: the tall building boxes, the absorbed lots and a
+  `revision` that bumps on every `redraw`) is what both maps and the road
+  graph are built from. While a destination is set it also strokes the route
+  ahead and pins the destination, pulled in to the rim when it is out of range.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
@@ -380,9 +385,18 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     wall's own colour (the cap colour glowing for a `capGlow` tier), each digit
     a quad whose edges sit on the wall line, built in `buildFence`, so it is
     rebuilt with the field on every tier change. It adds no collider.
-    `FieldLook.infield` is `grass` for College, Minor and Major
+    `FieldLook.infield` is `grass` for College, Minor, Major and Space
     Leagues (dirt only on the base paths, cut-outs and mound) and `dirt`
-    for the rest.
+    for the rest; Space adds `edgeGlow`, a glowing line round each cut-out and
+    the mound and down both edges of every base path.
+  - Foul poles (`foulPoles.ts`, `FieldLook.pole`, a `FoulPoleStyle`): each
+    pole stands centred on its foul line, pushed out along the line just far
+    enough to clear the wall (`clearance` tests a circle round it against
+    `fenceReach`), so it follows every `FieldShape`. They grow from a bare 12 m
+    pole (Sandlot) to painted, screen-finned (fin on the fair side, above the
+    fence, facing home), a 25 m pole with a lit lamp top (Major) and a glowing
+    29 m pole with bands and a beacon (Space). Each gets a player collider;
+    ball flight never reads them, so fair, foul and home runs are unchanged.
   - `Ballpark.ts`: the bat (on a rack, carried in the right hand, or set
     down wherever E is pressed). Before dugouts the rack is the field's own by
     home; with dugouts `setRacks` takes each dugout's rack (`BatRack`), one bat
@@ -480,8 +494,8 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     run also fires `Fireworks.ts` over the fence and a banner.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
   lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
-  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, N day or night. `dive` has a
-  zod default so controls saved before it existed still parse. Fixed: digits pick on the
+  E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
+  zod defaults so controls saved before them still parse. Fixed: digits pick on the
   board, left click swings, the mouse aims the bat while batting, wheel zooms,
   Esc pauses or closes the open screen. Touch has a move stick, drag-to-look, Run and Crouch toggles,
   Use, Jump and Dive wherever they work (`GameStatus.leaps`, see On foot), a held Brake while
@@ -521,6 +535,65 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   context here and returns it, instead of discarding presses itself.
 - `LEAP_HINT` (`{jump} to jump, {dive} to dive`) is the wording every prompt
   uses; the page fills in the bound keys, or Jump and Dive on touch.
+
+## City map and navigation (`app/src/game/worldmap/`, `app/src/game/navigation/`)
+
+- The map key (`map`, G) or the Map chip opens `ui/WorldMapScreen.tsx`: App
+  mode `map`, which pauses the game, releases the pointer lock and calls
+  `Game.setMapOpen`, so `controlContext()` reads `menu` and the paused world
+  is not drawn under it (only the 2D canvas draws while it is open). The same
+  key, Esc (through `escapeRef`, like Ballpark Management) or Close goes back
+  to play and relocks; a refused lock falls back to Click to resume. The key
+  is handled in App's capture `keydown` listener, since `Input` is off while
+  the map is open, and the Click to resume key listener skips it.
+- The screen reads `Game.mapLayout()` once and `Game.mapState()`
+  (`WorldMapState`: player, the driven vehicle's rects, points, destination,
+  route progress, metres left) on open and after each change, and redraws on
+  demand from `drawWorldMap` (vectors every frame: `paintCity`, the route,
+  the vehicle, then icons, labels, the pin and the player's arrow at fixed
+  pixel sizes), so it is sharp at any zoom. Drag pans, wheel or pinch zooms
+  about the pointer (from the whole city fitting the screen to 16 px a
+  metre), + and - zoom about the centre, Recenter goes back to the player. A
+  tap (under 6 px and 450 ms) on the pin clears the waypoint, on an icon sets
+  it there with the place's name, elsewhere sets a plain Waypoint inside the
+  wall. Legend toggles each kind on and off for this opening.
+- Points of interest are data: `POI_KINDS` (`poiKinds.ts`) holds each kind's
+  legend name, colour, icon (an SVG path in a 24 box, filled even-odd) and the
+  zoom at which its icon and label show. `Game.mapPoints()` gathers
+  `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
+  board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
+  at its sale sign, for sale or owned, and the weight room, batting cages and
+  executive offices once built). A new kind of place is one entry in
+  `POI_KINDS` and the points that use it; `owned` adds a green badge.
+- `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
+  (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
+  `radius` and `exact`): `setDestination` replaces any destination and plans
+  from where the player was last seen, `clear`, `onArrive(listener)` returns
+  an unsubscribe, `route` (`Route`: the start, the road points at each turn,
+  the destination, with `roadStart` and `roadEnd` marking the off-road legs)
+  and `progress` (`RouteProgress`: the part ahead from the player's spot on it,
+  where its road part starts and ends, and the metres already behind).
+  `Game` calls `update` every frame with the player or the driven vehicle: it
+  arrives within 8 m on foot or 16 m driving of the destination or, unless
+  `exact`, of the road point nearest it, clears itself and calls every
+  listener (App shows "Arrived at ..."); more than 16 m off the route plans
+  again (at most every 0.6 s). `Game.setWaypoint` and `clearWaypoint` are the
+  map's own destination; nothing of it is saved.
+- `roads.ts`: `buildRoadGraph(blocked)` makes a node at every crossing of the
+  road grid (`ROAD_INDICES` both ways, 100) and an edge along each road
+  between neighbours unless it runs through the ballpark lot or a blocked
+  area; `Game.syncRoads` passes the minimap layout's lots whenever its
+  `revision` changes, so the roads a tier absorbs close. `nearestOnRoad`
+  projects a spot onto the nearest open road. `findRoute` runs Dijkstra over
+  (intersection, heading) states with 14 m for a turn and 60 m for a U-turn,
+  so of equal routes the one with fewer turns wins, then keeps only the
+  corners.
+- `RouteGuide` draws it in the world: flat chevrons every 6 m along the road
+  part of the route for 200 m ahead (one `InstancedMesh`, fixed in the world
+  and rebuilt only when `Navigation.revision` changes) and a tall see-through
+  violet beam over the destination with fog off. The route is violet
+  (`ROUTE_COLOUR`, `worldmap/marks.ts`, which also draws the route line and the
+  pin) on every map. The HUD shows the destination and the metres left.
 
 ## Fielding (`app/src/game/ballpark/fielding/`)
 
@@ -782,8 +855,19 @@ through the fielding controllers, so either can later be a bot or the player.
   offices stand past the right-centre fence. Every structure sits in foul
   territory or past the fence, clear of the board, bat rack, entrance and the
   fielding drill spots.
-- Dugouts are walk-in: a floor, back and end walls, a roof, a bench and a
-  front rail over the middle half, so the outer quarters are open.
+- Dugouts (`dugouts.ts`) are walk-in: a floor, back and end walls, a roof, a
+  bench and a front rail over the middle half, so the outer quarters are open.
+  `TierLook.dugout` is measured for a 90 ft base path and its centre and
+  stand-off scale with `INFIELD_SCALE`, read at build time. The colliders and the
+  rack spot are the same at every tier; the look comes
+  from `TierLook.dugoutStyle` (`DugoutStyle`): chain-link on posts with a
+  sheet roof and a plank bench (Sandlot), block walls with a pipe rail and a
+  painted HOME (first base side) or VISITORS sign (High School), padded rails
+  over a kick wall, cushioned benches, steps with a painted edge, helmet
+  cubbies and spare bats in the rack (College, Minor), a lit sign and light
+  bars (Major), and a white dugout with a sloped canopy, a glass shield, pod
+  seats, glow strips and a hologram sign (Space). Spare bats are decoration
+  posed at the rack's lean; only the rack's own bat can be picked up.
 - Lights: the scene always holds 4 spot lights (intensity 0 when off), so the
   shader's light count never changes; `applyLights` aims them from the two
   nearest and two farthest towers. Lamp heads use an emissive material and

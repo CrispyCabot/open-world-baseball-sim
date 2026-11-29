@@ -4,7 +4,6 @@ import { haloTexture, signTexture } from './canvases.js';
 import type { FacilityStyle } from './FacilityStyle.js';
 import type { LightRig } from './LightRig.js';
 import type { ParkBuilder } from './ParkBuilder.js';
-import type { BatRack } from '../BatRack.js';
 import { CENTRE_FIELD } from '../field.js';
 import type { OfficeRoom } from './OfficeRoom.js';
 import { CAGE_DOOR, buildBench, buildTreadmill, cageSpots, weightRoomSpots } from '../../training/equipment.js';
@@ -70,59 +69,6 @@ export function buildLights(b: ParkBuilder, tier: StadiumTier, on: boolean): Lig
   b.face(signTexture('LIGHTS', style.trim, '#f4f1e8', style.font), 0, 2, 0.16, 0.8, 0.2, panel);
   b.solid(x - 0.45, x + 0.45, 0, 1.8, z - 0.25, z + 0.25);
   return rig;
-}
-
-const DUGOUT_HEIGHT = 2.6;
-const DUGOUT_FLOOR = 0.15;
-
-/** Walk-in dugouts with an open front onto the field, a raised floor, a bench, a roof and a bat rack; returns the racks. */
-export function buildDugouts(b: ParkBuilder, tier: StadiumTier): BatRack[] {
-  const { facilities: style, dugout, palette } = TIER_LOOKS[tier];
-  const length = dugout.to - dugout.from;
-  const depth = dugout.depth;
-  const along = (dugout.from + dugout.to) / 2;
-  const out = dugout.out + depth / 2;
-  const wall = b.paint(style.wall);
-  const roof = b.paint(style.roof, 0.6);
-  const trim = b.paint(style.trim, 0.6);
-  const bench = b.paint(style.frame, 0.6, 0.3);
-  const wood = b.paint('#8a5a35', 0.8);
-  const floor = b.paint(palette.concrete);
-  const half = length / 2;
-  const back = -depth / 2;
-  const racks: BatRack[] = [];
-  for (const side of [-1, 1]) {
-    const x = side * Math.SQRT1_2 * (along + out);
-    const z = Math.SQRT1_2 * (along - out);
-    const frame = b.frame(x, z, -side * (Math.PI / 4));
-    b.box(floor, 0, DUGOUT_FLOOR / 2, 0, length, DUGOUT_FLOOR, depth, 0, frame);
-    b.solidIn(frame, -half + 0.25, half - 0.25, 0, DUGOUT_FLOOR, back + 0.25, -back);
-    b.box(wall, 0, DUGOUT_HEIGHT / 2, back + 0.12, length, DUGOUT_HEIGHT, 0.25, 0, frame);
-    b.solidIn(frame, -half, half, 0, DUGOUT_HEIGHT, back, back + 0.25);
-    for (const end of [-1, 1]) {
-      b.box(wall, end * (half - 0.12), DUGOUT_HEIGHT / 2, 0, 0.25, DUGOUT_HEIGHT, depth, 0, frame);
-      b.solidIn(frame, end * half - 0.25, end * half, 0, DUGOUT_HEIGHT, back, -back);
-    }
-    b.box(roof, 0, DUGOUT_HEIGHT + 0.12, 0.15, length + 0.4, 0.25, depth + 0.6, 0, frame);
-    b.solidIn(frame, -half, half, DUGOUT_HEIGHT, DUGOUT_HEIGHT + 0.25, back, -back + 0.3);
-    b.box(style.glow ? b.glow(style.glow) : trim, 0, DUGOUT_HEIGHT + 0.04, -back + 0.46, length + 0.4, 0.14, 0.06, 0, frame, false);
-    const seat = DUGOUT_FLOOR + 0.42;
-    b.box(bench, 1.2, seat - 0.05, back + 0.55, length - 3.4, 0.1, 0.5, 0, frame);
-    b.solidIn(frame, -half + 2.9, half - 0.5, 0, seat, back + 0.3, back + 0.8);
-    const railHalf = length / 4;
-    b.box(trim, 0, DUGOUT_FLOOR + 0.95, -back - 0.1, railHalf * 2, 0.08, 0.08, 0, frame);
-    for (const post of [-railHalf, 0, railHalf]) b.box(trim, post, DUGOUT_FLOOR + 0.48, -back - 0.1, 0.08, 0.95, 0.08, 0, frame);
-    b.solidIn(frame, -railHalf, railHalf, 0, DUGOUT_FLOOR + 1, -back - 0.15, -back - 0.05);
-    const rackX = -half + 1.2;
-    const rackZ = back + 0.55;
-    b.box(wood, rackX, DUGOUT_FLOOR + 0.04, rackZ, 1, 0.08, 0.35, 0, frame);
-    b.box(wood, rackX, DUGOUT_FLOOR + 0.95, rackZ - 0.12, 1, 0.1, 0.12, 0, frame);
-    for (const leg of [-0.45, 0.45]) b.box(wood, rackX + leg, DUGOUT_FLOOR + 0.5, rackZ - 0.12, 0.08, 1, 0.08, 0, frame);
-    b.solidIn(frame, rackX - 0.5, rackX + 0.5, 0, DUGOUT_FLOOR + 1, rackZ - 0.2, rackZ + 0.18);
-    frame.updateMatrix();
-    racks.push({ at: new THREE.Vector3(rackX, DUGOUT_FLOOR + 0.08, rackZ + 0.05).applyMatrix4(frame.matrix), heading: frame.rotation.y });
-  }
-  return racks;
 }
 
 const ROOM_WALL = 0.25;
