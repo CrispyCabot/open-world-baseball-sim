@@ -13,7 +13,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
     title: 'The practice game',
     group: 'Ballpark',
     summary: `A ${INNINGS} inning game against a team of bots, playing any position but catcher.`,
-    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'dugout', 'catcher'],
+    keywords: ['game', 'practice game', 'innings', 'position', 'team', 'score', 'bots', 'baserunning', 'play entire game', 'scoreboard', 'dugout', 'catcher', 'catch circle', 'power meter'],
     sections: [
       {
         title: 'Starting a game',
@@ -30,7 +30,8 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
         blocks: [
           list(
             'Your team is the home team, and the visitors bat first.',
-            'You take every one of your own at-bats, with the stance and swing of batting practice against a bot pitcher at your batting difficulty. After contact a bot runs the bases for you.',
+            'You take every one of your own at-bats exactly as in batting practice, against a bot pitcher at your batting difficulty: the bat over the strike zone to aim, the power meter beside it, the pitch marker, and the swing panel with your timing after each swing. After contact a bot runs the bases for you.',
+            'In the field, a fly ball shows the same catch circle where it will come down as fly ball practice, sized and timed by your fly ball difficulty: be in it, or in the ball\'s way, to catch it.',
             'As the pitcher you throw every pitch, with the controls of pitching practice at your pitching difficulty, then field the ball if it comes to you.',
             'With Play entire game on, every pitch is played live and you field every ball. Off, the rest of the game is simulated a plate appearance at a time, with each call shown, until a ball comes your way; that play is then replayed live.',
             'While you bat, the visitors\' catcher is hidden so it never blocks your view of the pitch; it still catches every pitch and shows again once you run or field.',

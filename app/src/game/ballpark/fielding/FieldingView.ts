@@ -6,6 +6,7 @@ import { createBat } from '../bat.js';
 import type { BatPose } from '../BatPose.js';
 import { HOME, PITCHER, STANCE } from '../field.js';
 import { BALL_RADIUS } from '../flight.js';
+import { CatchCircle } from './CatchCircle.js';
 import { alongBases } from './diamond.js';
 import { THROW_TIME } from './FieldingPlay.js';
 import type { FielderState } from './FielderState.js';
@@ -20,7 +21,6 @@ const RUNNERS: AvatarLook[] = [
   { skin: '#b07a52', shirt: '#2c4a7a', pants: '#d9d4c7', shoes: '#1d1f22', hair: '#2a1d14' },
   { skin: '#5e3b27', shirt: '#2c4a7a', pants: '#d9d4c7', shoes: '#1d1f22', hair: '#111111' },
 ];
-const ZONE_EDGE = 0.06;
 
 export function diveAmount(play: PlayState, fielder: FielderState): number {
   return leapDive(fielder, play.clock);
@@ -46,9 +46,7 @@ export class FieldingView {
   private readonly runners = RUNNERS.map((look) => new Avatar(look));
   private readonly bat = createBat();
   private readonly ball: THREE.Mesh;
-  private readonly zone = new THREE.Group();
-  private readonly zoneMaterial = new THREE.MeshBasicMaterial({ color: '#f2c14e', fog: false, side: THREE.DoubleSide });
-  private zoneRadius = -1;
+  readonly circle = new CatchCircle();
   private readonly sight = new ThrowSight();
   private readonly last = new Map<Avatar, THREE.Vector3>();
   private readonly scratch = new THREE.Vector3();
@@ -60,7 +58,7 @@ export class FieldingView {
     this.pitcher.root.rotation.y = Math.PI;
     this.runners[0]?.grip.add(this.bat);
 
-    this.group.add(this.pitcher.root, ...this.runners.map((runner) => runner.root), this.ball, this.zone, this.sight.group);
+    this.group.add(this.pitcher.root, ...this.runners.map((runner) => runner.root), this.ball, this.circle.group, this.sight.group);
     this.group.visible = false;
     this.clear();
   }
@@ -92,28 +90,13 @@ export class FieldingView {
     this.bat.rotation.set(0, 0, 0);
     this.group.add(this.ball);
     this.ball.visible = false;
-    this.zone.visible = false;
+    this.circle.update(null);
     this.sight.clear();
     this.last.clear();
   }
 
   pitcherPose(t: number | null) {
     this.pitcher.throwing(t);
-  }
-
-  /** The catch circle on the ground: an outline that thickens into a solid disc as it shrinks toward the ball's size. */
-  showZone(at: THREE.Vector3 | null, radius = 1) {
-    this.zone.visible = at !== null;
-    if (!at) return;
-    this.zone.position.set(at.x, 0.04, at.z);
-    if (radius === this.zoneRadius) return;
-    this.zoneRadius = radius;
-    for (const child of [...this.zone.children]) {
-      this.zone.remove(child);
-      if (child instanceof THREE.Mesh) child.geometry.dispose();
-    }
-    const inner = Math.max(0, radius - Math.max(ZONE_EDGE, radius * 0.12));
-    this.zone.add(new THREE.Mesh(new THREE.RingGeometry(inner, radius, 48).rotateX(-Math.PI / 2), this.zoneMaterial));
   }
 
   showSight(from: THREE.Vector3 | null, at: THREE.Vector3, power: number | null) {
