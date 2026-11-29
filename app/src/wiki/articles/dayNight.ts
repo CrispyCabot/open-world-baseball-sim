@@ -15,7 +15,7 @@ export function dayNightArticle({ controls, touch, mode }: WikiContext): WikiArt
     title: 'Day, night and the time accelerator',
     group: 'City',
     summary: 'The game clock, sunrise and sunset, the Day or Night toggle and speeding time up.',
-    keywords: ['day', 'night', 'time', 'clock', 'sunrise', 'sunset', 'moon', 'dark', 'lights', 'accelerator', 'speed up time', 'fast forward'],
+    keywords: ['day', 'night', 'time', 'clock', 'sunrise', 'sunset', 'moon', 'dark', 'lights', 'headlights', 'indoors', 'accelerator', 'speed up time', 'fast forward'],
     sections: [
       {
         title: 'The game clock',
@@ -24,6 +24,8 @@ export function dayNightArticle({ controls, touch, mode }: WikiContext): WikiArt
           list(
             `The sun rises in the east at ${formatTime(SUNRISE)} and sets in the west at ${formatTime(SUNSET)}, with a glow round it at either end of the day.`,
             'By night the moon lights the city, and windows, street lamps and vehicle head and tail lights come on as it gets dark.',
+            'Inside a building (a store, a home, the mechanic, the dealership, the gym, the hall of fame, the weight room or the executive offices) the room has its own light, so you, the walls and everything inside stay lit at night as well as they are by day.',
+            `Your own vehicle's headlights come on when you get in after dark${touch ? '; the Lights button' : ` and ${keyFor(controls, 'headlights')}`} switches them. See Driving.`,
             `The ballpark's ${FACILITY_NAMES.lights.toLowerCase()} have their own switch; ${FACILITY_NAMES.autoLights} turns them on at dusk and off at dawn.`,
           ),
         ],
@@ -45,6 +47,6 @@ export function dayNightArticle({ controls, touch, mode }: WikiContext): WikiArt
         ],
       },
     ],
-    related: ['game-modes', 'management', 'city', 'homes'],
+    related: ['game-modes', 'management', 'city', 'homes', 'driving'],
   };
 }

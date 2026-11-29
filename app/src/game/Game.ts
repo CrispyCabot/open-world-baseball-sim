@@ -29,7 +29,7 @@ import type { ManagementAction } from './ballpark/management/ManagementAction.js
 import type { ManagementView } from './ballpark/management/ManagementView.js';
 import type { PlotSale } from './ballpark/management/PlotSale.js';
 import { CameraRig } from './CameraRig.js';
-import { City } from './City.js';
+import { CityHost } from './CityHost.js';
 import { ColliderGrid } from './ColliderGrid.js';
 import { Crashes } from './crash/Crashes.js';
 import { disposeTree } from './dispose.js';
@@ -55,6 +55,7 @@ import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
 import type { Drive } from './vehicles/Drive.js';
 import { Fleet } from './vehicles/Fleet.js';
+import { Headlights } from './vehicles/Headlights.js';
 import { rearReach } from './vehicles/kinds.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
 import { Downtown } from './stores/Downtown.js';
@@ -87,7 +88,7 @@ function round(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-export class Game {
+export class Game extends CityHost {
   readonly input: Input;
   /** Game time of day. The time accelerator speeds only this, never physics or practice timers. */
   readonly clock = new GameClock();
@@ -121,9 +122,8 @@ export class Game {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 900);
   private readonly rig = new CameraRig(this.camera);
-  private readonly city = new City();
   private readonly traffic = new Traffic();
-  private readonly fleet = new Fleet();
+  private readonly fleet = new Fleet(this.city.design.fleetSeed);
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
@@ -149,6 +149,8 @@ export class Game {
   private readonly player: Player;
   private readonly ride = new Ride();
   private readonly daylight = new Daylight(this.city, this.crashes);
+  private readonly headlights = new Headlights();
+  private readonly shelterAt = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
   private readonly frameClock = new THREE.Clock();
   private frame = 0;
@@ -162,6 +164,7 @@ export class Game {
     private readonly container: HTMLElement,
     options: GameOptions,
   ) {
+    super(options);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -179,6 +182,11 @@ export class Game {
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
+    this.stadium.occupants = (plot) => this.downtown.ownedOn(plot);
+    this.stadium.onGrow = (plots) => {
+      this.downtown.clearPlots(plots);
+      this.minimap.pins = this.downtown.pins();
+    };
     this.clock.listen((gameDt, clock) => this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day));
     this.downtown.ledger.onSale = (sale) => {
       for (const listener of this.saleListeners) listener(sale);
@@ -199,11 +207,12 @@ export class Game {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group);
     this.avatar.root.add(this.downtown.pizzaBox);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
     if (options.snapshot) this.restore(options.snapshot);
     this.downtown.placeSpecialCars();
+    this.downtown.clearDriveways();
     this.applyTime();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -245,6 +254,7 @@ export class Game {
     return {
       version: SNAPSHOT_VERSION,
       mode: economy.mode,
+      citySeed: this.city.design.seed,
       money: economy.money,
       owned: [...economy.owned],
       specialCars: [...economy.cars],
@@ -343,6 +353,16 @@ export class Game {
   setNight(night: boolean) {
     this.clock.jumpTo(night ? NIGHTFALL : DAYBREAK);
     this.applyTime();
+  }
+
+  /** The driven vehicle's headlights, and the rooms' light in place of the sky while the player is inside. */
+  private lightUp(dt: number) {
+    const toggle = this.input.takeHeadlights();
+    const { daylight, driving } = this;
+    if (toggle) this.headlights.toggle();
+    this.headlights.update(dt, daylight.night, daylight.darkness);
+    const at = driving ? this.shelterAt.set(driving.x, driving.y + 1, driving.z) : this.player.position;
+    daylight.shelter(this.downtown.indoors(at) || this.stadium.sheltered(at), dt);
   }
 
   /** Lights the world for the clock's time; the auto lights upgrade follows dusk and dawn from here. */
@@ -545,7 +565,7 @@ export class Game {
   /** Acts on the store screen; close is true when the screen should shut. */
   storeAct(action: StoreAction): { note: string; close: boolean } {
     const result = this.downtown.act(action, this.driving);
-    if (action.kind === 'buyHome') this.minimap.pins = this.downtown.pins();
+    if (action.kind === 'buyHome' || action.kind === 'sellHome') this.minimap.pins = this.downtown.pins();
     return result;
   }
 
@@ -660,6 +680,7 @@ export class Game {
     this.syncRoads();
     this.navigation.update(traveller.x, traveller.z, !!this.driving, dt);
     this.guide.update(this.navigation);
+    this.lightUp(dt);
     this.applyTime();
     this.renderer.render(this.scene, this.camera);
     const driving = this.driving;
@@ -730,10 +751,11 @@ export class Game {
       boosting: !!driving?.boosting,
       delivery: this.downtown.delivery,
       leaps: leapsIn(this.context),
+      headlights: driving ? this.headlights.on : null,
       night: this.daylight.night,
       route: this.navigation.destination ? { label: this.navigation.destination.label, metres: Math.round(this.navigation.remaining() / 10) * 10 } : null,
     };
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -908,6 +930,7 @@ export class Game {
     this.ride.clear();
     this.driving = vehicle;
     this.avatar.root.visible = false;
+    this.headlights.attach(vehicle, this.daylight.night);
   }
 
   /** Gets out, on foot, next to the vehicle; bailing out of a moving one leaves it rolling. */
@@ -933,6 +956,7 @@ export class Game {
     }
     if (!bail) vehicle.stop();
     this.driving = null;
+    this.headlights.detach();
     this.player.placeAt(spot, heading);
     this.avatar.root.visible = true;
     return true;

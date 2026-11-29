@@ -66,6 +66,7 @@ function BallparkTab({ view, next, onAction }: { view: ManagementPanelProps['vie
                 {next.plots.map((plot) => (
                   <li key={plot.id} className={plot.owned ? 'manage__plot--owned' : ''}>
                     <strong>{plot.name}</strong> {plot.owned ? 'owned' : `${formatMoney(plot.price)}, ${plot.where}`}
+                    {plot.sellFirst.length > 0 && `. Sell ${plot.sellFirst.join(', ')} first`}
                   </li>
                 ))}
               </ul>

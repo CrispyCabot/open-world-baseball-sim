@@ -5,7 +5,6 @@ import {
   CITY_HALF,
   CURB_HEIGHT,
   BALLPARK_LOT,
-  BIG_LOTS,
   FIRST_BLOCK,
   LAST_BLOCK,
   PARK_BLOCK,
@@ -22,6 +21,7 @@ import type { Area } from './Area.js';
 import { bake, collapse } from './bake.js';
 import type { BakedRange } from './BakedRange.js';
 import type { CityBuilding } from './CityBuilding.js';
+import type { CityDesign } from './CityDesign.js';
 import type { BuildingFrame } from './buildings/BuildingFrame.js';
 import { toLocal } from './buildings/frame.js';
 import { between, createRandom, pick, type Random } from './random.js';
@@ -40,10 +40,8 @@ const PALETTES: [string, string][] = [
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
 export const BAY_WIDTH = 3.2;
 export const FLOOR_HEIGHT = 3.4;
-const CORE_SEED = 20271;
-const OUTER_SEED = 40543;
-const BIG_LOT_SEED = 77003;
 const BOUNDARY_TREE_SPACING = 8;
+const CLASSIC_STREET = { lampsBetween: false, trees: 0.6 };
 
 export function blockTag(i: number, j: number): string {
   return `block:${i},${j}`;
@@ -96,7 +94,7 @@ export class City {
   readonly buildings: CityBuilding[] = [];
   readonly spawn = new THREE.Vector3(blockCenter(PARK_BLOCK.i), CURB_HEIGHT, blockCenter(PARK_BLOCK.j) + 15);
 
-  private random = createRandom(CORE_SEED);
+  private random: Random;
   private readonly facadeMaterials = PALETTES.map(([wall, frame], i) => {
     const { map, emissive } = facadeTextures(wall, frame, 100 + i);
     return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.8 });
@@ -122,15 +120,19 @@ export class City {
   private readonly instanced: { meshes: THREE.InstancedMesh[]; tags: (string | null)[] }[] = [];
   private readonly paint: { mesh: THREE.InstancedMesh; spots: THREE.Vector3[] }[] = [];
   private baked = new Map<string, BakedRange[]>();
+  /** The baked vertices of each opened building as they were, so a sold home can stand again. */
+  private readonly opened = new Map<string, Float32Array[]>();
+  private readonly cleared = new Set<string>();
 
-  constructor() {
+  constructor(readonly design: CityDesign) {
+    this.random = createRandom(design.coreSeed);
     this.pavementMaterial.map?.repeat.set(BLOCK_SIZE / 2, BLOCK_SIZE / 2);
     this.buildGround();
     this.buildRoadMarkings();
     this.buildBlocks(true);
     this.buildBallparkLot();
     // The core blocks draw from their own seed in their original order, so their buildings stay as they were.
-    this.random = createRandom(OUTER_SEED);
+    this.random = createRandom(design.outerSeed);
     this.buildBlocks(false);
     this.buildBoundary();
     this.buildTrees();
@@ -144,7 +146,10 @@ export class City {
    */
   clearArea(area: Area, blocks: readonly string[]): THREE.Box3[] {
     const gone = new Set(blocks);
-    for (const tag of blocks) collapse(this.baked.get(tag) ?? []);
+    for (const tag of blocks) {
+      this.cleared.add(tag);
+      collapse(this.baked.get(tag) ?? []);
+    }
     for (const { meshes, tags } of this.instanced) {
       tags.forEach((tag, index) => {
         if (tag && gone.has(tag)) for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
@@ -195,7 +200,25 @@ export class City {
   openBuilding(id: string): THREE.Box3 | null {
     const building = this.buildings.find((candidate) => candidate.id === id);
     if (!building) return null;
-    collapse(this.baked.get(buildingTag(id)) ?? []);
+    const ranges = this.baked.get(buildingTag(id)) ?? [];
+    if (!this.opened.has(id)) this.opened.set(id, ranges.map(({ mesh, start, count }) => (mesh.geometry.getAttribute('position').array as Float32Array).slice(start * 3, (start + count) * 3)));
+    collapse(ranges);
+    return building.collider;
+  }
+
+  /** Puts an opened building's own box and door back, unless its block has gone; returns its solid collider. */
+  closeBuilding(id: string): THREE.Box3 | null {
+    const building = this.buildings.find((candidate) => candidate.id === id);
+    const saved = this.opened.get(id);
+    if (!building || !saved || this.cleared.has(blockTag(building.block.i, building.block.j))) return null;
+    (this.baked.get(buildingTag(id)) ?? []).forEach(({ mesh, start }, index) => {
+      const position = mesh.geometry.getAttribute('position');
+      const original = saved[index];
+      if (!(position instanceof THREE.BufferAttribute) || !original) return;
+      (position.array as Float32Array).set(original, start * 3);
+      position.needsUpdate = true;
+    });
+    this.opened.delete(id);
     return building.collider;
   }
 
@@ -331,12 +354,13 @@ export class City {
     else if (i === PLAZA_BLOCK.i && j === PLAZA_BLOCK.j) this.buildPlaza(cx, cz);
     else {
       const ring = Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j));
-      const big = BIG_LOTS.find((lot) => lot.i === i && lot.j === j);
+      const big = this.design.bigLots.find((lot) => lot.i === i && lot.j === j);
       if (big) this.buildBigLots(i, j, ring, big.widths, big.depths);
       else this.buildBuildings(i, j, ring);
     }
 
     const edge = BLOCK_SIZE / 2 - 1.2;
+    const street = this.design.seed === null || isPark ? CLASSIC_STREET : { lampsBetween: this.random() < 0.4, trees: between(this.random, 0.35, 0.85) };
     for (const t of [-16, -8, 0, 8, 16]) {
       const spots = [
         new THREE.Vector3(cx + t, CURB_HEIGHT, cz - edge),
@@ -345,8 +369,8 @@ export class City {
         new THREE.Vector3(cx + edge, CURB_HEIGHT, cz + t),
       ];
       for (const spot of spots) {
-        if (Math.abs(t) === 8) {
-          if (isPark || this.random() < 0.6) this.addTree(spot);
+        if ((Math.abs(t) === 8) !== street.lampsBetween) {
+          if (isPark || this.random() < street.trees) this.addTree(spot);
         } else {
           this.lamps.push(spot);
           this.lampTags.push(this.tag);
@@ -411,7 +435,7 @@ export class City {
     this.treeBoxes.length = trees;
 
     const shared = this.random;
-    this.random = createRandom(BIG_LOT_SEED + i * 97 + j);
+    this.random = createRandom(this.design.bigLotSeed + i * 97 + j);
     const inner = BLOCK_SIZE - 6;
     const width = inner / across;
     const depth = inner / deep;

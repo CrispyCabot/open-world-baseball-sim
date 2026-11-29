@@ -41,7 +41,7 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
     title: 'Ballpark management',
     group: 'Ballpark',
     summary: 'Stadium tiers, the plots the park grows into, and its facilities.',
-    keywords: ['stadium', 'tier', 'upgrade', 'sandlot', 'high school', 'college', 'minor leagues', 'major leagues', 'space leagues', 'plot', 'facility', 'lights', 'dugout', 'bullpen', 'offices', 'hall of fame', 'career'],
+    keywords: ['stadium', 'tier', 'upgrade', 'sandlot', 'high school', 'college', 'minor leagues', 'major leagues', 'space leagues', 'plot', 'facility', 'lights', 'dugout', 'bullpen', 'offices', 'hall of fame', 'career', 'sell first'],
     sections: [
       {
         title: 'Opening it',
@@ -73,6 +73,7 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
         title: 'Plots',
         blocks: [
           text(`The bigger tiers grow over the city blocks next to the ballpark, so their plots have to be bought first. Each plot has a sale sign at the edge of its block: walk up to it and press ${use} (once you own the ballpark). A plot's outline is gold while it is needed for the next tier and green once you own it, and plots show on the city map. In Sandbox, Buy all plots in the pause menu's Sandbox tab buys every plot left at once. When the tier is built, the buildings, trees and parked vehicles on its plots are cleared and the stadium grows into them.`),
+          text(`In a random city a plot can hold stores and homes. You cannot buy a plot, or build the tier that grows into it, while you own a store or a home there: the sale sign and the Upgrade ballpark section name what to sell first. Selling pays back everything you spent on it. When the park grows in, the stores there go for good, with their stock, and leave the city map.`),
           table(
             ['Plot', 'Cost', 'Needed for'],
             PLOTS.map((plot) => [PLOT_NAMES[plot], formatMoney(PLOT_PRICES[plot]), TIER_NAMES[plotTier(plot)]]),

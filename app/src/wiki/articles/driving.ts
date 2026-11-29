@@ -16,7 +16,7 @@ export function drivingArticle({ controls, touch, mode }: WikiContext): WikiArti
     title: 'Driving',
     group: 'City',
     summary: 'Getting in, driving, drifting, boosting and the super car.',
-    keywords: ['car', 'vehicle', 'drive', 'drift', 'handbrake', 'boost', 'nitro', 'super car', 'truck', 'bus', 'semi'],
+    keywords: ['car', 'vehicle', 'drive', 'drift', 'handbrake', 'boost', 'nitro', 'super car', 'truck', 'bus', 'semi', 'headlights', 'lights', 'night driving'],
     sections: [
       {
         title: 'Getting in and out',
@@ -28,14 +28,22 @@ export function drivingArticle({ controls, touch, mode }: WikiContext): WikiArti
         title: 'Controls',
         blocks: [
           touch
-            ? list('The stick steers and drives: up for throttle, down to brake and then reverse.', 'Hold Brake to stop hard.', 'In a car with a boost, hold Boost.')
+            ? list('The stick steers and drives: up for throttle, down to brake and then reverse.', 'Hold Brake to stop hard.', 'Lights switches the headlights on or off.', 'In a car with a boost, hold Boost.')
             : list(
                 `${key('forward')} is the throttle and ${key('back')} brakes, then reverses once stopped.`,
                 `${key('left')} and ${key('right')} steer; steering eases off as speed builds.`,
                 `${key('handbrake')} is the handbrake.`,
+                `${key('headlights')} switches the headlights on or off.`,
                 `${key('sprint')} boosts in a car that has a boost.`,
               ),
           text('The camera pulls back for longer vehicles and swings behind you when you leave the mouse still. The top bar shows the vehicle\'s health, and a boost meter in a car that has one.'),
+        ],
+      },
+      {
+        title: 'Headlights',
+        blocks: [
+          text(`Every vehicle you drive has headlights. They come on by themselves when you get in after dark and stay off by day, and they follow dusk and dawn while you drive. ${touch ? 'The Lights button' : `${key('headlights')} (Lights on touch)`} switches them on or off; once you have switched them, they stay the way you left them until you get out, and the next drive starts automatic again.`),
+          text('At night they light the road and whatever is ahead, with a soft beam and a glow round each lamp. By day they only brighten the lamps. Other cars keep their own lights, which come on at dusk.'),
         ],
       },
       {

@@ -11,8 +11,12 @@ const MERGE_MS = 1500;
 const MAX_SHOWN = 4;
 
 function merge(entries: readonly SaleFeedEntry[], pending: readonly StoreSale[], now: number, next: () => number): SaleFeedEntry[] {
-  const live = entries.filter((entry) => now - entry.at < LIFE_MS).map((entry) => ({ ...entry }));
+  let live = entries.filter((entry) => now - entry.at < LIFE_MS).map((entry) => ({ ...entry }));
   for (const sale of pending) {
+    if (sale.removed) {
+      live = live.filter((entry) => entry.storeId !== sale.storeId);
+      continue;
+    }
     const restocked = sale.restocked ?? 0;
     const line = live.find((entry) => entry.storeId === sale.storeId && (entry.restocked > 0) === (restocked > 0) && now - entry.at < MERGE_MS);
     if (line) {
