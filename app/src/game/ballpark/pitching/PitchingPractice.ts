@@ -1,5 +1,6 @@
 import { DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
+import { createBall } from '../ballMesh.js';
 import { Avatar } from '../../Avatar.js';
 import type { AvatarLook } from '../../AvatarLook.js';
 import type { CameraView } from '../../CameraView.js';
@@ -77,9 +78,8 @@ export function pitcherView(): CameraView {
   return { from: toWorld(from), at: toWorld(ZONE_AIM), fov: THREE.MathUtils.radToDeg(2 * half) };
 }
 
-function ballMesh(): THREE.Mesh {
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 12, 8), new THREE.MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.5 }));
-  ball.castShadow = true;
+function ballMesh(): THREE.Object3D {
+  const ball = createBall();
   return ball;
 }
 

@@ -927,6 +927,10 @@ itself is plain data.
   under the fielders an automatic throw can pick, gold under the one pointed
   at; `throwCamera` is the view behind the thrower. `ThrowSight`, `throwCamera`
   and `CatchCircle` are shared with the practice game.
+- Every ballpark view (batting, pitching, fielding, the practice game) draws the ball from
+  `ballpark/ballMesh.ts` `createBall()`: unlit, with a dark back-face outline, scaled in
+  `onBeforeRender` so it never draws under `MIN_PIXELS` of radius, and a short world-space
+  streak while it moves faster than `TRAIL_SPEED`. Make a ball look change there.
 - Practice time is one clock (`Economy.buyPractice`, `canPractice`); the
   snapshot keeps `drill` so a saved drill resumes.
 - The practice game (below) builds the full nine on the same `FieldingPlay`.
