@@ -13,6 +13,7 @@ import {
   barberPrice,
   formatMoney,
   type Appearance,
+  type CarLook,
   type GameModeRules,
   type PlayerStats,
   type Snapshot,
@@ -94,6 +95,7 @@ export class Game {
   readonly navigation = new Navigation();
   /** While paused the world stands still and only redraws. */
   paused = true;
+  private garageOrbit = 0.8;
   readonly economy = new Economy();
   private readonly stats = { homeRuns: 0, longestHomeRunFeet: 0 };
   /** The player's Strength, Contact and Speed, shared by reference with everything that reads them. */
@@ -298,6 +300,7 @@ export class Game {
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
+    if (!this.rules.canStopClock) this.clock.automatic = true;
   }
 
   get night(): boolean {
@@ -456,6 +459,13 @@ export class Game {
     return true;
   }
 
+  /** Starts or stops the automatic day and night cycle, which only a mode that can stop the clock permits. */
+  setAutomaticTime(on: boolean): boolean {
+    if (!this.rules.canStopClock) return false;
+    this.clock.automatic = on;
+    return true;
+  }
+
   statValues(): PlayerStats {
     return { ...this.playerStats };
   }
@@ -515,6 +525,15 @@ export class Game {
     return { note: '', close: true };
   }
 
+  /** Shows a look on the car in the mechanic's bay without paying for it. */
+  previewCar(look: CarLook) {
+    this.downtown.previewCar(look);
+  }
+
+  buyCarLook(look: CarLook): { note: string; close: boolean } {
+    return this.downtown.buyCarLook(look);
+  }
+
   /** Every store front, for a map to list. */
   places(): PlaceOfInterest[] {
     return this.downtown.places();
@@ -540,6 +559,7 @@ export class Game {
     this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
       this.barberCamera();
+      this.garageCamera(dt);
       this.applyTime();
       if (!this.mapOpen) this.renderer.render(this.scene, this.camera);
       this.emitStatus();
@@ -619,6 +639,16 @@ export class Game {
   }
 
   /** At the barber the player turns to the mirrors and the camera looks at their face, leaving the right of the screen for the editor. */
+  /** Circles the car on the mechanic's lift while its editor is open. */
+  private garageCamera(dt: number) {
+    const car = this.downtown.customizing();
+    if (!car) return;
+    this.garageOrbit += dt * 0.35;
+    const reach = car.spec.length * 0.85 + 1.6;
+    this.camera.position.set(car.x + Math.sin(this.garageOrbit) * reach, car.y + 1.9, car.z + Math.cos(this.garageOrbit) * reach);
+    this.camera.lookAt(car.x, car.y + 0.6, car.z);
+  }
+
   private barberCamera() {
     const heading = this.downtown.barberHeading();
     if (heading === null) return;

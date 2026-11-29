@@ -1,4 +1,5 @@
 export * from './appearance.js';
+export * from './carLook.js';
 export * from './controls.js';
 export * from './economy.js';
 export * from './gameModes.js';

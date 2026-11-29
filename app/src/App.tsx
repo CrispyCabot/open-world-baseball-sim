@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type CarLook, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -9,6 +9,7 @@ import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import type { ManagementAction } from './game/ballpark/management/ManagementAction.js';
 import type { ManagementView } from './game/ballpark/management/ManagementView.js';
 import { PitchingBoard } from './ui/PitchingBoard.js';
+import { GameScoreboard } from './ui/GameScoreboard.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
@@ -16,12 +17,12 @@ import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
-import { DayNightSetting } from './ui/DayNightSetting.js';
 import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
 import { BarberPanel } from './ui/BarberPanel.js';
+import { CarPanel } from './ui/CarPanel.js';
 import { StorePanel } from './ui/StorePanel.js';
 import type { StoreAction } from './game/stores/StoreAction.js';
 import type { StoreView } from './game/stores/StoreView.js';
@@ -333,6 +334,17 @@ export function App() {
     setStore(game.storeView());
   };
 
+  const buyCarLook = (look: CarLook) => {
+    if (!game) return;
+    const result = game.buyCarLook(look);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
+  };
+
   const manageAct = (action: ManagementAction) => {
     if (!game) return;
     setManageNote(game.manage(action));
@@ -590,7 +602,9 @@ export function App() {
       {playing && arrived && !notice && <div className="game__notice">{arrived}</div>}
       {playing && training?.station && <TrainingPanel hud={training} touch={touchDevice} useKey={useKey} />}
       {playing && statToast && <div className="game__stat-toast">{statToast}</div>}
-      {playing && park?.pitching && game && <PitchingBoard hud={park.pitching} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />}
+      {playing && (park?.pitching || park?.game) && game && (
+        <PitchingBoard hud={park.pitching} board={park.game ? <GameScoreboard hud={park.game} /> : undefined} touch={touchDevice} onPick={(key) => game.pickPitch(key)} />
+      )}
       {playing && ruling && <div className={`game__ruling game__ruling--${ruling === 'OUT' || ruling === 'STRIKEOUT' ? 'out' : 'safe'}`}>{ruling}</div>}
       {playing && homeRun !== null && (
         <div className="game__homerun">
@@ -807,7 +821,6 @@ export function App() {
                 <button type="button" className="menu__button" onClick={goHome}>
                   Home
                 </button>
-                <DayNightSetting clock={game.clock} />
                 {signedIn && (
                   <button type="button" className="menu__link" onClick={() => void signOut()} disabled={busy}>
                     Sign out{account.email ? ` of ${account.email}` : ''}
@@ -833,7 +846,9 @@ export function App() {
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
             {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
-            {tab === 'sandbox' && rules.sandboxSettings && statValues && <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} />}
+            {tab === 'sandbox' && rules.sandboxSettings && statValues && (
+              <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)} />
+            )}
           </div>
         </div>
       )}
@@ -844,7 +859,21 @@ export function App() {
       {mode === 'store' && store && game && store.barber && (
         <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
       )}
-      {mode === 'store' && store && !store.barber && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
+      {mode === 'store' && store && game && store.garage?.editing && (
+        <CarPanel
+          title={store.title}
+          name={store.garage.name}
+          money={store.money}
+          saved={store.garage.saved}
+          owner={store.garage.owner}
+          sport={store.garage.sport}
+          note={storeNote}
+          onPreview={(look) => game.previewCar(look)}
+          onBuy={buyCarLook}
+          onClose={closeStore}
+        />
+      )}
+      {mode === 'store' && store && !store.barber && !store.garage?.editing && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

@@ -5,7 +5,7 @@ export type StadiumTier = (typeof STADIUM_TIERS)[number];
 export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
-export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights'] as const;
+export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights', 'bullpen'] as const;
 export type Facility = (typeof FACILITIES)[number];
 
 export const TIER_NAMES: Record<StadiumTier, string> = {
@@ -39,6 +39,7 @@ export const FACILITY_NAMES: Record<Facility, string> = {
   battingCages: 'Batting cages',
   executiveOffices: 'Executive offices',
   autoLights: 'Auto lights',
+  bullpen: 'Bullpen',
 };
 
 /** The plots a tier needs owned before it can be bought; each tier also needs every tier below it. */
@@ -58,6 +59,7 @@ export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
   battingCages: 'sandlot',
   executiveOffices: 'minorLeagues',
   autoLights: 'sandlot',
+  bullpen: 'highSchool',
 };
 
 /** A facility that only works with another one already built. */

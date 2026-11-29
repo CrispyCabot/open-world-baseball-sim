@@ -5,4 +5,5 @@ export interface SandboxPanelProps {
   stats: PlayerStats;
   onStatChange: (stat: Stat, value: number) => void;
   clock: GameClock;
+  onAutomaticTimeChange: (automatic: boolean) => boolean;
 }

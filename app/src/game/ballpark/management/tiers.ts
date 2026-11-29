@@ -228,21 +228,27 @@ const SPACE_TOWERS: [number, number][] = [
 ];
 const DUGOUT = { from: 9, to: 19, out: 7, depth: 3.2 };
 
+/** Behind the right field fence on the lot, along its north edge: the only stretch past the 250 ft fence long enough. */
+const LOT_BULLPEN = { x: -23.5, z: 76.5, turn: -Math.PI / 2 };
+/** Once the park reaches the centre field plots, the bullpen moves out behind straight-away centre. */
+const DEEP_CENTRE_BULLPEN = { x: 12, z: 125.5, turn: -Math.PI / 2 };
 /** Inside the side fences on the lot: the weight room past the third base dugout and the cages past the first base one. */
 const LOT_SPOTS: TierLook['spots'] = {
+  bullpen: LOT_BULLPEN,
   weightRoom: { x0: 25, x1: 34, z0: 2, z1: 12 },
   battingCages: { x0: -33, x1: -25, z0: 2, z1: 14 },
   executiveOffices: { x0: -60, x1: -46, z0: 116, z1: 131 },
 };
 /** With walls along the foul lines the foul ground runs further out, so they move down the lines to stay inside them. */
 const BOWL_SPOTS: TierLook['spots'] = {
+  bullpen: DEEP_CENTRE_BULLPEN,
   weightRoom: { x0: 33, x1: 42, z0: 14, z1: 24 },
   battingCages: { x0: -42, x1: -34, z0: 14, z1: 26 },
   executiveOffices: { x0: -60, x1: -46, z0: 116, z1: 131 },
 };
 const MAJOR_SPOTS: TierLook['spots'] = { ...BOWL_SPOTS, executiveOffices: { x0: -60, x1: -48, z0: 117, z1: 131 } };
 /** The 500 ft wall runs over the Major Leagues office spot, so the offices move to the deep right field plaza. */
-const SPACE_SPOTS: TierLook['spots'] = { ...BOWL_SPOTS, executiveOffices: { x0: -98, x1: -86, z0: 160, z1: 174 } };
+const SPACE_SPOTS: TierLook['spots'] = { ...BOWL_SPOTS, executiveOffices: { x0: -98, x1: -86, z0: 160, z1: 174 }, bullpen: { x: 12, z: 176, turn: -Math.PI / 2 } };
 
 /** The tier ladder, Sandlot first. Each step dresses the field, adds stands and boards, and restyles the facilities. */
 export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
@@ -281,6 +287,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 14, mast: 'wood', columns: 2, rows: 1, halo: 6, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'chainLink', roof: 'sheet', rail: 'chainLink', bench: 'plank', steps: false, cubbies: false, spareBats: 0, sign: 'none', cooler: false, pad: '#7a6a55' },
+    bullpenStyle: { walls: 'chainLink', backstop: 'chainLink', bench: 'plank', roof: false, sign: 'none', lane: 'dirt', glow: false, pad: '#7a6a55' },
   },
   highSchool: {
     blurb: 'Aluminium bleachers down both lines, a simple scoreboard and a school-blue fence.',
@@ -317,6 +324,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 18, mast: 'pole', columns: 3, rows: 2, halo: 8, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'pipe', bench: 'metal', steps: false, cubbies: false, spareBats: 2, sign: 'painted', cooler: true, pad: '#1f3d6b' },
+    bullpenStyle: { walls: 'chainLink', backstop: 'chainLink', bench: 'plank', roof: false, sign: 'painted', lane: 'dirt', glow: false, pad: '#1f3d6b' },
   },
   college: {
     blurb: 'A grass infield, covered grandstands, seats behind home, a proper scoreboard, a warning track and padded walls.',
@@ -370,6 +378,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 24, mast: 'pole', columns: 4, rows: 2, halo: 10, catwalk: false, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 3, sign: 'painted', cooler: true, pad: '#9e2a2b' },
+    bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: false, sign: 'painted', lane: 'grass', glow: false, pad: '#9e2a2b' },
   },
   minorLeagues: {
     blurb: 'The field grows into the centre field plots: 269 ft lines, 361 ft to centre, covered grandstands down both lines, outfield bleachers and a video board.',
@@ -419,6 +428,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 30, mast: 'monopole', columns: 5, rows: 3, halo: 14, catwalk: true, beam: false },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 4, sign: 'painted', cooler: true, pad: '#1f5fa8' },
+    bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'painted', lane: 'grass', glow: false, pad: '#1f5fa8' },
   },
   majorLeagues: {
     blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, a giant video board and a walk-in hall of fame.',
@@ -468,6 +478,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 40, mast: 'lattice', columns: 7, rows: 4, halo: 19, catwalk: true, beam: true },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'flat', rail: 'padded', bench: 'padded', steps: true, cubbies: true, spareBats: 6, sign: 'lit', cooler: true, pad: '#14365e' },
+    bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'lit', lane: 'grass', glow: false, pad: '#14365e' },
   },
   spaceLeagues: {
     blurb: 'A futuristic stadium grown out to 400 ft lines and 500 ft to centre round 110 ft bases, with a grass infield edged in light, glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
@@ -525,6 +536,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     lights: { height: 48, mast: 'pylon', columns: 8, rows: 4, halo: 24, catwalk: true, beam: true },
     dugout: DUGOUT,
     dugoutStyle: { walls: 'block', roof: 'canopy', rail: 'glass', bench: 'pods', steps: true, cubbies: true, spareBats: 6, sign: 'hologram', cooler: false, pad: '#3b2a6e' },
+    bullpenStyle: { walls: 'glass', backstop: 'glass', bench: 'padded', roof: true, sign: 'hologram', lane: 'grass', glow: true, pad: '#3b2a6e' },
   },
 };
 

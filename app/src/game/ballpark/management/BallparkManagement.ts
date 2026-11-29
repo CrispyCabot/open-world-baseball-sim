@@ -31,6 +31,7 @@ import type { Economy } from '../../Economy.js';
 import type { Minimap } from '../../Minimap.js';
 import { PlotMarkers } from '../../plots/PlotMarkers.js';
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../../plots/plots.js';
+import { buildBullpen } from './bullpen.js';
 import type { Fleet } from '../../vehicles/Fleet.js';
 import type { Ballpark } from '../Ballpark.js';
 import { HOME, setFieldShape, toField } from '../field.js';
@@ -295,6 +296,7 @@ export class BallparkManagement {
     const exits = (stations: readonly string[]) => this.training.filter((spot) => stations.includes(spot.station)).map((spot) => spot.exit);
     facility('facility:weightRoom', 'weightRoom', FACILITY_NAMES.weightRoom, exits(['bench', 'treadmill']));
     facility('facility:battingCages', 'battingCages', FACILITY_NAMES.battingCages, exits(['cage']));
+    facility('facility:bullpen', 'bullpen', FACILITY_NAMES.bullpen, exits(['mound']));
     const floor = this.office?.floor;
     if (this.hall) points.push({ id: 'stadium:hallOfFame', kind: 'hallOfFame', label: 'Hall of Fame', x: this.hall.frame.x, z: this.hall.frame.z });
     if (floor) facility('facility:executiveOffices', 'offices', FACILITY_NAMES.executiveOffices, [new THREE.Vector3((floor.x0 + floor.x1) / 2, 0, (floor.z0 + floor.z1) / 2)]);
@@ -334,6 +336,7 @@ export class BallparkManagement {
     this.training = [
       ...(has('weightRoom') ? buildWeightRoom(builder, this.tier) : []),
       ...(has('battingCages') ? buildBattingCages(builder, this.tier) : []),
+      ...(has('bullpen') ? buildBullpen(builder, this.tier) : []),
     ];
     this.office = has('executiveOffices') ? buildExecutiveOffices(builder, this.tier) : null;
     if (this.office) this.officeLight.position.copy(this.office.light).add(HOME);

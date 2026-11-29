@@ -17,6 +17,13 @@ const CORE_HALF = (CORE_BLOCKS * BLOCK_SIZE + (CORE_BLOCKS + 1) * ROAD_WIDTH) / 
 export const CITY_HALF = CORE_HALF + OUTER_RINGS * PITCH;
 export const PARK_BLOCK = { i: 2, j: 2 };
 export const PLAZA_BLOCK = { i: 3, j: 2 };
+/** Core blocks built as a few big lots instead of the usual grid: the car dealership's block and the mechanic's. */
+export const BIG_LOTS: readonly { i: number; j: number; widths: number; depths: number }[] = [
+  { i: 4, j: 0, widths: 1, depths: 1 },
+  { i: 3, j: 0, widths: 1, depths: 2 },
+];
+export const DEALERSHIP_BLOCK = { i: 4, j: 0 };
+export const MECHANIC_BLOCK = { i: 3, j: 0 };
 
 export function roadCenter(k: number): number {
   return -CORE_HALF + ROAD_WIDTH / 2 + k * PITCH;

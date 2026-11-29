@@ -9,7 +9,7 @@ import { ARM } from '../ballpark/pitching/tuning.js';
 import { crossing, throwPitch } from '../ballpark/pitching.js';
 import { batContact } from '../ballpark/swing.js';
 import { SPRINT_SPEED } from '../Player.js';
-import { batSizeFactor, runSpeedFactor, throwSpeedFactor } from './effects.js';
+import { batSizeFactor, pitchSpreadFactor, runSpeedFactor, throwSpeedFactor } from './effects.js';
 
 const MPH = 2.23694;
 const carries = new Map<number, number>();
@@ -44,5 +44,7 @@ export function statNote(stat: Stat, value: number): string {
       return `Bat ${batSizeFactor(value).toFixed(2)}x the size the batting difficulty gives.`;
     case 'speed':
       return `Sprints at ${Math.round(SPRINT_SPEED * runSpeedFactor(value) * MPH)} mph (${runSpeedFactor(value).toFixed(2)}x).`;
+    case 'control':
+      return `Pitches stray ${pitchSpreadFactor(value).toFixed(2)}x as far from the aim as the pitching difficulty gives.`;
   }
 }

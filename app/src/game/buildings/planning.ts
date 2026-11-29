@@ -21,6 +21,10 @@ const ELEVATOR_DEPTH = 2.2;
 const SLOT_SPACING = 1;
 const ROWS = [1.0, 1.7];
 const MAX_SLOTS = 24;
+/** From the bay to the elevator, room for the customizing camera to circle the car. */
+const GARAGE_CLEARANCE = 6;
+/** A whole-floor store's wall, kept under the save's 64 slots a store. */
+const FLOOR_SLOTS = 40;
 const SHOWROOM_LANE = 1.7;
 const SHOWROOM_COLUMN = 3;
 const SHOWROOM_ROW = 6.4;
@@ -56,47 +60,6 @@ function along(from: number, to: number, spacing: number): number[] {
   return Array.from({ length: count }, (_, n) => start + n * spacing);
 }
 
-/** Wall slots on the room's back wall and both side walls, two rows high. */
-function wallSlots(rect: LocalRect, facing: 1 | -1): SlotPlan[] {
-  const back = facing > 0 ? rect.s0 : rect.s1;
-  const front = facing > 0 ? rect.s1 : rect.s0;
-  const slots: SlotPlan[] = [];
-  for (const y of ROWS) {
-    for (const v of along(rect.v0 + 0.6, rect.v1 - 0.6, SLOT_SPACING)) slots.push({ s: back + facing * 0.22, v, y, heading: facing * (Math.PI / 2) });
-    const near = back + facing * 0.9;
-    const far = front - facing * 1.3;
-    for (const s of along(Math.min(near, far), Math.max(near, far), SLOT_SPACING)) {
-      slots.push({ s, v: rect.v0 + PARTITION / 2 + 0.22, y, heading: 0 });
-      slots.push({ s, v: rect.v1 - PARTITION / 2 - 0.22, y, heading: Math.PI });
-    }
-  }
-  return slots.slice(0, MAX_SLOTS);
-}
-
-function storeFront(id: string, kind: StoreKind, floor: number, rect: LocalRect, facing: 1 | -1, random: Random): StoreFrontPlan {
-  const front = facing > 0 ? rect.s1 : rect.s0;
-  const name = kind === 'pizza' ? STORE_KIND_NAMES.pizza : pick(random, STORE_BRANDS[kind]);
-  return { id, kind, name, floor, rect, facing, slots: kind === 'barber' ? [] : wallSlots(rect, facing), counter: { s: front - facing * 1.05, v: rect.v0 + 1 } };
-}
-
-/** Slots on both side walls and the back wall either side of the elevator, for a room that fills the whole floor. */
-function garageSlots(half: number, depth: number, elevator: LocalRect): SlotPlan[] {
-  const slots: SlotPlan[] = [];
-  for (const y of ROWS) {
-    for (const v of along(SHELL_WALL + 2.5, depth - SHELL_WALL - 0.8, SLOT_SPACING * 1.2)) {
-      slots.push({ s: -half + 0.22, v, y, heading: Math.PI / 2 });
-      slots.push({ s: half - 0.22, v, y, heading: -Math.PI / 2 });
-    }
-    for (const [from, to] of [
-      [-half + 1, elevator.s0 - 0.5],
-      [elevator.s1 + 0.5, half - 1],
-    ] as const) {
-      for (const s of along(from, to, SLOT_SPACING * 1.2)) slots.push({ s, v: depth - SHELL_WALL - 0.22, y, heading: Math.PI });
-    }
-  }
-  return slots.slice(0, MAX_SLOTS);
-}
-
 function corridorOf(width: number): { s0: number; s1: number } {
   const half = width / 2 - SHELL_WALL;
   return half * 2 >= 9.6 ? { s0: -CORRIDOR / 2, s1: CORRIDOR / 2 } : { s0: -half, s1: -half + SINGLE_CORRIDOR };
@@ -122,7 +85,7 @@ function planHall(record: BuildingRecord, kind: 'mechanic' | 'gym' | 'cages', wi
     floor: 0,
     rect,
     facing: 1,
-    slots: garage ? garageSlots(half, depth, elevator) : [],
+    slots: garage ? roomSlots(half, depth, elevator, SLOT_SPACING * 1.2) : [],
     counter: { s: -half + 1.1, v: SHELL_WALL + 1.4 },
   };
   const centre = (corridor.s0 + corridor.s1) / 2;
@@ -134,9 +97,8 @@ function planHall(record: BuildingRecord, kind: 'mechanic' | 'gym' | 'cages', wi
     elevator,
     call: { s: centre, v: elevator.v0 - 0.9 },
     stores: [store],
-    blanks: [],
     hall: kind,
-    garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - 3.4), heading: Math.PI } : null,
+    garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - GARAGE_CLEARANCE), heading: Math.PI } : null,
   };
 }
 
@@ -145,50 +107,73 @@ function besideElevator(half: number): number {
   return (-half + SINGLE_CORRIDOR + half) / 2;
 }
 
+/**
+ * The store the old shop-per-cell layout put first on this floor: its id, kind and name, replayed from the same seed
+ * so a floor's one store keeps the id, kind and name a save may already own.
+ */
+function legacyStore(record: BuildingRecord, floor: number, width: number, depth: number): { id: string; kind: StoreKind; name: string } {
+  const random = createRandom(record.seed ^ hashString(`floor:${floor}`));
+  const columns = width - 2 * SHELL_WALL >= 9.6 ? 2 : 1;
+  const count = Math.max(1, Math.floor((depth - SHELL_WALL - (SHELL_WALL + LOBBY)) / STORE_MIN));
+  const cells = columns * count;
+  const pizzaHere = record.role === 'pizza' && floor === 0;
+  const wanted = 1 + Math.floor(random() * cells);
+  const order = shuffle(random, Array.from({ length: cells }, (_, index) => index));
+  if (pizzaHere) order.unshift(...order.splice(order.indexOf(0), 1));
+  const first = order[0] ?? 0;
+  const chosen = new Set(order.slice(0, wanted));
+  for (let index = 0; index < cells; index++) {
+    if (!chosen.has(index)) continue;
+    const kind = pizzaHere && index === 0 ? 'pizza' : weightedKind(random);
+    const name = kind === 'pizza' ? STORE_KIND_NAMES.pizza : pick(random, STORE_BRANDS[kind]);
+    if (index === first) return { id: `${record.id}/${floor}/${index}`, kind, name };
+  }
+  return { id: `${record.id}/${floor}/0`, kind: 'grocery', name: pick(random, STORE_BRANDS.grocery) };
+}
+
+/** Wall slots spread evenly along both side walls and the back wall either side of the elevator, two rows high. */
+function roomSlots(half: number, depth: number, elevator: LocalRect, spacing = 0, max = MAX_SLOTS): SlotPlan[] {
+  const runs = [
+    { from: SHELL_WALL + 2.5, to: depth - SHELL_WALL - 0.8, at: (v: number): Omit<SlotPlan, 'y'> => ({ s: -half + 0.22, v, heading: Math.PI / 2 }) },
+    { from: SHELL_WALL + 2.5, to: depth - SHELL_WALL - 0.8, at: (v: number): Omit<SlotPlan, 'y'> => ({ s: half - 0.22, v, heading: -Math.PI / 2 }) },
+    { from: -half + 1, to: elevator.s0 - 0.5, at: (s: number): Omit<SlotPlan, 'y'> => ({ s, v: depth - SHELL_WALL - 0.22, heading: Math.PI }) },
+    { from: elevator.s1 + 0.5, to: half - 1, at: (s: number): Omit<SlotPlan, 'y'> => ({ s, v: depth - SHELL_WALL - 0.22, heading: Math.PI }) },
+  ].filter((run) => run.to - run.from > 0.5);
+  const perRow = max / ROWS.length;
+  const count = (step: number) => runs.reduce((sum, run) => sum + along(run.from, run.to, step).length, 0);
+  let step = spacing || Math.max(SLOT_SPACING, runs.reduce((sum, run) => sum + run.to - run.from, 0) / perRow);
+  // Tighten the spacing until a row holds its share, as each wall run rounds its count down.
+  while (!spacing && step > SLOT_SPACING && count(step) < perRow) step = Math.max(SLOT_SPACING, step * 0.95);
+  const slots: SlotPlan[] = [];
+  for (const y of ROWS) for (const run of runs) for (const t of along(run.from, run.to, step)) slots.push({ ...run.at(t), y });
+  return slots.slice(0, max);
+}
+
+/** Every floor is one store: the whole room, the elevator at the back and the counter by the way in. */
 function planFloor(record: BuildingRecord, floor: number, width: number, depth: number, base: number): FloorPlan {
   const role = record.role;
   if ((role === 'mechanic' || role === 'gym' || role === 'cages') && floor === 0) return planHall(record, role, width, depth, base);
-  const random = createRandom(record.seed ^ hashString(`floor:${floor}`));
   const half = width / 2 - SHELL_WALL;
-  const double = half * 2 >= 9.6;
   const corridor = corridorOf(width);
-  const columns: { s0: number; s1: number; facing: 1 | -1 }[] = double
-    ? [
-        { s0: -half, s1: corridor.s0, facing: 1 },
-        { s0: corridor.s1, s1: half, facing: -1 },
-      ]
-    : [{ s0: corridor.s1, s1: half, facing: -1 }];
-  const start = SHELL_WALL + LOBBY;
-  const end = depth - SHELL_WALL;
-  const count = Math.max(1, Math.floor((end - start) / STORE_MIN));
-  const length = (end - start) / count;
-  const cells = columns.flatMap((column) =>
-    Array.from({ length: count }, (_, n) => ({ rect: { s0: column.s0, s1: column.s1, v0: start + n * length, v1: start + (n + 1) * length }, facing: column.facing })),
-  );
-  const pizzaHere = record.role === 'pizza' && floor === 0;
-  const wanted = 1 + Math.floor(random() * cells.length);
-  const order = shuffle(random, cells.map((_, index) => index));
-  if (pizzaHere) order.unshift(...order.splice(order.indexOf(0), 1));
-  const chosen = new Set(order.slice(0, wanted));
-  const stores: StoreFrontPlan[] = [];
-  const blanks: FloorPlan['blanks'] = [];
-  cells.forEach((cell, index) => {
-    if (!chosen.has(index)) {
-      blanks.push(cell);
-      return;
-    }
-    const kind = pizzaHere && index === 0 ? 'pizza' : weightedKind(random);
-    stores.push(storeFront(`${record.id}/${floor}/${index}`, kind, floor, cell.rect, cell.facing, random));
-  });
   const elevator = elevatorOf(corridor, depth);
+  const { id, kind, name } = legacyStore(record, floor, width, depth);
+  const store: StoreFrontPlan = {
+    id,
+    kind,
+    name,
+    floor,
+    rect: { s0: -half, s1: half, v0: SHELL_WALL, v1: depth - SHELL_WALL },
+    facing: 1,
+    slots: kind === 'barber' ? [] : roomSlots(half, depth, elevator, 0, FLOOR_SLOTS),
+    counter: { s: -half + 1.1, v: SHELL_WALL + 1.4 },
+  };
   return {
     floor,
     y: base + floor * INTERIOR_FLOOR,
     corridor,
     elevator,
     call: { s: (corridor.s0 + corridor.s1) / 2, v: elevator.v0 - 0.9 },
-    stores,
-    blanks,
+    stores: [store],
     hall: null,
     garage: null,
   };

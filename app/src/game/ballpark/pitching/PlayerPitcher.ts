@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { PitcherController } from '../fielding/PitcherController.js';
 import type { PitchPlan } from '../PitchPlan.js';
 import type { PitchKind } from '../PitchSpec.js';
-import { throwSpeedFactor } from '../../stats/effects.js';
+import { pitchSpreadFactor, throwSpeedFactor } from '../../stats/effects.js';
 import { ZONE } from '../zone.js';
 import { ARM, PITCHING_TUNING, tune } from './tuning.js';
 
@@ -22,7 +22,7 @@ function gaussian(): number {
  */
 export class PlayerPitcher implements PitcherController {
   difficulty = DEFAULT_DIFFICULTY;
-  /** Strength speeds every pitch the same way it speeds a fielder's throw. */
+  /** Strength speeds every pitch the same way it speeds a fielder's throw; Control keeps it nearer the aim. */
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
   kind: PitchKind = 'fastball';
   readonly aim = MIDDLE.clone();
@@ -89,7 +89,7 @@ export class PlayerPitcher implements PitcherController {
     this.intended = this.aim.clone();
     this.loading = 0;
     const angle = Math.random() * Math.PI * 2;
-    const offset = tune(PITCHING_TUNING.offset, this.difficulty);
+    const offset = tune(PITCHING_TUNING.offset, this.difficulty) * pitchSpreadFactor(this.stats.control);
     this.aim.x += Math.cos(angle) * offset;
     this.aim.y += Math.sin(angle) * offset;
     this.steer(0, 0);
@@ -97,7 +97,7 @@ export class PlayerPitcher implements PitcherController {
 
   private release(held: boolean) {
     const power = this.power ?? 0;
-    const spread = tune(PITCHING_TUNING.scatter, this.difficulty) * (0.5 + 0.5 * power);
+    const spread = tune(PITCHING_TUNING.scatter, this.difficulty) * (0.5 + 0.5 * power) * pitchSpreadFactor(this.stats.control);
     const target = this.aim.clone().add(new THREE.Vector2(gaussian() * spread, gaussian() * spread));
     target.y = Math.max(0.12, target.y);
     this.released = {

@@ -27,8 +27,14 @@ slider or changeup, hold left click to build power (the aim jumps off your spot
 when you press, so steer it back before you let go; the meter peaks and then
 falls, faster at higher difficulty, and the pitch goes by itself soon after) and work the count through
 walks, strikeouts and hits on a small scoreboard (Use skips a pitch or
-batted ball playing out and goes straight to the next pitch). One Purchase
-practice time option buys minutes for any practice. The board's Difficulty
+batted ball playing out and goes straight to the next pitch). Play a practice
+game runs three innings against a team of bots: pick any position but catcher
+and bots fill the rest of your side. You take every one of your at-bats, and
+at pitcher every pitch, then field the ball yourself. With Play entire game on
+every pitch is played; off, the game simulates until a ball comes to you.
+Press Use after each play, walk off to pause, and end it at the board any time
+to see the final score. One Purchase
+practice time option buys minutes for any practice and the practice game. The board's Difficulty
 screen sets each practice from 1 to 100 (easier batting also hands you a
 bigger bat; easier grounders come softer and straighter at you; easier flies
 show a bigger circle sooner; easier pitching practice knocks your aim off less, gives you
@@ -49,26 +55,30 @@ at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 moving with it), and adds lights (towers that grow from wooden poles at the
 sandlot to lattice and pylon towers with big lamp banks, catwalks and night
 light beams in the Major and Space Leagues, with a switch by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
-batting cages inside the walls, and executive offices you can walk into.
-Your player has Strength, Contact and Speed stats (1 to 100, starting at
+batting cages inside the walls, executive offices you can walk into and, from
+High School, a bullpen past the outfield fence with a bot catcher.
+Your player has Strength, Contact, Speed and Control stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
-treadmill and in the batting cages, and see them in the pause menu's Stats tab.
+treadmill, in the batting cages and pitching to the glove in the bullpen, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
 fastballs, a bat twice the size and a sprint two and a half times as fast. The
 mini games get harder as the stat they train rises, so the last few levels
 take real skill.
 Some city buildings can be walked into: each has 1 to as many floors as fit
-its height (an elevator by the lobby), corridors with plants and benches, and
-store fronts selling gloves, bats, groceries or jewelry off the wall, with
-new stock every so often. Buy a store with E at its counter to get its
+its height (an elevator at the back), and every floor is one whole store
+selling gloves, bats, groceries or jewelry off its walls, with new stock every
+so often. Buy a store with E at its counter to get its
 management screen: sell it back for everything you put in, upgrade it to a
 better look that earns more, restock it (a semi drives to the curb, unloads
 and drives off the map) and run a marketing campaign to sell faster; what is
 on the wall sells over time, even while the game is closed (up to 8 hours).
-A car dealership fills a whole building with cars to buy and drive straight
-out the door, with the super car spinning on a spotlit turntable by the door;
-a mechanic restores a damaged vehicle parked in its bay to full health and
-tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
+A car dealership fills a whole city block with 28 cars to buy and drive
+straight out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,
+tows in and rebuilds a wrecked super car and customizes the cars you own (paint
+colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
+wheels and rim colour, ride height, window tint and underglow, shown live on the
+car and paid per change); Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
 you take, with a bonus per pizza once you own the shop. Barbershops change
 your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
@@ -88,9 +98,10 @@ Day turns to night on its own: a game day lasts 24 real minutes, with the sun
 rising in the east, a sunset glow, the moon by night and the city's windows,
 street lamps and headlights fading on at dusk. A clock chip in the top bar
 shows the game time. The Day or Night chip (or N) jumps to just after sunrise
-or to nightfall, and the pause menu's Automatic day and night switch stops or
-starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
-runs the clock up to 100 times faster without speeding up anything else.
+or to nightfall. In Standard the cycle always runs. Sandbox games get an
+Automatic day and night switch in the Sandbox tab that stops or starts the
+clock, and a Time accelerator there that runs the clock up to 100 times faster
+without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in

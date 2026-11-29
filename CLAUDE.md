@@ -38,12 +38,15 @@ and runs three modes: `home` (Play or Continue, New game, both of which open
 the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save, Home, the Automatic day and night switch (`ui/DayNightSetting.tsx`)
-and, when signed in, Sign out, which autosaves first; Profiles;
+Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
 Controls; Stats, every player stat as a read-only bar with its note; and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
-`menu__section` per setting: a slider per stat, then the Time accelerator,
-`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`). Add a
+`menu__section` per setting: a slider per stat, then Day and night, the
+Automatic day and night switch (`ui/DayNightSetting.tsx`, a `menu__switch`
+label with the text on the left and a `role="switch"` checkbox drawn as a pill
+on the right, through `Game.setAutomaticTime`), then the Time accelerator,
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`; `SandboxPanel` holds
+the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
@@ -147,6 +150,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   forward, into the next day if needed), `START_TIME` 8:00 for a new game.
   `Game.setNight` is the toggle (N, the Day or Night chip); with automatic on
   the cycle carries on from there, with it off the time stays put.
+- `automatic` can only be off in a mode whose `canStopClock` rule allows it
+  (Sandbox, from the Sandbox tab's switch). `Game.setAutomaticTime` refuses
+  otherwise, and `Game.restore` turns it back on for a Standard save that was
+  written with it off, so Standard's clock always runs.
 - `time/sun.ts`: `sunDirection` rises in the east (+x), peaks about 60 degrees
   up towards +z at noon and sets in the west; the moon is always opposite.
   `darkness(height)` runs 0 to 1 as the sun goes from 0.05 to -0.15.
@@ -162,7 +169,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `Game.night`, `GameStatus.night` and the toggle's label.
 - The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
   `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
-  was set and `START_TIME` otherwise). `night` is still written. The time
+  was set and `START_TIME` otherwise); `automatic` is kept only for Sandbox. `night` is still written. The time
   scale is not saved; it starts at 1x.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
@@ -193,7 +200,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
-  Speed, each defaulting to 20), stats and play time. The damage
+  Speed, Control, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves an older save to `STADIUM_LAYOUT`
@@ -229,6 +236,11 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   built first from their own seed in their original order, so their buildings
   never change when rings are added, then the outer blocks and the boundary
   wall and forest (one tree per 8 m of edge) from a second seed.
+  `BIG_LOTS` in `layout.ts` (the dealership block 4,0 as one building, the
+  mechanic block 3,0 as two half-depth ones) are built as even lots:
+  `buildBigLots` builds and takes down the usual buildings first so the shared
+  random stream, and every block after it, stays as it was, then builds the
+  big lots from their own seed.
   Each block's meshes, colliders, trees and lamps carry a `blockTag(i, j)`;
   `bake` returns the index ranges (`BakedRange`) per tag, and
   `City.clearArea(area, blocks)` collapses those ranges, hides the block's
@@ -458,14 +470,15 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     puts the carried one back; picking up another rack's bat returns a bat
     left on the ground to its rack.
     `Ballpark.ts` also has the board and the batter's box. The board
-    (E opens it, E closes it) has two screens, each with a heading and a note
+    (E opens it, E closes it) has three screens, each with a heading and a note
     line (`BallparkHud.boardTitle`, `boardNote`). The main screen: 1 Purchase
     practice time ($50 for 10 more minutes on the one clock every practice
     uses; hidden once the field is owned, when practice is free), 2 batting
     practice, 3 ground ball practice, 4 fly ball practice and 5 pitching
     practice (each starts or stops that practice, stopping any other, and is
     disabled while there is no time), 6 Difficulty, 7 buy the ballpark (until
-    owned) and, once owned, 9 Ballpark Management (see below). The Difficulty
+    owned), 8 Play a practice game (End practice game while one is on; see
+    Practice game) and, once owned, 9 Ballpark Management (see below). The Difficulty
     screen keeps the board open: 1 Batting, 2 Ground balls, 3 Fly balls and 4
     Pitching pick which practice the steps change (the picked one is
     `BoardOption.selected`, drawn gold) and show each one's level of 100; 5 to
@@ -521,6 +534,9 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     toward the tip; collision efficiency q falls off away from the sweet
     spot; timing (window 0.1 s) and inside contact turn the bat toward the
     pull field. Friction leaves part of the sliding speed and makes the spin.
+  - `PlayerSwing.ts`: the player's swing (aim, the load that rises and falls,
+    the bat coming through square) and `swingAtPitch`, shared by batting
+    practice and the practice game.
   - `BattingPractice.ts`: the pitcher, the swing and play. Mouse movement
     (or touch drags) in the stance moves the aim (right and up on screen move
     the bat right and up). Holding the click (or Swing) loads power, which
@@ -546,7 +562,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     outline from its `BatShape`, the power, the timing, `TIMING_WINDOW` and
     `PERFECT_TIMING` (0.02 s, swing.ts) and whether it made contact. A swing
     with no pitch in flight (between pitches, in the windup) or a second swing
-    at a pitch already hit takes none. `BattingPractice.swing` keeps the last
+    at a pitch already hit takes none. `BattingPractice.snapshot` keeps the last
     one until the next swing and drops it when the player leaves the stance;
     `BallparkHud.swing` carries it. Snapshot coordinates are what the catcher
     sees: x to the right on screen (the negative of field x), y up, metres;
@@ -614,7 +630,8 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   (paused or any other screen), `driving`, `delivering` (the pizza walk to the
   door), `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
   with the ball in hand, `fielding` while an attempt drives the body,
-  `batting` in the stance, `board` while the board is open), else `indoors`
+  `batting` in the stance, `baserunning` while a practice game carries the
+  player round the bases, `board` while the board is open), else `indoors`
   (inside an enterable building downtown or the ballpark's hall of fame) or `onFoot`.
   `leapsIn` is true only for `onFoot`, `indoors` and `fielding`; `Game` passes it to
   `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
@@ -651,8 +668,8 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   zoom at which its icon and label show. `Game.mapPoints()` gathers
   `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
   board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
-  at its sale sign, for sale or owned, and the weight room, batting cages and
-  executive offices once built). A new kind of place is one entry in
+  at its sale sign, for sale or owned, and the weight room, batting cages,
+  executive offices and bullpen once built). A new kind of place is one entry in
   `POI_KINDS` and the points that use it; `owned` adds a green badge.
 - `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
   (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
@@ -846,16 +863,15 @@ itself is plain data.
   thrower looking along the aim, with the sight 18 m out along it, and
   `cameraYaw`. The player's figure and every bot raise the glove over the
   head in a jump (`Avatar.reaching`, from `jumpAmount`). `FieldingView` draws every bot (`setFielders`), the batter's
-  swing and dropped bat, the ball (parented to a holder's hand), the catch
-  circle (an outline that becomes a solid disc as it shrinks), the sight, a
-  3D power meter right of the thrower in manual, and rings under the
-  fielders an automatic throw can pick, gold under the one pointed at.
+  swing and dropped bat, the ball (parented to a holder's hand) and the catch
+  circle (an outline that becomes a solid disc as it shrinks). `ThrowSight`
+  draws the sight, a 3D power meter right of the thrower in manual, and rings
+  under the fielders an automatic throw can pick, gold under the one pointed
+  at; `throwCamera` is the view behind the thrower. Both are shared with the
+  practice game.
 - Practice time is one clock (`Economy.buyPractice`, `canPractice`); the
   snapshot keeps `drill` so a saved drill resumes.
-- To grow into the full game: put outfielders and a pitcher in the field as
-  more `FielderState`s, give the bots fielding of batted balls (set
-  `fieldBatted` when it is their ball) and dives with the same intents, and
-  keep outs and innings in a game state above `PlayState`.
+- The practice game (below) builds the full nine on the same `FieldingPlay`.
 
 ## Pitching (`app/src/game/ballpark/pitching/`)
 
@@ -910,13 +926,73 @@ through the fielding controllers, so either can later be a bot or the player.
   pitch. While on the mound the step always reports Use as used, so a press
   never reaches the board, a vehicle or anything else.
 
+## Practice game (`app/src/game/practiceGame/`)
+
+Board option 8: a three inning game on the practice clock. The board's game
+screen picks the player's position (1 P, 2 1B, 3 2B, 4 3B, 5 SS, 6 LF, 7 CF,
+8 RF; a bot always catches), 9 toggles Play entire game and 0 goes back.
+Starting it stops any practice and racks a held bat; any practice stops it.
+Nothing of it is saved, and it pays nothing.
+
+- `GameScore`: inning, half, count, outs, bases (`BaseRunner`: team and
+  batting slot), runs, hits and the line score. The visitors bat first; the
+  player's team is home (`PLAYER_TEAM`). No extra innings: a game level after
+  the bottom of the third is a tie, the bottom of the third is skipped when
+  home leads, and a home run or walk that puts home ahead there ends it.
+  Runs on a play that makes the third out count only if they scored before
+  it, and none on a force out (`outcome.ts`).
+- Both teams bat in `BATTING_ORDER` by position, so the player bats in their
+  position's slot. `spots.ts` sets the nine up (the pitcher on the rubber,
+  corner outfielders off centre) and lifts figures on the mound.
+- `simulate.ts` sets a play up from the score on `FieldingPlay` (the nine of
+  the fielding team as `GameFielderBot`s, or the player's own fielder at
+  their position, and `GameRunnerBot`s for the batter and runners, the
+  player's runner at their Speed), says when a play is over (a home run, a
+  dead foul, the third out, or the ball held with nobody running) and
+  `simulateHit` plays a batted ball out with bots at full speed, reporting
+  whether a bot at the player's position chased, caught or threw.
+- `Defence` is the fielding team's shared plan, all deterministic: the
+  fielder who gets to a reachable point of the ball's path first chases it
+  (bots at the imagined defence's pace and read time, the player at their
+  sprint), the rest cover bases (`COVERS`) or back up, a cover stretches
+  toward a throw, and the nearest bot chases a throw nobody caught. When the
+  player chases, the best bot backs them up. `GameFielderBot` throws with
+  `chooseThrow` or runs the ball to a forced runner's bag when it gets there
+  first. `GameRunnerBot` runs forced runners (everyone with two outs), holds
+  the rest until the ball is far enough away, strays on a fly and goes back
+  on a catch (tagging from third on a deep one), and never passes the runner
+  ahead.
+- `PracticeGame` runs it pitch by pitch. The player always takes their own
+  at-bats (the stance and swing of batting practice against a bot pitcher at
+  the batting difficulty; after contact a bot runs for them, with
+  `baserunning` controls and a high view) and, at pitcher, every pitch
+  (pitching practice's controls at the pitching difficulty; after contact
+  `MoundFielder` hands over to the player's fielder). Bot batters bat at the
+  pitching difficulty against the player and at 75 against bot pitchers.
+  With Play entire game on every pitch is live and the player fields every
+  ball (or watches freely while their team bats). Off, the rest is simulated
+  a plate appearance every 0.5 s with the call shown; a ball in play
+  `simulateHit` says would involve the player is replayed live from the same
+  pitch, and on the mound a ball in play that would not involve them is
+  settled at once from the simulation. Every ball in play, walk and
+  strikeout ends in `result`, which waits for Use; other pitches go on after
+  0.9 s. Walking while waiting (or between pitches at bat, or off the mound)
+  puts the game on hold: Use away from the board goes back, and End practice
+  game at the board ends it. The end shows the final score (`ruling` FINAL)
+  until Use or the board.
+- `GameView` draws both teams (away red, home blue, by slot), the batter's
+  bat, runners and the ball; the player's slot is the game's own avatar.
+  `PracticeGameHud` (with `TeamLine`) feeds `ui/GameScoreboard.tsx`, the line
+  score, count, bases, who is up and the last call, shown through
+  `PitchingBoard`'s `board` slot with the pitch picker under it on the mound.
+
 ## Ballpark management (`app/src/game/ballpark/management/`)
 
 - The data is in `packages/shared/src/stadium.ts`: `STADIUM_TIERS` (Sandlot,
   High School, College, Minor Leagues, Major Leagues, Space Leagues), `PLOTS`,
   `FACILITIES` (lights, dugouts, weight room, batting cages, executive
-  offices), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
-  (executive offices need Minor Leagues). Prices are in `economy.ts`
+  offices, bullpen), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
+  (executive offices need Minor Leagues, the bullpen High School). Prices are in `economy.ts`
   (`TIER_PRICES`, `PLOT_PRICES`, `FACILITY_PRICES`) and `ECONOMY.md`.
 - Board option 9 bumps `BallparkHud.manageId`; `App` exits pointer lock, sets
   mode `managing` and shows `ui/ManagementPanel.tsx` from
@@ -1045,6 +1121,17 @@ through the fielding controllers, so either can later be a bot or the player.
   walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
   (staff, contracts and the like) go inside it; the prompt shown while
   standing in `officeRoom.floor` is where to hook them in.
+- The bullpen (`bullpen.ts`, `buildBullpen`) is a 3.6 m wide walled lane past
+  the outfield fence, out of the field of play: a regulation 60.5 ft mound and
+  plate whatever the infield scale (`training/bullpenLayout.ts`), a backstop
+  behind the plate, a bench and the end past the mound left open to walk in.
+  It sits at `TierLook.spots.bullpen` (`BullpenSpot`: the plate and a turn,
+  the rubber up local +Z): behind the right field fence along the lot's north
+  edge for Sandlot to College, behind deep centre for Minor and Major and
+  behind the hologram board in Space. `TierLook.bullpenStyle` (`BullpenStyle`)
+  dresses it: chain-link and a plank bench (High School, with a painted sign),
+  padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
+  sign (Major) and glass with glow rings and a hologram sign (Space).
 
 ## Game modes (`packages/shared/src/gameModes.ts`)
 
@@ -1053,11 +1140,12 @@ Every game is Sandbox or Standard, picked on Home when a fresh game starts
 Features read the mode's rules, never the mode string: `gameModeRules(mode)`
 returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
 `canEditStats`, `specialCarsUnlocked`, `sandboxSettings` for the pause menu's
-Sandbox tab). A new rule goes on that interface.
+Sandbox tab, `canStopClock` for switching off automatic day and night). A new rule goes on that interface.
 
 - Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
-  from sliders there), special cars drivable from the start. Standard:
-  `STANDARD_STARTING_MONEY` ($15,000), stats only from training, special cars
+  from sliders there, automatic day and night on or off, time speed), special
+  cars drivable from the start. Standard: `STANDARD_STARTING_MONEY` ($15,000),
+  stats only from training, the day and night cycle always running, special cars
   bought first.
 - `Snapshot.mode` defaults to `DEFAULT_GAME_MODE` (`sandbox`), so saves from
   before modes load as Sandbox, and `ProfileSummary.mode` defaults the same
@@ -1088,7 +1176,7 @@ Sandbox tab). A new rule goes on that interface.
 ## Player stats and training (`app/src/game/stats/`, `app/src/game/training/`)
 
 - `packages/shared/src/playerStats.ts` holds `STATS` (strength, contact,
-  speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
+  speed, control), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
   names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
   base tuning is the default player, a straight line down to 1 and a power
@@ -1102,7 +1190,9 @@ Sandbox tab). A new rule goes on that interface.
   `runSpeedFactor` (0.9 to 2.5: a sprint is 8 m/s at 20 and 20 at 100, on
   foot, fielders, runners; `Player` already splits moves into 0.25 m steps,
   so nothing tunnels through walls) and `diveSpeedFactor` (0.95 to 2.2, so a
-  dive still outruns the sprint it comes out of).
+  dive still outruns the sprint it comes out of). Control:
+  `pitchSpreadFactor` (1.15 to 0.2) scales `PlayerPitcher`'s aim knock on
+  pressing and its release scatter; Strength stays the pitch speed.
 - `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
   max carry (worked out with `batContact` and `flyBall`, cached per value),
   pitch and throw speeds, bat size and sprint speed.
@@ -1117,7 +1207,10 @@ Sandbox tab). A new rule goes on that interface.
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches: the bat starts off to one side of where
   the ball will arrive, and the player moves it onto the ball and clicks as
-  the closing ring meets it; the bat is locked in the 0.9 s between pitches).
+  the closing ring meets it; the bat is locked in the 0.9 s between pitches),
+  `BullpenSet` (Control, 8 pitches on the bullpen mound to a glove spot the
+  bot catcher calls, with `PlayerPitcher`'s controls; `MiniGame.update` gets
+  the held state for it).
   Each cage swing also takes a `SwingSnapshot` in the cage's own -1..1 units
   (no zone, a round bat, no power, the set's timing window and 0.03 s
   perfect), which `Training` keeps between sets until the next swing or
@@ -1147,6 +1240,9 @@ Sandbox tab). A new rule goes on that interface.
   random parts are the bench band's spot, the ball's spot and the side the
   bat starts on. Labels: easy to 0.6, normal to 1.05 (about level 40), hard
   to 1.25 (59), very hard to 1.5 (75), brutal to 1.8 (90), then elite.
+  Bullpen: the glove's radius 0.15 to 0.1 to 0.05 m, the miss that still
+  scores 0.55 to 0.45 to 0.3 m and the delivery at pitching difficulty 8 to
+  25 to 75.
   The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
   not tapered further: at 98, `gains.ts` gives little more than its 0.1
   floor, and the floor only for a set scoring 0.5 or more, which the harder
@@ -1163,18 +1259,24 @@ Sandbox tab). A new rule goes on that interface.
   height, `role`, `floors`, `usable`, `seed`). `usable` is false for any
   building overlapping a buyable area, worked out at runtime from
   `PLOT_SPECS` and every `TIER_EXPANSIONS` area, so new plots are excluded
-  without edits. From the usable core blocks it picks the dealership (largest
-  building at least 14 m square, `carStore`, one tall floor), Misters Pizza and
-  the mechanic (nearest the park, the mechanic needing an 11 by 13 m
-  footprint), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
+  without edits. From the usable core blocks it picks the dealership (the
+  biggest building in `DEALERSHIP_BLOCK`, else the largest at least 14 m
+  square; `carStore`, one tall floor), Misters Pizza (nearest the park), the
+  mechanic (the biggest plain building in `MECHANIC_BLOCK`, else the nearest
+  11 by 13 m one), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
   `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
   here and reuse the rest.
 - `buildings/frame.ts`: a `BuildingFrame` puts the door face on `s`, depth on
   `v`, the door at the origin and a heading that is a multiple of a quarter
-  turn. `planning.ts` (`planBuilding`) lays out each floor: lobby, corridor,
-  elevator, store fronts with their wall `SlotPlan`s (two rows, at most 24),
-  a ground-floor garage for the mechanic and showroom bays for cars.
+  turn. `planning.ts` (`planBuilding`) makes every floor one store filling the
+  whole room, the elevator at the back and wall `SlotPlan`s along both sides
+  and the back (two rows, up to 40; `roomSlots`). `legacyStore` replays the old
+  shop-per-cell picks so each floor keeps the id, kind and name of the store
+  the old layout put first, and `StoreLedger.restore` moves a saved store
+  whose front is gone to the one front of its kind (the singletons) or refunds
+  what was spent on it. The mechanic's garage and the dealership's showroom bays
+  (28 in the whole-block building) are planned here too.
   The mechanic's, gym's and cages' ground floors are one `hall` room
   (`planHall`). `cityPlan.ts` plans every enterable building and then makes sure each
   `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
@@ -1189,9 +1291,9 @@ Sandbox tab). A new rule goes on that interface.
   boxes and panels in the frame, collects colliders and `bake`s, converting
   `interiorPaint`/`interiorGlow` materials into shared vertex-coloured finishes
   (`paintedFinish`, quantised roughness, metalness and glow), so a loaded floor
-  is 9 to 11 draw calls and builds in about 25 ms. `floorStructure.ts`
-  (floor, ceiling and its collider, slabs, front walls and doorways, the
-  elevator, lights, plants) is shared by every floor; `decor.ts`, `SignAtlas.ts`
+  is 6 to 10 draw calls and builds in about 25 ms. `floorStructure.ts`
+  (floor, ceiling and its collider, slabs, the elevator) is shared by every
+  floor; `decor.ts`, `SignAtlas.ts`
   and `stores/dressStore.ts`, `garage.ts`, `showroom.ts` dress them by tier.
   Interior meshes cast no shadows.
 - `packages/shared/src/stores.ts` holds the kinds, names, `STORE_ITEMS` and
@@ -1249,6 +1351,23 @@ Sandbox tab). A new rule goes on that interface.
   vehicle in its bay (it also clears a wreck). Wrecks are written off, except
   an owned special car: the mechanic's screen offers to tow it in from anywhere
   and rebuild it (`rebuildPrice`, a full repair plus `REPAIR.tow`).
+- Car customization: an owned car in the bay with nothing to fix gets
+  `E  Customize` (or the repair screen's Customize button), opening the
+  `customize` screen and `ui/CarPanel.tsx` while `Game.garageCamera` circles
+  the car. `packages/shared/src/carLook.ts` holds `carLookSchema` (paint,
+  finish, accent, spoiler, front, skirts, hood, wheels, rim, tint, ride,
+  underglow; every field defaulted), the option lists and `carLookPrice` (a
+  fee per changed field, half for the mechanic's owner). Each `OwnedCar` saves
+  its `look`, and `StoresState.specialLooks` the super car's. Picks preview
+  live through `Vehicle.restyle(look)` (rebuilds the model, keeping dents and
+  scorch); closing without paying puts the saved look back.
+  `vehicles/carStyle.ts` turns a look into parts: accent colour on the dark
+  trim, kit parts and a glow-layer underglow added to the merged layers, glass
+  darkened for tint, every part shifted for ride height, and sport or classic
+  wheels with the rim colour (`wheelGeometry`). The finishes are shared body
+  materials (`bodyMaterials`, one per finish), so a done-up car is still one
+  mesh per layer; fleet vehicles, the dealership turntable and parked owned
+  cars all build from the same look.
 - The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
 
 ## Crashes and damage (`app/src/game/crash/`)

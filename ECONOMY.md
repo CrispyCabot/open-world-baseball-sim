@@ -46,21 +46,23 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | Batting cages | $12,000 | Two netted cages in the foul ground down the first base line, inside the walls |
 | Executive offices | $15,000 | An office building past the right-centre fence with a room you can walk into, Minor Leagues and up |
 | Auto lights | $6,000 | Needs the lights: they switch on by themselves at dusk and off at dawn (the switch box still works in between) |
+| Bullpen | $14,000 | A walled bullpen past the outfield fence with a regulation mound, plate and bot catcher; trains Control, High School and up |
 
 Every facility is bought once and restyles itself to match each new tier.
 Auto lights builds nothing; it needs the lights first.
-Everything above adds up to $986,000. With the ballpark that is $1,236,000,
+Everything above adds up to $1,000,000. With the ballpark that is $1,250,000,
 so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
 is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
-ballpark's weight room and batting cages). The rules for each mode live in
+ballpark's weight room, batting cages and bullpen). The rules for each mode live in
 `gameModeRules` in `packages/shared/src/gameModes.ts`. Income comes from the
 stores and the Misters Pizza delivery job below.
 
 Standard's early game: the grocery ($12,000) is the one store the starting
-money buys, leaving $3,000 for restocks (a full grocery wall refills for a few
-hundred). It nets about $3,200 an hour after restocks, so it pays for itself in
-about four hours. The pizza job needs no money and pays $130 to $400 a delivery
+money buys, leaving $3,000 for restocks (an emptied grocery wall, a whole
+floor of 40 slots, refills for about $2,900, so restock before it runs dry).
+It nets about $3,200 an hour after restocks, so it pays for itself in about
+four hours. The pizza job needs no money and pays $130 to $400 a delivery
 (one to three minutes each), roughly $6,000 to $9,000 an hour, so delivering
 while the grocery sells reaches Misters Pizza ($35,000, which adds $120 a pizza
 to the job) in about three hours, and the bat and glove stores after that.
@@ -134,6 +136,26 @@ The barbershop, the city gym and the city batting cages cannot be bought.
 | Cap colour (while wearing one) | $35 |
 
 You pay for every field that differs from your saved look, all at once.
+
+| Car customization at the mechanic | Fee |
+| --- | --- |
+| Paint colour | $1,200 |
+| Paint finish (gloss, matte, metallic) | $800 |
+| Accent and trim colour | $500 |
+| Spoiler | $900 |
+| Front (splitter or bull bar) | $1,100 |
+| Side skirts | $700 |
+| Hood scoops | $600 |
+| Wheel style | $1,500 |
+| Rim colour | $300 |
+| Window tint | $250 |
+| Ride height | $600 |
+| Underglow | $900 |
+
+Only cars you own (bought at the dealership, or the super car) can be done
+up, once any damage is fixed. You pay for every field that differs from the
+car's saved look, all at once, and the mechanic's owner pays half
+(`CAR_LOOK_FEES` and `CAR_LOOK_OWNER_SHARE` in `packages/shared/src/carLook.ts`).
 
 | Training in the city | Fee | Trains |
 | --- | --- | --- |

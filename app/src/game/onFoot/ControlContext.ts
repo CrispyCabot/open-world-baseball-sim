@@ -8,6 +8,7 @@ export type ControlContext =
   | 'fielding'
   | 'throwing'
   | 'batting'
+  | 'baserunning'
   | 'pitching'
   | 'training'
   | 'board'

@@ -289,14 +289,31 @@ export class StoreLedger {
     return front ? `${front.name} (${STORE_KIND_NAMES[front.kind].toLowerCase()})` : '';
   }
 
-  restore(saved: readonly OwnedStore[], bag: Record<string, number>) {
+  /**
+   * Brings back saved stores. One the city has rebuilt keeps going where it can: a one-of-a-kind store moves to its new
+   * front; any other is sold back for everything spent on it. Returns that refund.
+   */
+  restore(saved: readonly OwnedStore[], bag: Record<string, number>): number {
+    let refund = 0;
     for (const store of saved) {
-      const front = this.fronts.get(store.id);
-      if (!front || front.kind !== store.kind) continue;
-      const owned: OwnedStore = { ...store, name: front.name, stock: front.slots.map((_, slot) => store.stock[slot] ?? 0), items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)) };
-      this.owned.set(store.id, owned);
-      if (owned.restocking) this.delivered(store.id);
+      const id = this.successor(store);
+      const front = id ? this.fronts.get(id) : undefined;
+      if (!id || !front || this.owned.has(id)) {
+        refund += store.spent;
+        continue;
+      }
+      const owned: OwnedStore = { ...store, id, name: front.name, stock: front.slots.map((_, slot) => store.stock[slot] ?? 0), items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)) };
+      this.owned.set(id, owned);
+      if (owned.restocking) this.delivered(id);
     }
     this.bag = { ...bag };
+    this.economy.money += refund;
+    return refund;
+  }
+
+  private successor(store: OwnedStore): string | null {
+    if (this.fronts.get(store.id)?.kind === store.kind) return store.id;
+    const same = [...this.fronts.values()].filter((front) => front.kind === store.kind);
+    return same.length === 1 && same[0] ? same[0].id : null;
   }
 }

@@ -18,6 +18,10 @@ import {
   salePrice,
   storeTierPrice,
   unitCost,
+  type CarLook,
+  carLookPrice,
+  carLookSchema,
+  DEFAULT_CAR_LOOK,
   type OwnedCar,
   type SpecialCar,
   type StoresState,
@@ -78,7 +82,7 @@ const INCOME_NOTICE = 120;
 const DISPLAY_SPIN = 0.35;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
 
-type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar };
+type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string } | { kind: 'special'; id: string; car: SpecialCar } | { kind: 'customize'; id: string; vehicle: Vehicle };
 
 interface Loaded {
   plan: BuildingPlan;
@@ -116,6 +120,10 @@ export class Downtown {
   readonly job: PizzaJob;
   readonly pizzaBox: THREE.Mesh;
   readonly cars: OwnedCar[] = [];
+  /** The fleet vehicle of each owned car, in the same order. */
+  private readonly carVehicles: Vehicle[] = [];
+  private specialLooks: Partial<Record<SpecialCar, CarLook>> = {};
+  private looksVersion = 0;
   /** Called when a screen should open: a store counter, the elevator, a car or a repair. */
   onOpen: () => void = () => {};
   private readonly graph = new RoadGraph();
@@ -294,7 +302,7 @@ export class Downtown {
     const versions = this.storesOn(plan, floor)
       .map((store) => this.ledger.version(store.id))
       .join(',');
-    return plan.display ? `${versions}|${this.onDisplay() ?? ''}` : versions;
+    return plan.display ? `${versions}|${this.onDisplay() ?? ''}|${this.looksVersion}` : versions;
   }
 
   /** The special car on the dealership's turntable: always in Sandbox, in Standard until it is bought. */
@@ -318,7 +326,7 @@ export class Downtown {
   private load(plan: BuildingPlan, floor: number) {
     this.unload();
     const stores = this.storesOn(plan, floor);
-    const atlas = new SignAtlas(stores.length + (plan.floors[floor]?.blanks.length ?? 0) + 2);
+    const atlas = new SignAtlas(stores.length + 2);
     const builder = new InteriorBuilder(plan.frame);
     if (plan.showroom) dressShowroom(builder, plan, this.tier(plan.showroom.id));
     else {
@@ -328,7 +336,7 @@ export class Downtown {
         for (const store of layout.stores) {
           if (layout.hall === 'mechanic') dressGarage(builder, layout, store, this.tier(store.id));
           else if (layout.hall) dressHall(builder, plan, layout);
-          else dressStore(builder, store, this.tier(store.id), layout.y, atlas);
+          else dressStore(builder, layout, store, this.tier(store.id), atlas);
         }
       }
     }
@@ -359,7 +367,7 @@ export class Downtown {
       this.grid.add(loaded.cars.colliders);
       this.group.add(loaded.cars.group);
       const car = this.onDisplay();
-      loaded.display = car ? showroomDisplay(plan, vehicleSpec(car), this.tier(id)) : null;
+      loaded.display = car ? showroomDisplay(plan, vehicleSpec(car), this.tier(id), this.economy.hasCar(car) ? (this.specialLooks[car] ?? DEFAULT_CAR_LOOK) : DEFAULT_CAR_LOOK) : null;
       if (loaded.display) {
         this.grid.add(loaded.display.colliders);
         this.group.add(loaded.display.group);
@@ -413,7 +421,61 @@ export class Downtown {
   }
 
   close() {
+    const screen = this.screen;
+    if (screen?.kind === 'customize') {
+      const saved = this.savedLook(screen.vehicle);
+      if (saved && JSON.stringify(saved) !== JSON.stringify(screen.vehicle.look)) screen.vehicle.restyle(saved);
+    }
     this.screen = null;
+  }
+
+  /** The look the player paid for on a car they own, or null for a car that is not theirs to do up. */
+  private savedLook(vehicle: Vehicle): CarLook | null {
+    const index = this.carVehicles.indexOf(vehicle);
+    if (index >= 0) return this.cars[index]?.look ?? null;
+    const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
+    return car && this.economy.hasCar(car) ? (this.specialLooks[car] ?? DEFAULT_CAR_LOOK) : null;
+  }
+
+  /** The car on the mechanic's lift while its editor is open, for the camera to circle. */
+  customizing(): Vehicle | null {
+    return this.screen?.kind === 'customize' ? this.screen.vehicle : null;
+  }
+
+  /** Shows a look on the car being done up without paying for it; closing the editor puts the saved look back. */
+  previewCar(look: CarLook) {
+    const vehicle = this.customizing();
+    if (vehicle) vehicle.restyle(carLookSchema.parse(look));
+  }
+
+  /** Pays the mechanic for everything that differs from the car's saved look and keeps it. */
+  buyCarLook(look: CarLook): { note: string; close: boolean } {
+    const screen = this.screen;
+    if (screen?.kind !== 'customize') return { note: 'Bring your car into a mechanic first', close: false };
+    const { vehicle } = screen;
+    const saved = this.savedLook(vehicle);
+    if (!saved) return { note: 'Only your own cars can be done up', close: false };
+    const next = carLookSchema.parse(look);
+    const price = carLookPrice(saved, next, this.ledger.owned.has(screen.id));
+    if (price <= 0) return { note: 'Nothing has changed yet', close: false };
+    if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for this work`, close: false };
+    const index = this.carVehicles.indexOf(vehicle);
+    const owned = this.cars[index];
+    if (owned) owned.look = next;
+    const car = SPECIAL_CARS.find((special) => special === vehicle.spec.kind);
+    if (index < 0 && car) this.specialLooks[car] = next;
+    this.looksVersion++;
+    vehicle.restyle(next);
+    this.announce(`The ${vehicle.spec.name} is done up for ${formatMoney(price)}`);
+    return { note: '', close: true };
+  }
+
+  /** Why the car in the bay cannot be done up, or '' when it can. */
+  private customizeReason(vehicle: Vehicle): string {
+    if (!this.savedLook(vehicle)) return 'Only your own cars can be done up: buy one at the car dealership';
+    if (vehicle.wrecked) return 'Rebuild it first';
+    if (vehicle.burning) return 'Put the fire out first: wait for it to burn out';
+    return '';
   }
 
   /** The vehicle in the mechanic's bay: the one being driven if it is there, otherwise any parked in it. */
@@ -443,11 +505,12 @@ export class Downtown {
     if (this.inBay(vehicle) === vehicle && Math.abs(vehicle.speed) < 2 && this.loaded) {
       const id = this.loaded.plan.floors[this.loaded.floor]?.stores[0]?.id;
       if (!id) return result;
-      if (vehicle.damage < 0.5) return result;
-      result.prompt = `E  Fix the ${vehicle.spec.name} for ${formatMoney(this.repairCost(id, vehicle))}`;
+      const fix = vehicle.damage >= 0.5;
+      if (!fix && this.customizeReason(vehicle)) return result;
+      result.prompt = fix ? `E  Fix the ${vehicle.spec.name} for ${formatMoney(this.repairCost(id, vehicle))}` : `E  Customize the ${vehicle.spec.name}`;
       if (interact) {
         result.used = true;
-        this.open({ kind: 'repair', id });
+        this.open(fix ? { kind: 'repair', id } : { kind: 'customize', id, vehicle });
       }
     }
     return result;
@@ -566,7 +629,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [] };
+    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false, rebuild: [], garage: null };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -583,6 +646,15 @@ export class Downtown {
     const front = this.fronts.get(screen.id);
     if (!front) return null;
     const { store } = front;
+    if (screen.kind === 'customize') {
+      const saved = this.savedLook(screen.vehicle) ?? DEFAULT_CAR_LOOK;
+      return {
+        ...base,
+        title: store.name,
+        subtitle: `Customize the ${screen.vehicle.spec.name}. Pay for what you change`,
+        garage: { name: screen.vehicle.spec.name, saved, owner: this.ledger.owned.has(store.id), editing: true, reason: this.customizeReason(screen.vehicle), sport: !!screen.vehicle.spec.sportWheels },
+      };
+    }
     if (screen.kind === 'barber') return { ...base, title: store.name, subtitle: 'Barbershop. Pick a new look and pay for what you change', barber: true };
     if (screen.kind === 'special') {
       const spec = vehicleSpec(screen.car);
@@ -626,7 +698,8 @@ export class Downtown {
           reason: this.writtenOff(target) ? 'This one is a write-off' : target.burning ? 'Put the fire out first: wait for it to burn out' : target.damage < 0.5 ? 'Nothing to fix' : '',
         }
       : null;
-    if (screen.kind === 'repair') return { ...base, title: store.name, subtitle: 'Mechanic', repair };
+    const garage = target ? { name: target.spec.name, saved: this.savedLook(target) ?? DEFAULT_CAR_LOOK, owner: this.ledger.owned.has(store.id), editing: false, reason: this.customizeReason(target), sport: !!target.spec.sportWheels } : null;
+    if (screen.kind === 'repair') return { ...base, title: store.name, subtitle: 'Mechanic', repair, garage };
     const owned = this.ledger.owned.get(store.id);
     const economy = STORE_ECONOMY[store.kind];
     const tier = owned?.tier ?? 0;
@@ -710,6 +783,13 @@ export class Downtown {
         return this.repair(id, driving);
       case 'rebuild':
         return this.rebuild(id, action.car);
+      case 'customize': {
+        const vehicle = this.inBay(screen?.kind === 'repair' ? driving : null);
+        const reason = vehicle ? this.customizeReason(vehicle) : 'Bring a car into the bay first';
+        if (!vehicle || reason) return note(reason);
+        this.open({ kind: 'customize', id, vehicle });
+        return note('');
+      }
       case 'hire':
         this.job.hired = true;
         return note('You are on the Misters Pizza delivery team. Start a delivery whenever you like');
@@ -746,7 +826,8 @@ export class Downtown {
     if (!bought.item) return { note: bought.note, close: false };
     const spot = toWorld(front.plan.frame, bay.s, bay.v);
     const vehicle = this.fleet.adopt(dealerSpec(model), paint, spot.x, spot.z, front.plan.frame.heading + bay.heading);
-    this.cars.push({ model, color: paint });
+    this.cars.push({ model, color: paint, look: { ...DEFAULT_CAR_LOOK } });
+    this.carVehicles.push(vehicle);
     this.pending.enter = vehicle;
     this.announce(`The ${CAR_STATS[model].name} is yours. Drive it out the door`);
     return { note: '', close: true };
@@ -826,7 +907,8 @@ export class Downtown {
     return {
       owned: [...this.ledger.owned.values()].map((store) => ({ ...store, stock: [...store.stock], items: [...store.items], marketingLeft: Math.round(store.marketingLeft) })),
       savedAt: Math.round(Date.now() / 1000),
-      cars: [...this.cars],
+      cars: this.cars.map((car) => ({ ...car, look: { ...car.look } })),
+      specialLooks: { ...this.specialLooks },
       bag: { ...this.ledger.bag },
       job: { hired: this.job.hired, deliveries: this.job.deliveries },
     };
@@ -834,11 +916,21 @@ export class Downtown {
 
   /** Brings back owned stores, cars and the job; cars join the fleet here, before the saved vehicle poses are applied. */
   restore(saved: StoresState) {
-    this.ledger.restore(saved.owned, saved.bag);
+    const refund = this.ledger.restore(saved.owned, saved.bag);
+    if (refund > 0) this.announce(`The city rebuilt some of your stores and paid you back ${formatMoney(refund)}`);
     for (const car of saved.cars) {
       const spot = this.pizzaFront?.plan.frame ?? { x: 0, z: 0 };
-      this.fleet.adopt(dealerSpec(car.model), car.color, spot.x, spot.z, 0);
+      this.carVehicles.push(this.fleet.adopt(dealerSpec(car.model), car.color, spot.x, spot.z, 0, car.look));
       this.cars.push({ ...car });
+    }
+    this.specialLooks = { ...saved.specialLooks };
+    for (const car of SPECIAL_CARS) {
+      const look = saved.specialLooks[car];
+      const vehicle = this.special(car);
+      if (!look || !vehicle) continue;
+      vehicle.look = look;
+      if (vehicle.object) vehicle.restyle(look);
+      else this.fleet.wake(vehicle);
     }
     this.job.hired = saved.job.hired;
     this.job.deliveries = saved.job.deliveries;

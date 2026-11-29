@@ -1,3 +1,4 @@
+import { type CarLook, DEFAULT_CAR_LOOK } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Area } from '../Area.js';
 import { BLOCK_INDICES, CORE_BLOCKS, PARK_BLOCK, PARKING_OFFSET, ROAD_INDICES, blockCenter, inBallparkLot, roadCenter } from '../layout.js';
@@ -160,8 +161,9 @@ export class Fleet {
   }
 
   /** Adds a vehicle the player has bought, live and drivable, after every seeded one so their ids stay the same. */
-  adopt(spec: VehicleSpec, paint: string, x: number, z: number, heading: number): Vehicle {
+  adopt(spec: VehicleSpec, paint: string, x: number, z: number, heading: number, look: CarLook = DEFAULT_CAR_LOOK): Vehicle {
     const vehicle = new Vehicle(spec, paint);
+    vehicle.look = look;
     vehicle.setPose(x, z, heading);
     this.ordered.push(vehicle);
     this.live.push(vehicle);
