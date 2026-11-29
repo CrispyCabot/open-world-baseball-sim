@@ -9,6 +9,7 @@ export * from './economy.js';
 export * from './gameModes.js';
 export * from './homes.js';
 export * from './momentum.js';
+export * from './ownedCars.js';
 export type * from './HomeTierSpec.js';
 export type * from './GameModeRules.js';
 export * from './playerStats.js';

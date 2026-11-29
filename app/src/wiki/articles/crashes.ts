@@ -50,7 +50,7 @@ export function crashesArticle(): WikiArticle {
         blocks: [
           text(`Drive a damaged vehicle into the mechanic's bay and stop to fix it: ${formatMoney(REPAIR.perPoint)} for every point of health missing, ${Math.round(REPAIR.ownerDiscount * 100)}% off once you own the mechanic.`),
           text(`Wrecks are written off, except a special car you own: the mechanic tows its wreck in from anywhere in the city and rebuilds it for ${formatMoney(rebuildPrice(false))} (${formatMoney(rebuildPrice(true))} for the mechanic's owner), a full repair plus a ${formatMoney(REPAIR.tow)} tow.`),
-          text('Where you left the vehicles you drove or hit, and their damage, dents and wrecks, are saved with your game; traffic is not.'),
+          text('Where you left the vehicles you drove or hit, and their damage, dents and wrecks, are saved with your game; traffic and cars that pulled over out of traffic are not. Wrecks and badly damaged cars left standing get towed off the map after a while: see The city. A wreck of your own goes to the mechanic to be rebuilt or bought back.'),
         ],
       },
     ],

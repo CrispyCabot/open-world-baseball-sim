@@ -29,7 +29,7 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
     title: 'Crime and the police',
     group: 'City',
     summary: 'Shoplifting and stealing cars, the wanted level and how it cools off, the police, the fixer on your phone, the getaway spot, the Sketchy Shop and jail.',
-    keywords: ['crime', 'steal', 'shoplift', 'theft', 'police', 'cop', 'wanted', 'stars', 'heat', 'cool', 'cooling', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'getaway', 'contact', 'search', 'hide', 'night', 'carjack', 'escape'],
+    keywords: ['crime', 'steal', 'shoplift', 'theft', 'parked car', 'tow truck', 'police', 'cop', 'wanted', 'stars', 'heat', 'cool', 'cooling', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'getaway', 'contact', 'search', 'hide', 'night', 'carjack', 'escape'],
     sections: [
       {
         title: 'Stealing',
@@ -37,9 +37,10 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
           list(
             `Shoplifting: in any store you do not own, walk up to an item on the wall and press ${steal} instead of buying it. It goes in your pockets at its shelf price. You can never steal from a store you own.`,
             `Showroom cars: at the dealership, press ${steal} beside a car on the floor. It waits at the exit bay like a bought one and you drive straight off in it.`,
-            `Carjacking: stand in the way of a car in traffic and it stops for you; while it is stopped or crawling, step up to its cab and press ${use}. You take the wheel and drive off. Parked cars at the curbs are free to drive and are not a crime.`,
+            `Carjacking: stand in the way of a car in traffic and it stops for you; while it is stopped or crawling, step up to its cab and press ${use}. You take the wheel and drive off. A tow truck with an empty bed can be taken the same way.`,
+            `Parked cars: every car parked at the curbs belongs to someone else, so driving one off is a theft and its value goes on the heat. Getting back into a car you already stole is not a new crime. Your own cars (the starter car, cars bought at the dealership, the super car once it is yours, and any car you have parked in your garage) are never stolen.`,
           ),
-          text(`A stolen car is never yours to keep: it is not saved, it does not go in your garage, and one you leave more than a few blocks behind is towed. Loading a game while in one puts you on foot where it was.`),
+          text(`A car stolen out of traffic or a showroom is not saved, and one you leave more than a few blocks behind is towed; loading a game while in one puts you on foot where it was. A stolen parked car stays where you leave it and is saved as stolen. Either kind sells at the Sketchy Shop and the getaway spot. Park a stolen car in your own garage and it becomes yours and is no longer stolen, but the heat you already earned stays until it cools off.`),
           table(['Vehicle', 'Value'], [...cars.map(([kind, value]) => [vehicleSpec(kind as Parameters<typeof vehicleSpec>[0]).name, formatMoney(value)]), ['Showroom cars', 'Their sticker price']]),
         ],
       },
