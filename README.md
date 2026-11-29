@@ -5,7 +5,8 @@ A third-person open-world city game in the browser, served at
 moving vehicles), drive any parked vehicle
 (or the super car, sold at the car dealership's main display, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
-smoke, catch fire and explode; tow trucks come for the wrecks, and traffic
+smoke, catch fire and explode; tow trucks, one for every two wrecks waiting
+and shown on both maps, shove through the mess to haul them off, and traffic
 pulls over to park and refill the curbs), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
@@ -128,7 +129,7 @@ walls run low, even while you are away.
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
 a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,
-rebuilds your wrecked cars or buys back ones a tow truck took (for half what
+rebuilds your wrecked cars, which tow trucks leave alone (for half what
 the car is worth) and customizes the cars you own (paint
 colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
 wheels and rim colour, ride height, window tint and underglow, shown live on the
@@ -211,6 +212,8 @@ plots. Stores and homes may stand on plots too, must be sold (for everything
 spent on them) before the park grows there, and are torn down when it does.
 `app/src/game/citySeed.ts` makes the design, and new one-off buildings go in
 `LANDMARKS` (`app/src/game/buildings/landmarks.ts`).
+Tow truck numbers (trucks per wreck, caps, dispatch delays, the stuck timeout)
+live in `TOW_TUNING` (`app/src/game/streets/towTuning.ts`), which the wiki reads.
 
 G (or the Map chip) opens a full-screen city map you can drag and zoom, with
 the ballpark, its facilities, plots for sale, owned property and other places

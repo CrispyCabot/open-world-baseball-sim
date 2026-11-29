@@ -12,12 +12,13 @@ export function mapArticle({ controls, touch }: WikiContext): WikiArticle {
     title: 'Map, waypoints and minimap',
     group: 'City',
     summary: 'The minimap, the full city map, waypoints and the route to them.',
-    keywords: ['minimap', 'city map', 'waypoint', 'route', 'navigation', 'directions', 'gps', 'legend', 'pin'],
+    keywords: ['minimap', 'city map', 'waypoint', 'route', 'navigation', 'directions', 'gps', 'legend', 'pin', 'tow truck'],
     sections: [
       {
         title: 'Minimap',
         blocks: [
           text(`The round minimap at the top right turns with the camera, with north, east, south and west round its rim, your arrow in the middle and every vehicle nearby. ${touch ? 'The Minimap chip' : `${keyFor(controls, 'minimap')} or the Minimap chip`} hides or shows it. While a destination is set it draws the route ahead and pins the destination, at the rim when it is out of range.`),
+          text('Tow trucks flash as amber dots, so you can follow them at work; one on its way to a wreck or carrying one away stays on the rim when it is out of range. A grey dot is a truck knocked out in a crash.'),
         ],
       },
       {
@@ -29,6 +30,7 @@ export function mapArticle({ controls, touch }: WikiContext): WikiArticle {
             'The + and - buttons zoom about the center, and Recenter goes back to you.',
             'The legend turns each kind of place on and off while the map is open.',
             'Icons and labels appear as you zoom in. Places on different floors of one building stack in a column, top floor first.',
+            'Every tow truck out shows as an amber truck, with whether it is passing through, on its way to a wreck, towing one away or knocked out. The map shows them where they were when it opened.',
           ),
           text(`Places marked: ${legend.join(', ')}. Places you own carry a green badge, and the ballpark shows its price until you buy it.`),
         ],

@@ -32,7 +32,7 @@ export function mechanicArticle({ controls, touch }: WikiContext): WikiArticle {
     id: 'mechanic',
     title: 'The mechanic and car customization',
     group: 'Stores',
-    summary: 'Repairing vehicles, rebuilding or buying back your wrecked and towed cars, and doing up the cars you own.',
+    summary: 'Repairing vehicles, rebuilding your wrecked cars, and doing up the cars you own.',
     keywords: ['mechanic', 'garage', 'repair', 'fix', 'tow', 'rebuild', 'buy back', 'towed', 'customize', 'paint', 'spoiler', 'wheels', 'tint', 'underglow', 'ride height', 'body kit'],
     sections: [
       {
@@ -45,7 +45,7 @@ export function mechanicArticle({ controls, touch }: WikiContext): WikiArticle {
       {
         title: 'Rebuilding and buying back your cars',
         blocks: [
-          text(`When one of your cars is wrecked anywhere in the city, or a tow truck has taken it off the map, the mechanic's counter screen lists it. Pay and the same car, in its colour and with its look, waits in the bay as good as new.`),
+          text(`When one of your cars is wrecked anywhere in the city the mechanic's counter screen lists it; tow trucks never take your own cars, so the wreck stays where it is until then. Pay and the same car, in its colour and with its look, waits in the bay as good as new.`),
           list(
             `The super car: towed in and rebuilt for ${formatMoney(rebuildPrice(false))} (${formatMoney(rebuildPrice(true))} for the owner).`,
             `Every other car of yours: ${percent(REBUY.share)} of what it is worth, its sticker price for a dealership car or its street value for one you claimed in your garage (${percent(REPAIR.ownerDiscount)} off for the mechanic's owner).`,

@@ -72,13 +72,7 @@ export class OwnedCars {
     return true;
   }
 
-  /** Towed off the map: gone from the street, but the mechanic can buy the same car back. */
-  lose(vehicle: Vehicle) {
-    const record = this.records[this.vehicles.indexOf(vehicle)];
-    if (record) record.lost = true;
-  }
-
-  /** Cars that are wrecked or were towed away, which a mechanic can bring back. */
+  /** Cars that are wrecked, or were towed away in an older save, which a mechanic can bring back. */
   waiting(): WaitingCar[] {
     return this.records.flatMap((record, index) => {
       const vehicle = this.vehicles[index];
