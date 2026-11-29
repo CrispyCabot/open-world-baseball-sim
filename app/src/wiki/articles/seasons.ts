@@ -10,11 +10,13 @@ import {
   SEASON_MEETINGS,
   SEASON_TEAMS,
   SEASON_WIN_PRIZES,
+  SIMULATED_PRIZE_SHARE,
   SCHEDULE,
   STADIUM_TIERS,
   TIER_NAMES,
   formatMoney,
   gameModeRules,
+  seasonPrize,
 } from '@owbs/shared';
 import { list, table, text } from '../blocks.js';
 import { percent } from '../format.js';
@@ -47,9 +49,9 @@ export function seasonsArticle({ mode }: WikiContext): WikiArticle {
             `Season games are ${SEASON_INNINGS} innings. A game level after ${SEASON_INNINGS} goes to extra innings, up to the ${SEASON_LAST_INNING}th; still level then, it is a tie. The playoff can go on to the ${SEASON_LAST_INNING * 2}th, and the coin settles it only if it is level even then.`,
             `Each of your games is booked on your schedule as soon as the one before it is played, at the next free start time at least ${SCHEDULE.seasonLead} game hour away (see Scouts and your schedule). Play and Simulate open only at its start time, on the Team tab and at the board alike. Walking onto the field once it is open brings up the Team screen to play or simulate it.`,
             'Play from the Team tab: pick your position and press Play, then walk into the ballpark and the game starts. At the board, the Season game option (7) shows the next game and its time, and once it is open starts it straight away when you pick a position.',
-            `Leave an open game unstarted for ${SCHEDULE.window} game hours and it is missed: it is simulated, so its prize, the momentum and the championship still count.`,
+            `Leave an open game unstarted for ${SCHEDULE.window} game hours and it is missed: it is simulated, so the momentum and the championship still count, and it pays the simulated share of its prize.`,
             'The Play entire game switch works as in the practice game: on, every pitch is live; off, everything is simulated except the plays you are in.',
-            'Simulate plays the whole game in the background without you. Ending a game you are in at the board (8) simulates the rest of it from where it stands, so a season game always gets a result.',
+            'Simulate plays the whole game in the background without you. Ending a game you are in at the board (8) simulates the rest of it from where it stands, so a season game always gets a result, and it pays as a simulated game.',
             'Results are saved with the season. A game still in progress when you save is played again from the start after loading.',
           ),
         ],
@@ -58,9 +60,19 @@ export function seasonsArticle({ mode }: WikiContext): WikiArticle {
         title: 'Opponents and prizes',
         blocks: [
           text('The bot teams get stronger with each ballpark tier, so to keep winning you need a better team and better stats of your own. Each bot player is within a level of their team\'s level. Every win of yours pays the tier\'s win prize, and winning the championship pays its championship prize on top.'),
+          text(
+            `A win pays in full only when you play the game to the end. A game you simulate, miss or leave before the end pays ${percent(SIMULATED_PRIZE_SHARE)} of its prizes; its result, the momentum and the championship count all the same. A played win is worth about what a scout pays a player at the tier's middle bot level (see Scouts and your schedule).`,
+          ),
           table(
-            ['Tier', 'Bot team levels', 'Each win', 'Championship'],
-            STADIUM_TIERS.map((tier) => [TIER_NAMES[tier], OPPONENT_LEVELS[tier].join(', '), formatMoney(SEASON_WIN_PRIZES[tier]), formatMoney(CHAMPIONSHIP_PRIZES[tier])]),
+            ['Tier', 'Bot team levels', 'Each win', 'Simulated win', 'Championship', 'Simulated championship'],
+            STADIUM_TIERS.map((tier) => [
+              TIER_NAMES[tier],
+              OPPONENT_LEVELS[tier].join(', '),
+              formatMoney(SEASON_WIN_PRIZES[tier]),
+              formatMoney(seasonPrize(SEASON_WIN_PRIZES[tier], false)),
+              formatMoney(CHAMPIONSHIP_PRIZES[tier]),
+              formatMoney(seasonPrize(CHAMPIONSHIP_PRIZES[tier], false)),
+            ]),
           ),
           text(`The ${TIER_NAMES[top]} championship is the top of the game.`),
         ],

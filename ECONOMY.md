@@ -102,19 +102,53 @@ Training one player from level 1 to 10 costs $24,300 in all, so a full level 10
 team trained up costs $218,700; recruiting nine level 10 players costs $243,000.
 
 Starting a season is free. Each season game you win pays the tier's win prize,
-and winning the playoff pays the championship prize on top.
+and winning the playoff pays the championship prize on top. A game played to
+the end pays in full; one simulated, missed or left before the end pays 20%
+(`SIMULATED_PRIZE_SHARE` and `seasonPrize`). Its result, momentum and the
+championship count either way.
 
-| Tier | Each win | Championship |
+| Tier | Bot team levels | Scout pay at the middle level | Each win | Simulated win | Championship | Simulated championship |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sandlot | 1, 1.5, 2 | $40,000 | $40,000 | $8,000 | $80,000 | $16,000 |
+| High School | 2, 2.5, 3 | $62,500 | $60,000 | $12,000 | $120,000 | $24,000 |
+| College | 3, 3.5, 4.5 | $90,000 | $90,000 | $18,000 | $180,000 | $36,000 |
+| Minor Leagues | 4.5, 5, 6 | $145,000 | $145,000 | $29,000 | $300,000 | $60,000 |
+| Major Leagues | 6, 7, 8 | $255,000 | $250,000 | $50,000 | $500,000 | $100,000 |
+| Space Leagues | 8, 9, 10 | $400,000 | $400,000 | $80,000 | $1,000,000 | $200,000 |
+
+| Tier | Perfect season, played | Perfect season, simulated |
 | --- | --- | --- |
-| Sandlot | $500 | $5,000 |
-| High School | $1,000 | $10,000 |
-| College | $2,000 | $20,000 |
-| Minor Leagues | $4,000 | $35,000 |
-| Major Leagues | $7,000 | $60,000 |
-| Space Leagues | $12,000 | $100,000 |
+| Sandlot | $360,000 | $72,000 |
+| High School | $540,000 | $108,000 |
+| College | $810,000 | $162,000 |
+| Minor Leagues | $1,315,000 | $263,000 |
+| Major Leagues | $2,250,000 | $450,000 |
+| Space Leagues | $3,800,000 | $760,000 |
 
-A perfect season (six wins and the playoff) pays $8,500 at the Sandlot and
-$184,000 in the Space Leagues.
+A perfect season is six wins and the playoff, plus the championship.
+
+Why these numbers:
+
+- A played win is worth about what a scout pays (at steady form) a player at
+  the tier's middle bot level, so a schedule slot pays much the same whether it
+  holds a season game or a scouted one. A scout pays win or lose, a season
+  game only for a win, and the championship evens that out.
+- Played season games take a slot about every 6 game hours (two a day, one
+  every 12 real minutes at 1x, much like the scouted game cycle), so playing
+  every game of a season takes about 84 real minutes: about $250,000 an hour
+  at the Sandlot and about $2,700,000 in the Space Leagues for a perfect run,
+  in line with scouting at levels 1 to 10.
+- Simulating takes no effort, and the next game books at the first start 1
+  game hour on, so simulated games come up to three a day (five with lights)
+  and missed ones two or three. At a fifth of the prize a perfect simulated
+  Space Leagues season is about $760,000 in under an hour, near the car dealership's $500,000 an hour and
+  well under playing, and a realistic record pays about half of that.
+- The championship pays twice a win (two and a half times in the Space
+  Leagues), so the playoff is the season's biggest game.
+- Money does not gate the tiers: a played Sandlot season more than pays for
+  High School, College and the centre field plots. In Standard the gate is
+  the championship itself, which needs a team (and stats) good enough to beat
+  the tier's bot teams; a level 10 team costs about $220,000 to train.
 
 ### Momentum
 
@@ -197,8 +231,10 @@ How it compares, per real hour at 1x:
   selling takes about 6 to 8 minutes, so about $900,000 to $1,200,000 an hour
   before the risk, and unowned stores restock each slot only every 10 real
   minutes.
-- Pizza delivery pays about $6,000 to $9,000 an hour, and season wins $500 to
-  $12,000 a game.
+- Pizza delivery pays about $6,000 to $9,000 an hour.
+- Season games at your own ballpark: a played win pays $40,000 at the Sandlot
+  up to $400,000 in the Space Leagues, about a scouted game at the tier's
+  level (see Team and seasons).
 
 So a new player earns from scouts about a seventh of what robbing pays, already
 far above pizza; by level 6 or 7 scouted games match robbing with no risk, and
