@@ -56,8 +56,8 @@ function shaded(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return painted(geometry, (y) => color.setScalar(THREE.MathUtils.lerp(0.5, 1, Math.pow((y - box.min.y) / span, 0.8))));
 }
 
-function trunk(bottom: number, top: number, height: number, segments: number, color: (y: number, index: number) => THREE.Color): THREE.BufferGeometry {
-  return painted(new THREE.CylinderGeometry(top, bottom, height, segments, 4, true).translate(0, height / 2, 0), color);
+function trunk(bottom: number, top: number, height: number, segments: number, color: (y: number, index: number) => THREE.Color, rows = 1): THREE.BufferGeometry {
+  return painted(new THREE.CylinderGeometry(top, bottom, height, segments, rows, true).translate(0, height / 2, 0), color);
 }
 
 function branch(length: number, radius: number, y: number, lean: number, turn: number, color: (y: number, index: number) => THREE.Color): THREE.BufferGeometry {
@@ -109,7 +109,7 @@ function birch() {
   const mark = new THREE.Color('#2b2724');
   const bark = (y: number, index: number) => (noise(index, y, 3.1) < 0.22 ? mark : white);
   return {
-    trunk: merged([trunk(0.14, 0.09, 4.2, 7, bark), branch(0.9, 0.05, 2.9, 0.65, 1.1, bark)]),
+    trunk: merged([trunk(0.14, 0.09, 4.2, 7, bark, 5), branch(0.9, 0.05, 2.9, 0.65, 1.1, bark)]),
     crown: shaded(merged([lobe(1.05, 0, 4.2, 0, 1, 1.45), lobe(0.8, 0.35, 5.3, 0.15, 0, 1.3), lobe(0.75, -0.45, 3.6, -0.2, 0)])),
   };
 }
