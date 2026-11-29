@@ -14,10 +14,11 @@ export const STAT_NAMES: Record<Stat, string> = {
   speed: 'Speed',
 };
 
+/** Every stat's effect climbs slowly at first and steeply toward the top, where it gets a bit ridiculous. */
 export const STAT_BLURBS: Record<Stat, string> = {
-  strength: 'Bat speed, so how hard and far a hit goes, and how hard you throw. Trained on the weight room bench press.',
+  strength: 'Bat speed, so how hard and far a hit goes, and how hard you pitch and throw. Trained on the weight room bench press.',
   contact: 'Multiplies the size of the bat on top of the batting difficulty, so the ball is easier to meet. Trained in the batting cages.',
-  speed: 'How fast you walk and sprint, on foot, in the field and on the bases. Trained on the weight room treadmill.',
+  speed: 'How fast you walk, sprint and dive, on foot, in the field and on the bases. Trained on the weight room treadmill.',
 };
 
 const stat = z.number().finite().min(MIN_STAT).max(MAX_STAT).default(DEFAULT_STAT);
