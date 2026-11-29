@@ -129,7 +129,7 @@ walls run low, even while you are away.
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
 a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,
-rebuilds your wrecked cars, which tow trucks leave alone (for half what
+rebuilds your wrecked cars or buys back ones a tow truck took (for half what
 the car is worth) and customizes the cars you own (paint
 colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
 wheels and rim colour, ride height, window tint and underglow, shown live on the

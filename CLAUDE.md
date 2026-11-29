@@ -1007,14 +1007,13 @@ moving cars near you.
     `towTruck` point per truck to the city map with what it is doing.
   - `Game.towTargets()`: vehicles standing still, not burning, a wreck only
     once its hulk fire is out (`HULK_FIRE`), not driven, not the super car,
-    not any car the player owns (`Game.ownCar`), no trailer, at most 7.6 m long
-    (`maxTowedLength`: buses and rigs are left), not in an owned garage
-    (`Homes.garaged`) and not inside a store or home (`Downtown.indoors`, so
-    the mechanic bay is safe). From the fleet: wrecks, and cars with damage at
-    `SMOKE_AT` or more; `release` is `Fleet.retire`. From traffic:
-    `Traffic.towable()`. From crime: idle stolen loose cars that are wrecked
-    or smoking. The player's own wrecks stay where they are until the
-    mechanic rebuilds them.
+    no trailer, at most 7.6 m long (`maxTowedLength`: buses and rigs are
+    left), not in an owned garage (`Homes.garaged`) and not inside a store or
+    home (`Downtown.indoors`, so the mechanic bay is safe). From the fleet:
+    wrecks, and cars that are not the player's with damage at `SMOKE_AT` or
+    more; the player's own are towed only as wrecks, and `release` marks the
+    record `lost` before `Fleet.retire`. From traffic: `Traffic.towable()`.
+    From crime: idle stolen loose cars that are wrecked or smoking.
 - `Game.ts` runs walking or driving. Walking near a vehicle's cab shows a
   prompt and E gets in; driving uses W and S for throttle and brake (reverse
   once stopped), A and D to steer, Space as a handbrake that drifts and, in
@@ -2546,11 +2545,10 @@ building, store id, home, tree, lamp and parked car exactly where it was.
 - Owned cars (`stores/OwnedCars.ts`, `Downtown.owned`): `records`
   (`OwnedCar`: `model` from `OWNED_CAR_MODELS`, which is the dealership
   models, `CLAIMABLE_VEHICLES` and `starter`; `color`; `look`; `fleet`, the
-  seeded id of a claimed city car or null; `lost`, towed away, which only
-  older saves have since tow trucks leave owned cars alone) with their
+  seeded id of a claimed city car or null; `lost`, towed away) with their
   vehicles in the same order. `buy`, `claim` (a seeded vehicle keeps its id
   and stores it in `fleet`; an extra or a loose stolen car gets one through
-  `Fleet.keep`), `waiting()` (`WaitingCar`: wrecked or lost) and
+  `Fleet.keep`), `lose`, `waiting()` (`WaitingCar`: wrecked or lost) and
   `bringBack` (`Fleet.summon` to the bay, `repair`, `lost` off). Every record
   with `fleet: null` made a vehicle appended after the seeded ones at the same
   moment, so `restore` adopts them in record order (`ownedSpec`) and their

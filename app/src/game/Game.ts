@@ -1186,7 +1186,7 @@ export class Game extends CityHost {
     }
   }
 
-  /** Vehicles a tow truck may take: wrecks and badly damaged cars that are not the player's, standing still outdoors. */
+  /** Vehicles a tow truck may take: wrecks, and badly damaged cars that are not the player's, standing still outdoors. */
   private towTargets(): TowTarget[] {
     const targets: TowTarget[] = [];
     const fair = (vehicle: Vehicle) =>
@@ -1194,15 +1194,22 @@ export class Game extends CityHost {
       !vehicle.spec.trailer &&
       vehicle.spec.kind !== 'superCar' &&
       vehicle.spec.length <= TOW_TUNING.maxTowedLength &&
-      !this.ownCar(vehicle) &&
       !vehicle.moving &&
       !vehicle.burning &&
       (!vehicle.wrecked || vehicle.wreckTime >= HULK_FIRE) &&
       !this.downtown.homes.garaged(vehicle) &&
       !this.downtown.indoors(this.towAt.set(vehicle.x, 0, vehicle.z));
     for (const vehicle of this.fleet.all) {
-      if (vehicle.baked || !fair(vehicle) || (!vehicle.wrecked && vehicle.damage < SMOKE_AT)) continue;
-      targets.push({ vehicle, release: () => this.fleet.retire(vehicle) });
+      if (vehicle.baked || !fair(vehicle)) continue;
+      const mine = this.downtown.owned.owns(vehicle);
+      if (!vehicle.wrecked && (mine || vehicle.damage < SMOKE_AT)) continue;
+      targets.push({
+        vehicle,
+        release: () => {
+          if (mine) this.downtown.owned.lose(vehicle);
+          this.fleet.retire(vehicle);
+        },
+      });
     }
     for (const target of this.traffic.towable()) if (fair(target.vehicle)) targets.push(target);
     for (const vehicle of this.crime.idle(this.driving)) {
