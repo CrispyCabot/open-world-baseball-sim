@@ -1,7 +1,6 @@
 import {
   BAIL_SHARES,
-  FIXER_MINIMUM_PER_STAR,
-  FIXER_SHARES,
+  GETAWAY_CAR_SHARE,
   OFFICERS_BY_LEVEL,
   SHOT_HEAT,
   SKETCHY_SHOP,
@@ -24,12 +23,13 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
   const shoot = touch ? 'Shoot' : 'left click';
   const levels = Array.from({ length: WANTED_LEVELS }, (_, index) => index + 1);
   const cars = Object.entries(STOLEN_VEHICLE_VALUES).sort((a, b) => a[1] - b[1]);
+  const cooledFromTop = POLICE.coolOff.reduce((sum, seconds) => sum + seconds, 0);
   return {
     id: 'crime',
     title: 'Crime and the police',
     group: 'City',
-    summary: 'Shoplifting and stealing cars, the wanted level, the police, the Sketchy Shop, the fixer on your phone and jail.',
-    keywords: ['crime', 'steal', 'shoplift', 'theft', 'police', 'cop', 'wanted', 'stars', 'heat', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'carjack', 'escape'],
+    summary: 'Shoplifting and stealing cars, the wanted level and how it cools off, the police, the fixer on your phone, the getaway spot, the Sketchy Shop and jail.',
+    keywords: ['crime', 'steal', 'shoplift', 'theft', 'police', 'cop', 'wanted', 'stars', 'heat', 'cool', 'cooling', 'arrest', 'jail', 'bail', 'tase', 'gun', 'shoot', 'sketchy', 'fence', 'fixer', 'phone', 'getaway', 'contact', 'search', 'hide', 'night', 'carjack', 'escape'],
     sections: [
       {
         title: 'Stealing',
@@ -48,16 +48,12 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
         blocks: [
           text(`Every crime adds its value to your heat, and crimes stack: an apple and then a getaway car is the price of both. Every shot that hits an officer or a police car adds ${formatMoney(SHOT_HEAT)} more. Heat sets your wanted level, up to ${WANTED_LEVELS} stars, shown at the top of the screen; the level sets how many officers come for you.`),
           table(
-            ['Stars', 'Heat from', 'Officers', 'Bail', 'Fixer'],
-            levels.map((level) => [
-              level,
-              formatMoney(WANTED_THRESHOLDS[level - 1] ?? 0),
-              OFFICERS_BY_LEVEL[level] ?? 0,
-              percent(BAIL_SHARES[level] ?? 0),
-              `${percent(FIXER_SHARES[level] ?? 0)}, at least ${formatMoney(FIXER_MINIMUM_PER_STAR * level)}`,
-            ]),
+            ['Stars', 'Heat from', 'Officers', 'Bail', 'Cools off in'],
+            levels.map((level) => [level, formatMoney(WANTED_THRESHOLDS[level - 1] ?? 0), OFFICERS_BY_LEVEL[level] ?? 0, percent(BAIL_SHARES[level] ?? 0), duration(POLICE.coolOff[level - 1] ?? 0)]),
           ),
-          text('Heat never fades on its own. It only clears with a call to the fixer or a trip to jail.'),
+          text(
+            `Your stars never last for ever. Once the police have lost you (see below), the heat cools off: stay lost for the time in the table and the top star comes off, then the next, until none are left and the officers still out drive off. From ${WANTED_LEVELS} stars that is ${duration(cooledFromTop)} of lying low. While it cools, the stars dim, the top one fades in and out, and a countdown shows when it goes. Being seen again or a new crime starts the star that was cooling over, and stars already gone stay gone. As each star comes off, the officers the lower level does not need head back to the station.`,
+          ),
         ],
       },
       {
@@ -67,21 +63,33 @@ export function crimeArticle({ controls, touch }: WikiContext): WikiArticle {
             `There is one police station in the city, with a blue pin on the minimap and the city map. When you are wanted, officers walk out of it one by one, ${duration(POLICE.dispatchGap)} apart, get into their cars and drive to you along the roads. They only exist while you are wanted.`,
             `Police cars top out at ${mph(POLICE_CAR.maxSpeed)} and are ${POLICE_CAR.toughness} times as tough as an ordinary car, so they ram you to wreck your car and get you out of it. They flash red and blue and show on the minimap.`,
             `Once you are on foot and close, an officer gets out and runs at you. If one touches you, you are tased and arrested ${duration(POLICE.taseFreeze)} later.`,
-            `Officers see up to ${POLICE.sight} m, but not through buildings or vehicles. For ${duration(POLICE.tipSeconds)} after each crime, witnesses keep telling them where you are wherever you hide.`,
-            `Out of every officer's sight for ${duration(POLICE.loseAfter)} with no tip running, they have lost you: they search the streets round where you were last seen. The stars read Searching while they look and Lost once they have lost you.`,
+            `Officers see up to ${POLICE.sight} m by day and ${POLICE.nightSight} m at night, but not through buildings or vehicles. For ${duration(POLICE.tipSeconds)} after each crime, witnesses keep telling them where you are wherever you hide.`,
+            `Once they do not know where you are, they search round the last place they did. The minimap shows that search area as a red circle, reaching ${POLICE.searchStart} m from that spot at first and ${POLICE.searchGrowth} m further every second after, up to ${POLICE.searchMax} m, so the longer you stay hidden the thinner they are spread. The safest place to lie low is outside it.`,
+            `Once no officer has seen you and no witness tip has run for ${duration(POLICE.loseAfter)}, they have lost you. The stars read Searching, with a countdown, while they look, and Cooling off, with a countdown to the next star coming off, once they have lost you.`,
           ),
         ],
       },
       {
         title: 'Getting away: the phone',
         blocks: [
-          text(`The only way to clear your stars without jail is to get home undetected and call the fixer from the phone on the coffee table in your living room (press ${use} beside it). Undetected means all of these:`),
+          text(`If you own a home, the quickest way to clear your stars is to get home undetected and call the fixer from the phone on the coffee table in your living room (press ${use} beside it). The call is free. Undetected means all of these:`),
           list(
-            `No officer can see you, and none has for ${duration(POLICE.loseAfter)}.`,
-            'No witness tip is running.',
+            `No officer has seen you and no witness tip has run for ${duration(POLICE.loseAfter)}.`,
             `The police did not see you go in. Go into a home while seen, or within ${duration(POLICE.seenGoingIn)} of being seen, and they watch it: you have to leave, lose them and come back.`,
           ),
-          text(`The fixer charges a share of the money in hand that grows with your stars (see the table above), at least ${formatMoney(FIXER_MINIMUM_PER_STAR)} per star, and never more than you have. At ${WANTED_LEVELS} stars it is everything. Cash sitting in your stores is not counted. Pay and the stars are gone; the officers still out drive off.`),
+          text('The stars are gone at once; the officers still out drive off.'),
+        ],
+      },
+      {
+        title: 'Getting away: the getaway spot',
+        blocks: [
+          text(
+            `If you own no home, a contact can do the same. The moment the police lose you, a green getaway pin shows on the minimap and the city map, at whichever of a few fixed spots round the city is nearest you, all well away from the police station and the ballpark. A contact waits on the pavement there. Walk up and press ${use}, or pull up at the curb in front, stop and press ${use}, and your stars are gone for free.`,
+          ),
+          list(
+            `Arrive in a stolen car and the contact takes it off your hands too, paying ${percent(GETAWAY_CAR_SHARE)} of its value (the Sketchy Shop pays more, but does not clear your stars).`,
+            'The pin goes once you are seen again, and comes back, at the spot nearest you then, the next time they lose you. It also goes once your stars are gone, and never shows once you own a home: use the phone there instead.',
+          ),
         ],
       },
       {

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Area } from './Area.js';
+import type { SearchArea } from './crime/SearchArea.js';
 import { BASE_PATH, HOME, INFIELD_SCALE, MOUND, fenceLine, sideWall } from './ballpark/field.js';
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { CityLayout } from './CityLayout.js';
@@ -104,6 +105,8 @@ export class Minimap {
   pins: readonly { x: number; z: number; color: string }[] = [];
   /** Officers on foot, drawn as flashing dots; police cars flash the same way. */
   officers: readonly { x: number; z: number }[] = [];
+  /** Where the police are searching for a player they have lost sight of, drawn as a red circle. */
+  search: SearchArea | null = null;
 
   constructor(buildings: readonly THREE.Box3[]) {
     this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], revision: 0 };
@@ -134,6 +137,21 @@ export class Minimap {
     }
   }
 
+  private drawSearch(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number) {
+    const search = this.search;
+    if (!search) return;
+    ctx.save();
+    ctx.fillStyle = 'rgb(224 48 42 / 0.14)';
+    ctx.strokeStyle = 'rgb(224 87 75 / 0.85)';
+    ctx.lineWidth = Math.max(1, 2 / scale);
+    ctx.setLineDash([7 / scale, 5 / scale]);
+    ctx.beginPath();
+    ctx.arc(search.x - x, search.z - z, search.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from centre to rim. */
   draw(x: number, z: number, yaw: number, heading: number, range: number, vehicles: readonly Vehicle[], driving: Vehicle | null, route: RouteProgress | null) {
     const canvas = this.canvas;
@@ -162,6 +180,7 @@ export class Minimap {
     ctx.rotate(yaw);
     ctx.scale(scale, scale);
     ctx.drawImage(this.city, -EDGE - x, -EDGE - z, EDGE * 2, EDGE * 2);
+    this.drawSearch(ctx, x, z, scale);
     this.drawPins(ctx, x, z, range, scale);
     if (route) {
       ctx.save();

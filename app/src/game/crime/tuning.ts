@@ -2,8 +2,16 @@
 export const POLICE = {
   /** Metres an officer can see the player across, with nothing in the way. */
   sight: 60,
+  /** The same at night, when the streets are dark. */
+  nightSight: 40,
   /** Seconds out of every officer's sight before the police lose track of the player. */
   loseAfter: 30,
+  /** Seconds lying low, once lost, that take each star off, from one star up; seen again or a new crime starts the star over. */
+  coolOff: [45, 45, 50, 55, 60],
+  /** Metres round the last known spot the police search once they stop knowing where the player is, growing every second after. */
+  searchStart: 25,
+  searchGrowth: 2.5,
+  searchMax: 140,
   /** Seconds a witness's tip keeps the police on the player after a crime, seen or not. */
   tipSeconds: 15,
   /** Seen this many seconds before going into a home, the police watch that home. */
