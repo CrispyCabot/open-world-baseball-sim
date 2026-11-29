@@ -23,6 +23,7 @@ import {
 } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Area } from '../../Area.js';
+import { audio } from '../../audio/audio.js';
 import { bake } from '../../bake.js';
 import type { City } from '../../City.js';
 import type { ColliderGrid } from '../../ColliderGrid.js';
@@ -207,6 +208,7 @@ export class BallparkManagement {
       if (this.economy.spend(PLOT_PRICES[plot])) {
         this.plots.add(plot);
         this.refreshMarkers();
+        audio.play('city.plot.sold', { at: PLOT_SPECS[plot].sign });
         this.ballpark.announce(`Plot bought. Needed for ${tier}`);
       } else this.ballpark.announce('Not enough money for this plot');
     }
