@@ -13,7 +13,7 @@ export const FACILITY_BLURBS: Record<Facility, string> = {
   dugouts: 'A walk-in dugout along both the first and third base lines, each with a bench and a bat in its rack.',
   weightRoom: 'A walk-in gym in foul territory down the third base line, inside the walls: a bench press for Strength and a treadmill for Speed.',
   battingCages: 'Two netted batting cages in foul territory down the first base line, inside the walls, where a pitching machine trains Contact.',
-  executiveOffices: 'An office building behind right-centre field, Minor Leagues and up. Walk in through the front door.',
+  executiveOffices: 'An office building behind right-centre field, Minor Leagues and up. Walk in through the front door to run the team from its own desk.',
   autoLights: 'A timer in the switch box that turns the lights on at dusk and off at dawn. Needs the lights.',
   bullpen: 'A walled bullpen past the outfield fence, High School and up: a regulation 60.5 ft mound and plate with a bot catcher, where pitching to the glove trains Control.',
 };

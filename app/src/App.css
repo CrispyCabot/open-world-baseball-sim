@@ -2159,3 +2159,128 @@ body {
     gap: 10px;
   }
 }
+
+.scoreboard--long .scoreboard__line th,
+.scoreboard--long .scoreboard__line td {
+  min-width: 16px;
+  padding: 1px 2px;
+}
+
+.team__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.team__table th,
+.team__table td {
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.team__table th[scope='row'] {
+  text-align: left;
+  font-weight: 400;
+}
+
+.team__table thead th {
+  color: var(--cw-text-soft);
+  font-size: 0.78rem;
+}
+
+.team__mine {
+  color: var(--cw-gold);
+}
+
+.team__schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--cw-text-soft);
+}
+
+.team__schedule li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.team__schedule .team__mine {
+  color: var(--cw-text);
+}
+
+.team__schedule .team__next {
+  outline: 1px solid var(--cw-gold);
+}
+
+.team__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.team__field select,
+.team__recruit select {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--cw-text);
+  font: inherit;
+}
+
+.team__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.team__buttons .game__option {
+  flex: 1;
+  width: auto;
+  justify-content: center;
+}
+
+.team__player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  font-size: 0.88rem;
+}
+
+.team__player-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.team__ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--cw-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.team__recruit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.team__recruit label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}

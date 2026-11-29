@@ -54,16 +54,28 @@ function sprint(fielder: FielderState): number {
 
 /** A bot's pace after the ball, as a share of its sprint. */
 export function chasePace(position: GamePosition, fielder: FielderState): number {
-  return Math.min(1, CHASE[position].speed / sprint(fielder));
+  return Math.min(1, (CHASE[position].speed * fielder.range) / sprint(fielder));
 }
 
 /** Seconds after contact before a bot at this position moves for the ball. */
-export function chaseReact(position: GamePosition): number {
-  return CHASE[position].react;
+export function chaseReact(position: GamePosition, fielder: FielderState): number {
+  return CHASE[position].react / fielder.range;
 }
 
 function inPlay(point: THREE.Vector3): boolean {
   return point.z > BACKSTOP_Z + 0.6 && Math.hypot(point.x, point.z) < fenceReach(point.x, point.z) - 0.6;
+}
+
+/** Which points of each ball path are in play, worked out once per path since every bot asks every frame. */
+const IN_PLAY = new WeakMap<readonly THREE.Vector3[], boolean[]>();
+
+function inPlayAt(ball: BallState, n: number): boolean {
+  let marks = IN_PLAY.get(ball.path);
+  if (!marks) {
+    marks = ball.path.map(inPlay);
+    IN_PLAY.set(ball.path, marks);
+  }
+  return marks[n] ?? false;
 }
 
 /** The first point on the ball's path, at least `after` seconds from now, where the fielder can glove it in the air or off the ground; its index, or -1. */
@@ -71,7 +83,7 @@ function intercept(ball: BallState, fielder: FielderState, now: number, react: n
   const from = Math.max(1, Math.ceil((now - ball.startAt) / ball.step));
   for (let n = from; n < ball.path.length; n++) {
     const point = ball.path[n];
-    if (!point || !inPlay(point)) continue;
+    if (!point || !inPlayAt(ball, n)) continue;
     const t = ball.startAt + n * ball.step - now;
     if (t < after) continue;
     if (point.y > (n < ball.landing ? CATCH_TOP : PICK_TOP)) continue;
@@ -84,7 +96,7 @@ function intercept(ball: BallState, fielder: FielderState, now: number, react: n
 function lastInPlay(ball: BallState, into: THREE.Vector3): THREE.Vector3 {
   for (let n = ball.path.length - 1; n >= 0; n--) {
     const point = ball.path[n];
-    if (point && inPlay(point)) return into.set(point.x, 0, point.z);
+    if (point && inPlayAt(ball, n)) return into.set(point.x, 0, point.z);
   }
   return into.set(0, 0, 0);
 }
@@ -205,7 +217,7 @@ export class Defence {
   private pace(play: PlayState, fielder: FielderState, loose = false): { react: number; speed: number } {
     if (fielder.id === this.player) return { react: Math.max(0, REACT - (play.clock - (play.contactAt ?? play.clock))), speed: sprint(fielder) * PACE };
     const position = isGamePosition(fielder.id) ? fielder.id : 'catcher';
-    const react = loose ? 0 : Math.max(0, chaseReact(position) - (play.clock - (play.contactAt ?? play.clock)));
+    const react = loose ? 0 : Math.max(0, chaseReact(position, fielder) - (play.clock - (play.contactAt ?? play.clock)));
     return { react, speed: sprint(fielder) * chasePace(position, fielder) };
   }
 

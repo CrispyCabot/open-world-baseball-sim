@@ -41,7 +41,7 @@ function pickUp(play: PlayState, into: THREE.Vector3): number {
     if (!point || point.y > 2) continue;
     const t = ball.startAt + n * ball.step - play.clock;
     for (const fielder of play.fielders) {
-      const react = ball.kind === 'batted' && isGamePosition(fielder.id) ? Math.max(0, chaseReact(fielder.id) - read) : 0;
+      const react = ball.kind === 'batted' && isGamePosition(fielder.id) ? Math.max(0, chaseReact(fielder.id, fielder) - read) : 0;
       if (Math.hypot(point.x - fielder.position.x, point.z - fielder.position.z) <= chaseSpeed(fielder) * Math.max(0, t - react) + fielder.reach) {
         into.copy(point);
         return t;

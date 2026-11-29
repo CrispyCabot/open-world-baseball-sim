@@ -45,6 +45,8 @@ const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer
 const ESCAPE_PRESS_MS = 300;
 const ARRIVED_MS = 3600;
 const LAST_PROFILE_KEY = 'owbs:last-profile';
+/** How often the management screen reads the team again while one of its games is being simulated. */
+const TEAM_REFRESH_MS = 300;
 
 function rememberProfile(id: string | null) {
   try {
@@ -276,6 +278,13 @@ export function App() {
     setMode('managing');
     release();
   }, [manageId]);
+
+  const teamBusy = mode === 'managing' && !!manage?.team?.busy;
+  useEffect(() => {
+    if (!teamBusy || !game) return;
+    const timer = window.setInterval(() => setManage(game.management()), TEAM_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [teamBusy, game]);
 
   const openMap = () => {
     if (!game) return;
@@ -862,7 +871,9 @@ export function App() {
 
       {mode === 'map' && game && <WorldMapScreen game={game} touch={touchDevice} mapKey={mapKey} onClose={closeMap} />}
 
-      {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
+      {mode === 'managing' && manage && (
+        <ManagementPanel key={manageId} view={manage} note={manageNote} tab={park?.manageTab ?? 'ballpark'} onAction={manageAct} onClose={closeManage} />
+      )}
       {mode === 'store' && store && game && store.barber && (
         <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
       )}

@@ -69,8 +69,12 @@ import type { VehicleWorld } from './vehicles/VehicleWorld.js';
 import type { PointOfInterest } from './worldmap/PointOfInterest.js';
 import type { WorldMapState } from './worldmap/WorldMapState.js';
 import { BOARD, HOME } from './ballpark/field.js';
+import { Team } from './team/Team.js';
 
 const EXIT_SPEED = 4;
+/** Milliseconds a frame the season's simulated games may take: a sliver while playing, more behind a menu. */
+const PLAYING_SIM_MS = 2.5;
+const PAUSED_SIM_MS = 10;
 const MAP_RANGE = 70;
 const DRIVING_MAP_RANGE = 110;
 const THROWN_SPEED = 11;
@@ -123,7 +127,8 @@ export class Game {
   private readonly ballpark = new Ballpark(this.economy);
   private readonly grid = new ColliderGrid([...this.city.colliders, ...this.ballpark.colliders]);
   private readonly minimap = new Minimap(this.city.colliders);
-  private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap, () => this.careerRows());
+  private readonly team: Team = new Team(this.economy, () => this.stadium.currentTier, (text) => this.ballpark.announce(text));
+  private readonly stadium = new BallparkManagement(this.economy, this.ballpark, this.city, this.fleet, this.grid, this.minimap, () => this.careerRows(), (tier) => this.team.hasChampionship(tier));
   private readonly downtown = new Downtown(this.city, this.grid, this.economy, this.fleet, (text) => this.ballpark.announce(text), this.navigation);
   private readonly guide = new RouteGuide();
   private roadsRevision = -1;
@@ -168,6 +173,7 @@ export class Game {
     this.input.setEnabled(false);
     this.ballpark.setPlayerFielder(new PlayerFielder(this.input, this.rig));
     this.ballpark.setPlayerRunner(new PlayerRunner(this.input));
+    this.ballpark.setTeam(this.team);
     this.ballpark.setPlayerStats(this.playerStats);
     this.ballpark.setObstacles((point) => this.grid.near(point.x, point.z, 0.5).some((box) => box.containsPoint(point)));
     this.input.onToggleNight = () => this.setNight(!this.night);
@@ -235,6 +241,7 @@ export class Game {
   /** The whole game as it stands, for saving. The minimap's visibility lives on the page, so it is passed in. */
   snapshot(minimap: boolean): Snapshot {
     const { player, rig, fleet, economy, driving } = this;
+    const team = this.team.state();
     return {
       version: SNAPSHOT_VERSION,
       mode: economy.mode,
@@ -282,6 +289,7 @@ export class Game {
       homes: this.downtown.homesState(),
       appearance: { ...this.appearance },
       playSeconds: this.playSeconds,
+      ...(team ? { team } : {}),
     };
   }
 
@@ -320,6 +328,7 @@ export class Game {
     this.ballpark.pitchingDifficulty = snapshot.pitchingDifficulty;
     this.ballpark.throwMode = snapshot.throwMode;
     this.stadium.restore(snapshot.stadium);
+    this.team.restore(snapshot.team, economy.owns('ballpark'));
     if (snapshot.practicing) this.ballpark.resumePractice(snapshot.drill);
     if (snapshot.clock) this.clock.restore(snapshot.clock);
     else this.clock.secondsOfDay = snapshot.night ? NIGHTFALL : START_TIME;
@@ -464,12 +473,19 @@ export class Game {
 
   /** What the ballpark management screen shows. */
   management(): ManagementView {
-    return this.stadium.view();
+    return { ...this.stadium.view(), team: this.team.view() };
   }
 
   /** Makes a purchase from the management screen; returns what to tell the player. */
   manage(action: ManagementAction): string {
-    return this.stadium.act(action);
+    return action.kind === 'team' ? this.team.act(action.action) : this.stadium.act(action);
+  }
+
+  /** A season game queued from the Team screen starts once the player is on foot on the field. */
+  private startQueuedGame() {
+    const position = this.team.queued;
+    if (!position || this.driving || this.training.active || this.ballpark.gameOn || !this.ballpark.inPark(this.player.position)) return;
+    this.ballpark.playSeasonGame(position);
   }
 
   /** The ballpark plots still for sale, for the Sandbox tab. */
@@ -594,6 +610,8 @@ export class Game {
   private step(dt: number) {
     this.context = this.controlContext();
     this.input.setLeaps(leapsIn(this.context));
+    this.team.ensure(this.economy.owns('ballpark'));
+    this.team.update(this.paused ? PAUSED_SIM_MS : PLAYING_SIM_MS);
     if (this.paused) {
       this.barberCamera();
       this.garageCamera(dt);
@@ -632,6 +650,7 @@ export class Game {
     this.stepVehicles(dt);
     if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact);
+    this.startQueuedGame();
     this.crashes.update(dt, this.everyone, this.camera, this.daylight.fog);
     this.kickFov(dt);
     this.shakeCamera();

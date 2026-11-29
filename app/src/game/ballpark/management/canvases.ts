@@ -111,13 +111,15 @@ export function paintGameScoreboard(ctx: CanvasRenderingContext2D, style: Scoreb
     ctx.fillStyle = screenGradient(ctx, hologram);
     ctx.fillRect(8, 8, 496, 240);
   }
-  const columns = game.away.innings.map((_, inning) => 170 + inning * 56);
-  const runsX = 370;
-  const hitsX = 450;
+  const long = game.away.innings.length > 3;
+  const columns = game.away.innings.map((_, inning) => (long ? 146 + inning * 34 : 170 + inning * 56));
+  const runsX = long ? 412 : 370;
+  const hitsX = long ? 470 : 450;
+  const digitsFont = long ? 'bold 30px monospace' : 'bold 38px monospace';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 30px monospace';
+  ctx.font = long ? 'bold 24px monospace' : 'bold 30px monospace';
   ctx.fillStyle = ink;
-  columns.forEach((x, inning) => ctx.fillText(String(inning + 1), x, 44));
+  columns.forEach((x, inning) => ctx.fillText(String(game.firstInning + inning), x, 44));
   ctx.fillText('R', runsX, 44);
   ctx.fillText('H', hitsX, 44);
   [game.away, game.home].forEach((team, row) => {
@@ -133,7 +135,7 @@ export function paintGameScoreboard(ctx: CanvasRenderingContext2D, style: Scoreb
     ctx.fillStyle = ink;
     ctx.fillText(team.name, 38, y);
     ctx.textAlign = 'center';
-    ctx.font = 'bold 38px monospace';
+    ctx.font = digitsFont;
     ctx.fillStyle = digits;
     team.innings.forEach((runs, inning) => ctx.fillText(runs === null ? '' : String(runs), columns[inning] ?? 0, y));
     ctx.fillText(String(team.runs), runsX, y);

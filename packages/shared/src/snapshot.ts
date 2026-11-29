@@ -5,6 +5,7 @@ import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { homesStateSchema } from './homes.js';
 import { playerStatsSchema } from './playerStats.js';
 import { storesStateSchema } from './storesState.js';
+import { teamStateSchema } from './team.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
 const finite = z.number().finite();
@@ -122,6 +123,8 @@ export const snapshotSchema = z.object({
   playerStats: playerStatsSchema.prefault({}),
   stores: storesStateSchema.prefault({}),
   homes: homesStateSchema.prefault({}),
+  /** The team that came with the ballpark; saves from before teams get a starter team when they own the ballpark. */
+  team: teamStateSchema.optional(),
   appearance: appearanceSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),

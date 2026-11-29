@@ -105,6 +105,8 @@ export class BallparkManagement {
     private readonly minimap: Minimap,
     /** The player's career as label and value rows, for the hall of fame's board. */
     private readonly career: () => [string, string][],
+    /** Whether the team has won a tier's championship, which Standard needs before the next upgrade. */
+    private readonly champion: (tier: StadiumTier) => boolean,
   ) {
     for (let n = 0; n < SPOTS; n++) {
       const spot = new THREE.SpotLight('#fff4e0', 0, 0, 0.7, 0.5, 2);
@@ -135,6 +137,10 @@ export class BallparkManagement {
     return this.economy.owns('ballpark');
   }
 
+  get currentTier(): StadiumTier {
+    return this.tier;
+  }
+
   private get nextTier(): StadiumTier | null {
     return STADIUM_TIERS[tierIndex(this.tier) + 1] ?? null;
   }
@@ -160,7 +166,11 @@ export class BallparkManagement {
     }
     const floor = this.office?.floor;
     if (floor && at.x > floor.x0 && at.x < floor.x1 && at.z > floor.z0 && at.z < floor.z1 && at.y < 3) {
-      step.prompt = 'Executive offices. Nothing to run from here yet';
+      step.prompt = 'E  Run the team: roster, recruiting, training and the season';
+      if (interact) {
+        step.used = true;
+        this.ballpark.openManagement('team');
+      }
       return step;
     }
     const plot = this.markers.near(position.x, position.z, SIGN_REACH);
@@ -208,7 +218,7 @@ export class BallparkManagement {
     if (this.rig) this.ballpark.announce(note);
   }
 
-  view(): ManagementView {
+  view(): Omit<ManagementView, 'team'> {
     const current = tierIndex(this.tier);
     const money = this.economy.money;
     const tiers = STADIUM_TIERS.map((id, index): TierRow => {
@@ -221,10 +231,13 @@ export class BallparkManagement {
         where: PLOT_SPECS[plot].where,
       }));
       const missing = plots.filter((plot) => !plot.owned).length;
+      const unwon = this.economy.rules.upgradeNeedsChampionship && !this.champion(this.tier);
       const reason =
         status !== 'next'
           ? ''
-          : missing > 0
+          : unwon
+            ? `Win the ${TIER_NAMES[this.tier]} championship first: start a season on the Team tab`
+            : missing > 0
             ? `Buy the ${missing === 1 ? 'plot' : `${missing} plots`} below first: walk up to the sale sign and press Use`
             : money < TIER_PRICES[id]
               ? 'Not enough money'
@@ -258,7 +271,7 @@ export class BallparkManagement {
   }
 
   /** Makes a purchase from the management screen and says how it went. */
-  act(action: ManagementAction): string {
+  act(action: Exclude<ManagementAction, { kind: 'team' }>): string {
     if (!this.owned) return 'Buy the ballpark first';
     if (action.kind === 'upgrade') {
       const next = this.nextTier;

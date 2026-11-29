@@ -32,8 +32,11 @@ import type { PlayerFielder } from './fielding/PlayerFielder.js';
 import { PitchingPractice } from './pitching/PitchingPractice.js';
 import { PLAYABLE, POSITION_NAMES } from '../practiceGame/lineup.js';
 import type { PlayerRunner } from '../practiceGame/PlayerRunner.js';
+import type { SeasonGameSetup } from '../practiceGame/SeasonGameSetup.js';
 import { PracticeGame } from '../practiceGame/PracticeGame.js';
-import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, setFieldShape, toField, toWorld } from './field.js';
+import type { Team } from '../team/Team.js';
+import { BACKSTOP_Z, BATTERS_BOX, BAT_RACK, BOARD, ENTRANCE, SANDLOT_SHAPE, fenceReach, setFieldShape, toField, toWorld } from './field.js';
+import type { ManageTab } from './management/ManageTab.js';
 
 const REACH = 1.8;
 const BOARD_REACH = 3.2;
@@ -47,6 +50,8 @@ const PITCHING_KEY = 5;
 const DIFFICULTY_KEY = 6;
 const BUY_PARK_KEY = 7;
 const GAME_KEY = 8;
+/** Once the ballpark is owned, the key that bought it starts the team's next season game. */
+const SEASON_KEY = 7;
 /** On the practice game screen: positions from 1, then the entire game setting and back. */
 const ENTIRE_KEY = 9;
 /** Fielding practices on the main screen, after batting. */
@@ -85,7 +90,11 @@ function sandlotField(): BallparkField {
   setFieldShape(SANDLOT_SHAPE);
   return new BallparkField();
 }
-type BoardScreen = 'main' | 'difficulty' | 'game';
+type BoardScreen = 'main' | 'difficulty' | 'game' | 'season';
+
+function entireLabel(entire: boolean): string {
+  return `Play entire game: ${entire ? 'On, every pitch is played' : 'Off, only plays you are in'}`;
+}
 
 function clock(seconds: number): string {
   const whole = Math.ceil(seconds);
@@ -97,10 +106,14 @@ export class Ballpark {
   readonly group = new THREE.Group();
   field = sandlotField();
   private manageId = 0;
+  private manageTab: ManageTab = 'ballpark';
   private readonly practice = new BattingPractice();
   private readonly fielding = new FieldingPractice();
   private readonly pitching = new PitchingPractice();
   private readonly game = new PracticeGame();
+  /** Play entire game for practice games; season games keep their own setting on the team. */
+  private practiceEntire = false;
+  private team: Team | null = null;
   private readonly bat = createBat(this.practice.bat);
   private batScale = this.practice.bat.scale;
   private place: BatPlace = 'rack';
@@ -129,6 +142,40 @@ export class Ballpark {
   setPlayerFielder(controller: PlayerFielder) {
     this.fielding.setController(controller);
     this.game.setController(controller);
+  }
+
+  /** Opens the management screen on a tab; from the board it is the ballpark, from the offices' desk the team. */
+  openManagement(tab: ManageTab) {
+    this.team?.open(tab === 'team');
+    this.manageTab = tab;
+    this.manageId++;
+  }
+
+  /** True on the field of play, inside the fence, where a season game queued from the offices starts. */
+  inPark(world: THREE.Vector3): boolean {
+    const at = toField(world, this.local);
+    return at.z > BACKSTOP_Z && at.y < 2.5 && Math.hypot(at.x, at.z) < fenceReach(at.x, at.z);
+  }
+
+  /** The team whose season games the board starts. */
+  setTeam(team: Team) {
+    this.team = team;
+  }
+
+  /** True while a game of any kind is on and not yet over. */
+  get gameOn(): boolean {
+    return this.game.active && !this.game.over;
+  }
+
+  /** Starts the team's next season game with the player at a position; false when there is none to start. */
+  playSeasonGame(position: (typeof PLAYABLE)[number]): boolean {
+    const setup = this.team?.begin();
+    if (!setup || !this.team) return false;
+    this.closeBoard();
+    this.game.stop();
+    this.game.entire = this.team.entire;
+    this.startGame(position, setup);
+    return true;
   }
 
   /** The player on the bases in a practice game, which reads the game's input. */
@@ -288,8 +335,13 @@ export class Ballpark {
   hud(): BallparkHud {
     const { practice, economy, game } = this;
     const owned = economy.owns('ballpark');
-    const titles: Record<BoardScreen, string> = { main: 'Ballpark board', difficulty: 'Difficulty', game: 'Practice game' };
-    const screens: Record<BoardScreen, () => BoardOption[]> = { main: () => this.options(), difficulty: () => this.difficultyOptions(), game: () => this.gameOptions() };
+    const titles: Record<BoardScreen, string> = { main: 'Ballpark board', difficulty: 'Difficulty', game: 'Practice game', season: 'Season game' };
+    const screens: Record<BoardScreen, () => BoardOption[]> = {
+      main: () => this.options(),
+      difficulty: () => this.difficultyOptions(),
+      game: () => this.gameOptions(),
+      season: () => this.seasonOptions(),
+    };
     return {
       board: this.boardOpen,
       boardTitle: titles[this.screen],
@@ -314,6 +366,7 @@ export class Ballpark {
       pitching: game.pitchingHud() ?? this.pitching.hud(),
       game: game.hud(),
       manageId: this.manageId,
+      manageTab: this.manageTab,
     };
   }
 
@@ -325,6 +378,12 @@ export class Ballpark {
     if (!this.boardOpen) return '';
     if (this.screen === 'difficulty') return 'Pick a practice, then make it easier or harder. Every practice keeps its own level.';
     if (this.screen === 'game') return 'Three innings against a team of bots, with bots playing the rest of your side and a bot catching. Pick your position to start.';
+    if (this.screen === 'season') {
+      const next = this.team?.nextGame();
+      return next
+        ? `${next.title} against the ${next.opponent}, level ${next.opponentLevel}: seven innings, your own team round you and a bot catching. Pick your position to start.`
+        : 'No season game to play. Start a season in Ballpark Management.';
+    }
     if (this.economy.owns('ballpark')) return 'You own this ballpark: every practice is free.';
     const left = this.economy.practiceSecondsLeft;
     return left > 0 ? `${clock(left)} of practice time left, for any practice.` : 'Purchase practice time to start any practice.';
@@ -355,22 +414,44 @@ export class Ballpark {
     if (!owned) {
       options.push({ key: BUY_PARK_KEY, label: `Buy the ballpark: ${formatMoney(BALLPARK_PRICE)}`, disabled: economy.money < BALLPARK_PRICE });
     }
-    const playing = this.game.active && !this.game.over;
-    options.push({ key: GAME_KEY, label: playing ? 'End practice game' : 'Play a practice game', disabled: !playing && !ready });
+    const playing = this.gameOn;
+    if (owned) {
+      const next = this.team?.nextGame() ?? null;
+      const label = next ? `Season ${next.title.toLowerCase()}: against the ${next.opponent}` : 'Season game: start a season in Ballpark Management';
+      options.push({ key: SEASON_KEY, label, disabled: !next || playing });
+    }
+    const ending = this.game.seasonal ? 'End season game: simulate the rest' : 'End practice game';
+    options.push({ key: GAME_KEY, label: playing ? ending : 'Play a practice game', disabled: !playing && !ready });
     if (owned) options.push({ key: MANAGE_KEY, label: 'Ballpark Management', disabled: false });
     return options;
   }
 
   private gameOptions(): BoardOption[] {
     const options: BoardOption[] = PLAYABLE.map((position, index) => ({ key: index + 1, label: `Play ${POSITION_NAMES[position].toLowerCase()}`, disabled: !this.economy.canPractice }));
-    options.push({ key: ENTIRE_KEY, label: `Play entire game: ${this.game.entire ? 'On, every pitch is played' : 'Off, only plays you are in'}`, disabled: false, selected: this.game.entire });
+    options.push({ key: ENTIRE_KEY, label: entireLabel(this.practiceEntire), disabled: false, selected: this.practiceEntire });
     options.push({ key: BACK_KEY, label: 'Back', disabled: false });
     return options;
   }
 
+  private seasonOptions(): BoardOption[] {
+    const ready = !!this.team?.nextGame() && !this.gameOn;
+    const options: BoardOption[] = PLAYABLE.map((position, index) => ({ key: index + 1, label: `Play ${POSITION_NAMES[position].toLowerCase()}`, disabled: !ready }));
+    const entire = this.team?.entire ?? false;
+    options.push({ key: ENTIRE_KEY, label: entireLabel(entire), disabled: false, selected: entire });
+    options.push({ key: BACK_KEY, label: 'Back', disabled: false });
+    return options;
+  }
+
+  private chooseSeason(option: number) {
+    const position = PLAYABLE[option - 1];
+    if (option === ENTIRE_KEY && this.team) this.team.entire = !this.team.entire;
+    else if (option === BACK_KEY) this.screen = 'main';
+    else if (position && !this.playSeasonGame(position)) this.say('No season game to play. Start a season in Ballpark Management');
+  }
+
   private chooseGame(option: number) {
     const position = PLAYABLE[option - 1];
-    if (option === ENTIRE_KEY) this.game.entire = !this.game.entire;
+    if (option === ENTIRE_KEY) this.practiceEntire = !this.practiceEntire;
     else if (option === BACK_KEY) this.screen = 'main';
     else if (position) {
       if (!this.economy.canPractice) {
@@ -378,17 +459,18 @@ export class Ballpark {
         return;
       }
       this.closeBoard();
+      this.game.entire = this.practiceEntire;
       this.startGame(position);
     }
   }
 
-  private startGame(position: (typeof PLAYABLE)[number]) {
+  private startGame(position: (typeof PLAYABLE)[number], season: SeasonGameSetup | null = null) {
     this.practice.setActive(false);
     this.fielding.stop();
     this.pitching.stop();
     this.batting = false;
     if (this.place === 'held') this.putOnRack();
-    this.game.start(position, this.difficulty, this.pitchingDifficulty, this.flyBallDifficulty, this.practice.bat);
+    this.game.start(position, this.difficulty, this.pitchingDifficulty, this.flyBallDifficulty, this.practice.bat, season);
   }
 
   private difficultyOptions(): BoardOption[] {
@@ -453,6 +535,10 @@ export class Ballpark {
       this.chooseGame(option);
       return;
     }
+    if (this.screen === 'season') {
+      this.chooseSeason(option);
+      return;
+    }
     const drill = DRILL_OPTIONS.find(([key]) => key === option)?.[1];
     if (drill) {
       this.chooseDrill(drill);
@@ -460,7 +546,7 @@ export class Ballpark {
     }
     const owned = this.economy.owns('ballpark');
     if (option === MANAGE_KEY && owned) {
-      this.manageId++;
+      this.openManagement('ballpark');
       this.closeBoard();
     } else if (option === BUY_TIME_KEY && !owned) {
       if (this.economy.buyPractice()) this.say(`${PRACTICE_MINUTES} minutes of practice time added, for any practice`);
@@ -477,8 +563,12 @@ export class Ballpark {
         return;
       }
       this.closeBoard();
+    } else if (option === SEASON_KEY && owned) {
+      if (this.gameOn) this.say('Finish the game on first');
+      else this.screen = 'season';
     } else if (option === GAME_KEY) {
       if (this.game.active && !this.game.over) {
+        if (this.game.seasonal) this.say('The rest of the game is simulated. The result comes up when it is done');
         this.game.end();
         this.closeBoard();
       } else if (this.economy.canPractice) {
@@ -490,7 +580,7 @@ export class Ballpark {
     } else if (option === DIFFICULTY_KEY) {
       this.screen = 'difficulty';
     } else if (option === BUY_PARK_KEY && !owned) {
-      if (this.economy.buy('ballpark')) this.say('The ballpark is yours. Every practice is free from now on');
+      if (this.economy.buy('ballpark')) this.say('The ballpark is yours, and so is its team. Every practice is free. Run the team from Ballpark Management');
       else this.say('Not enough money to buy the ballpark');
     }
   }
