@@ -1,11 +1,15 @@
 import {
   CAR_MODELS,
+  MANAGER_NAMES,
   MARKETING_SECONDS,
   STORE_ECONOMY,
   STORE_ITEMS,
   STORE_KIND_NAMES,
+  STORE_MANAGER,
   STORE_TIER_COUNT,
   formatMoney,
+  managerCut,
+  managerFee,
   marketingPrice,
   saleInterval,
   salePrice,
@@ -132,11 +136,22 @@ export class StoreLedger {
   }
 
   private fill(owned: OwnedStore, front: StoreFrontPlan) {
-    const units = STORE_ECONOMY[front.kind].slotUnits;
-    front.slots.forEach((_, slot) => {
-      if ((owned.stock[slot] ?? 0) <= 0) owned.items[slot] = this.pick(front, slot, owned.restocks * 101 + slot);
-      owned.stock[slot] = units;
-    });
+    this.refill(owned, front, this.capacity(front.id));
+  }
+
+  /** Puts up to units back on the wall, emptiest slots first; an empty slot takes new stock. */
+  private refill(owned: OwnedStore, front: StoreFrontPlan, units: number) {
+    const full = STORE_ECONOMY[front.kind].slotUnits;
+    const order = front.slots.map((_, slot) => slot).sort((a, b) => (owned.stock[a] ?? 0) - (owned.stock[b] ?? 0));
+    let left = units;
+    for (const slot of order) {
+      const have = owned.stock[slot] ?? 0;
+      const add = Math.min(full - have, left);
+      if (add <= 0) continue;
+      if (have <= 0) owned.items[slot] = this.pick(front, slot, owned.restocks * 101 + slot);
+      owned.stock[slot] = have + add;
+      left -= add;
+    }
   }
 
   buyStore(id: string): string {
@@ -164,6 +179,7 @@ export class StoreLedger {
       day: this.day ?? 0,
       dayRevenue: 0,
       daySold: 0,
+      manager: { hired: false, name: '', paid: 0 },
     };
     this.fill(owned, front);
     this.owned.set(id, owned);
@@ -181,6 +197,63 @@ export class StoreLedger {
     this.timers.delete(id);
     this.touch(id);
     return `Sold ${owned.name} for ${formatMoney(owned.spent)}${owned.cash > 0 ? `, plus the ${formatMoney(owned.cash)} it held` : ''}`;
+  }
+
+  /** Hires a manager, the fee paid from the store's cash first and the rest from the player. */
+  hireManager(id: string): string {
+    const owned = this.owned.get(id);
+    if (!owned) return 'You do not own this store';
+    if (owned.manager.hired) return `${owned.manager.name} already runs this store`;
+    const fee = managerFee(owned.kind);
+    const fromStore = Math.min(owned.cash, fee);
+    if (!this.economy.spend(fee - fromStore)) return `You need ${formatMoney(fee - fromStore)} more to hire a manager`;
+    owned.cash -= fromStore;
+    const name = MANAGER_NAMES[Math.floor(Math.random() * MANAGER_NAMES.length)] ?? 'Alex';
+    owned.manager = { hired: true, name, paid: owned.manager.paid + fee };
+    this.touch(id);
+    return `${name} is your manager now and will keep the walls stocked`;
+  }
+
+  fireManager(id: string): string {
+    const owned = this.owned.get(id);
+    if (!owned?.manager.hired) return 'This store has no manager';
+    owned.manager.hired = false;
+    this.touch(id);
+    return `You let ${owned.manager.name} go. Restocking is up to you again`;
+  }
+
+  /** How many units a store's manager would put back now and what the store's cash must cover first; null when it has nothing to do. */
+  private managerOrder(owned: OwnedStore): { units: number; need: number } | null {
+    if (!owned.manager.hired || owned.restocking) return null;
+    const capacity = this.capacity(owned.id);
+    const stocked = this.stocked(owned.id);
+    if (capacity <= 0 || stocked > capacity * STORE_MANAGER.restockBelow) return null;
+    const cost = unitCost(owned.kind);
+    const missing = capacity - stocked;
+    const units = Math.min(missing, Math.floor(owned.cash / cost));
+    return { units, need: Math.min(missing, Math.ceil(capacity * STORE_MANAGER.batch)) * cost };
+  }
+
+  /** How much more cash a managed store needs before its manager can restock, or 0 when it is not waiting. */
+  managerShort(id: string): number {
+    const owned = this.owned.get(id);
+    const order = owned ? this.managerOrder(owned) : null;
+    return order && owned ? Math.max(0, order.need - owned.cash) : 0;
+  }
+
+  /** A managed store running low restocks from its own cash, never the player's money; returns the units it put back. */
+  private manage(owned: OwnedStore, quiet = false): number {
+    const order = this.managerOrder(owned);
+    const front = this.fronts.get(owned.id);
+    if (!order || !front || owned.cash < order.need || order.units <= 0) return 0;
+    const cost = order.units * unitCost(owned.kind);
+    owned.cash -= cost;
+    owned.restockSpent += cost;
+    owned.restocks++;
+    this.refill(owned, front, order.units);
+    this.touch(owned.id);
+    if (!quiet) this.onSale({ storeId: owned.id, store: owned.name, item: 'Restocked', amount: cost, restocked: order.units });
+    return order.units;
   }
 
   upgradePrice(id: string): number | null {
@@ -224,15 +297,22 @@ export class StoreLedger {
     return `Restock ordered for ${formatMoney(price)}. Watch for the truck out front`;
   }
 
-  /** Moves the cash a store holds into the player's money. */
+  /** What a manager keeps in the store's cash: enough to refill what has sold, so its restocks never stall. */
+  managerFloat(id: string): number {
+    const owned = this.owned.get(id);
+    return owned?.manager.hired && !owned.restocking ? Math.min(owned.cash, this.restockPrice(id)) : 0;
+  }
+
+  /** Moves the cash a store holds into the player's money, less any float its manager keeps for restocks. */
   takeProfits(id: string): string {
     const owned = this.owned.get(id);
     if (!owned) return 'You do not own this store';
-    if (owned.cash <= 0) return 'No profits to take yet';
-    const cash = owned.cash;
+    const keep = this.managerFloat(id);
+    const cash = owned.cash - keep;
+    if (cash <= 0) return keep > 0 ? `${owned.manager.name} is keeping the ${formatMoney(keep)} in the store for restocks` : 'No profits to take yet';
     this.economy.money += cash;
-    owned.cash = 0;
-    return `Took ${formatMoney(cash)} from ${owned.name}`;
+    owned.cash = keep;
+    return `Took ${formatMoney(cash)} from ${owned.name}${keep > 0 ? `, leaving ${formatMoney(keep)} for restocks` : ''}`;
   }
 
   /** The truck has unloaded: every slot is topped up, and an empty one takes new stock. */
@@ -273,18 +353,20 @@ export class StoreLedger {
     const item = STORE_ITEMS[owned.kind][owned.items[slot] ?? 0];
     owned.stock[slot] = (owned.stock[slot] ?? 1) - 1;
     const takings = salePrice(item?.price ?? 0, owned.tier);
+    const cut = owned.manager.hired ? managerCut(owned.kind, item?.price ?? 0, takings) : 0;
     if (this.day !== null && owned.day !== this.day) {
       owned.day = this.day;
       owned.dayRevenue = 0;
       owned.daySold = 0;
     }
-    owned.cash += takings;
+    owned.cash += takings - cut;
+    owned.manager.paid += cut;
     owned.revenue += takings;
     owned.dayRevenue += takings;
     owned.sold++;
     owned.daySold++;
     this.touch(owned.id);
-    if (!quiet) this.onSale({ storeId: owned.id, store: owned.name, item: item?.name ?? 'Item', amount: takings });
+    if (!quiet) this.onSale({ storeId: owned.id, store: owned.name, item: item?.name ?? 'Item', amount: takings - cut });
     return true;
   }
 
@@ -301,27 +383,34 @@ export class StoreLedger {
       owned.marketingLeft = Math.max(0, owned.marketingLeft - dt);
       const interval = saleInterval(owned.kind, owned.tier, marketing);
       let timer = (this.timers.get(owned.id) ?? interval) - dt;
+      this.manage(owned);
       while (timer <= 0) {
         timer += interval;
+        this.manage(owned);
         if (!this.sellOne(owned)) timer = interval;
       }
       this.timers.set(owned.id, timer);
     }
   }
 
-  /** Trades for time spent away from the game, campaigns first, without a sale feed; returns what it made. */
-  catchUp(seconds: number): number {
+  /** Trades for time spent away from the game, campaigns first, without a sale feed; returns what went into the stores' cash and how many units managers put back. */
+  catchUp(seconds: number): { made: number; restocked: number } {
     let made = 0;
+    let restocked = 0;
     for (const owned of this.owned.values()) {
-      const before = owned.revenue;
+      const before = owned.revenue - owned.manager.paid;
       const boosted = Math.min(owned.marketingLeft, seconds);
       owned.marketingLeft -= boosted;
       const sales = Math.floor(boosted / saleInterval(owned.kind, owned.tier, true) + (seconds - boosted) / saleInterval(owned.kind, owned.tier, false));
-      for (let n = 0; n < sales && this.sellOne(owned, true); n++);
-      made += owned.revenue - before;
+      for (let n = 0; n < sales; n++) {
+        restocked += this.manage(owned, true);
+        if (!this.sellOne(owned, true)) break;
+      }
+      restocked += this.manage(owned, true);
+      made += owned.revenue - owned.manager.paid - before;
       this.touch(owned.id);
     }
-    return made;
+    return { made, restocked };
   }
 
   /** Expected takings per hour of an owned store at a tier, while stocked; for the buy screen. */
@@ -353,7 +442,7 @@ export class StoreLedger {
       }
       const full = STORE_ECONOMY[front.kind].slotUnits;
       const stock = front.slots.map((_, slot) => Math.min(full, store.stock[slot] ?? 0));
-      const owned: OwnedStore = { ...store, id, name: front.name, stock, items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)) };
+      const owned: OwnedStore = { ...store, id, name: front.name, stock, items: front.slots.map((_, slot) => store.items[slot] ?? this.pick(front, slot, slot)), manager: { ...store.manager } };
       this.owned.set(id, owned);
       if (owned.restocking) this.delivered(id);
     }

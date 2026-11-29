@@ -8,10 +8,12 @@ import {
   STORE_ECONOMY,
   STORE_ITEMS,
   STORE_KIND_NAMES,
+  STORE_MANAGER,
   STORE_TIER_EARNINGS,
   STORE_TIER_NAMES,
   STORE_TIER_SPEED,
   formatMoney,
+  managerFee,
   marketingPrice,
   rebuildPrice,
   repairPrice,
@@ -61,6 +63,8 @@ import { dressGarage } from './garage.js';
 import { buildHallEquipment, dressHall, hallSpots } from './trainingHall.js';
 import { disposeTree } from '../dispose.js';
 import { ItemShelves } from './ItemShelves.js';
+import { ManagerBot } from './ManagerBot.js';
+import { managerRoute } from './managerRoute.js';
 import { PizzaJob } from './PizzaJob.js';
 import type { PlaceOfInterest } from './PlaceOfInterest.js';
 import type { ShelfEntry } from './ShelfEntry.js';
@@ -69,6 +73,7 @@ import { dogBadge, pizzaSign } from './signs.js';
 import type { StoreAction } from './StoreAction.js';
 import { StoreLedger } from './StoreLedger.js';
 import type { StoreView } from './StoreView.js';
+import { KIND_ACCENTS } from './themes.js';
 
 const LOAD_REACH = 26;
 /** City awnings hang about this high over a shop front, so the sign goes above them. */
@@ -142,6 +147,7 @@ export class Downtown {
   private readonly fronts = new Map<string, { store: StoreFrontPlan; plan: BuildingPlan }>();
   private readonly exterior: SignAtlas;
   private readonly badges: SignAtlas;
+  private readonly manager = new ManagerBot();
   private loaded: Loaded | null = null;
   private screen: Screen | null = null;
   private pending = step();
@@ -176,7 +182,7 @@ export class Downtown {
     this.buildShells();
     this.homes = new Homes(this.registry, city, grid, fleet, economy, announce);
     this.enterable = [this.plans, this.homes.buildings];
-    this.group.add(this.trucks.group, this.homes.group);
+    this.group.add(this.trucks.group, this.homes.group, this.manager.root);
     this.pizzaBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.42), new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.7 }));
     this.pizzaBox.position.set(0, 1.05, 0.38);
     this.pizzaBox.visible = false;
@@ -283,6 +289,22 @@ export class Downtown {
     if (this.loaded?.display) this.loaded.display.spin.rotation.y += dt * DISPLAY_SPIN;
     this.shelfWait = Math.max(0, this.shelfWait - dt);
     this.stream(position);
+    this.staff(dt, position);
+  }
+
+  /** Walks the loaded store's manager round its floor while one is hired, and hides it everywhere else. */
+  private staff(dt: number, position: THREE.Vector3) {
+    const loaded = this.loaded;
+    const store = loaded && !this.homes.homeOf(loaded.plan) ? this.storesOn(loaded.plan, loaded.floor)[0] : undefined;
+    if (!loaded || !store || !this.ledger.owned.get(store.id)?.manager.hired) {
+      this.manager.hide();
+      return;
+    }
+    if (this.manager.storeId !== store.id) {
+      const y = (loaded.plan.showroom ? loaded.plan.frame.base : (loaded.plan.floors[loaded.floor]?.y ?? loaded.plan.frame.base)) + 0.02;
+      this.manager.show(store.id, loaded.plan.frame, y, managerRoute(loaded.plan, loaded.floor, store), KIND_ACCENTS[store.kind]);
+    }
+    this.manager.update(dt, position);
   }
 
   /** Builds the floor the player is on or walking up to, and throws away the one they left. */
@@ -797,6 +819,9 @@ export class Downtown {
         hourly: this.ledger.hourly(store.id, tier),
         unitCost: unitCost(store.kind),
         books: owned ? this.books(owned) : null,
+        manager: owned
+          ? { hired: owned.manager.hired, name: owned.manager.name, fee: managerFee(store.kind), cut: STORE_MANAGER.cut, restockBelow: STORE_MANAGER.restockBelow, short: this.ledger.managerShort(store.id) }
+          : null,
       },
       items: store.kind === 'car' ? [] : [...rows.values()],
       rebuild: store.kind === 'mechanic' ? this.wrecks(store.id) : [],
@@ -809,7 +834,8 @@ export class Downtown {
 
   private books(owned: OwnedStore): NonNullable<StoreView['store']>['books'] {
     const today = this.ledger.today(owned);
-    return { cash: owned.cash, revenue: owned.revenue, restockSpent: owned.restockSpent, profit: owned.revenue - owned.restockSpent, sold: owned.sold, todayRevenue: today.revenue, todaySold: today.sold };
+    const managerPaid = owned.manager.paid;
+    return { cash: owned.cash, float: this.ledger.managerFloat(owned.id), revenue: owned.revenue, restockSpent: owned.restockSpent, managerPaid, profit: owned.revenue - owned.restockSpent - managerPaid, sold: owned.sold, todayRevenue: today.revenue, todaySold: today.sold };
   }
 
   /** Does what the screen asked; close is true when the screen should shut, after a teleport or a new car. */
@@ -834,6 +860,10 @@ export class Downtown {
         return note(this.ledger.orderRestock(id));
       case 'takeProfits':
         return note(this.ledger.takeProfits(id));
+      case 'hireManager':
+        return note(this.ledger.hireManager(id));
+      case 'fireManager':
+        return note(this.ledger.fireManager(id));
       case 'buyItem':
         return note(this.ledger.buyItem(id, action.slot).note);
       case 'floor':
@@ -968,7 +998,7 @@ export class Downtown {
 
   state(): StoresState {
     return {
-      owned: [...this.ledger.owned.values()].map((store) => ({ ...store, stock: [...store.stock], items: [...store.items], marketingLeft: Math.round(store.marketingLeft) })),
+      owned: [...this.ledger.owned.values()].map((store) => ({ ...store, stock: [...store.stock], items: [...store.items], marketingLeft: Math.round(store.marketingLeft), manager: { ...store.manager } })),
       savedAt: Math.round(Date.now() / 1000),
       cars: this.cars.map((car) => ({ ...car, look: { ...car.look } })),
       specialLooks: { ...this.specialLooks },
@@ -1008,7 +1038,7 @@ export class Downtown {
     this.job.deliveries = saved.job.deliveries;
     if (saved.savedAt === null) return;
     const away = THREE.MathUtils.clamp(Date.now() / 1000 - saved.savedAt, 0, OFFLINE_CAP_SECONDS);
-    const made = this.ledger.catchUp(away);
-    if (made > 0) this.announce(`While you were away your stores took ${formatMoney(made)}. Take the profits at each store`);
+    const { made, restocked } = this.ledger.catchUp(away);
+    if (made > 0) this.announce(`While you were away your stores took ${formatMoney(made)}${restocked > 0 ? ' and your managers restocked the walls' : ''}. Take the profits at each store`);
   }
 }

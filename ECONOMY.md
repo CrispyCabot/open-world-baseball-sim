@@ -103,6 +103,31 @@ restock costs.
 | Tier 3 | 70% | x1.6 | x1.35 |
 | Tier 4 | 120% | x2.1 | x1.6 |
 
+A store manager (`STORE_MANAGER`, `managerFee` and `managerCut` in
+`storeEconomics.ts`) is hired from the store's management screen for a one-off
+fee of 5% of the store's price, paid from the store's cash first and the rest
+from the player's money. It keeps 25% of each sale's margin (what the sale took
+less the item's wholesale cost), which goes to the manager instead of the
+store's cash, so a managed store makes about a quarter less profit than one the
+owner restocks themselves; a share of the margin rather than of the sale keeps
+every store profitable, even the car dealership at 82% wholesale. Once the wall
+is down to 25% of its units the manager restocks at the normal per-unit cost,
+straight onto the shelves, as soon as the store's cash covers at least 20% of
+the wall (or the whole gap), buying as many units as the cash covers. It never
+spends the player's money; while the cash is short it waits. Take profits
+leaves the cost of refilling what has sold in a managed store's cash, so the
+manager can always restock. Letting a manager go is free and refunds nothing.
+
+| Store | Manager's hiring fee |
+| --- | --- |
+| Grocery | $600 |
+| Misters Pizza | $1,800 |
+| Bat store | $2,000 |
+| Glove store | $2,300 |
+| Mechanic | $4,500 |
+| Jewelry store | $12,000 |
+| Car dealership | $27,500 |
+
 | Other | Cost | What you get |
 | --- | --- | --- |
 | Marketing campaign | 3% of the store's price | 10 minutes of sales 2.5 times as fast |

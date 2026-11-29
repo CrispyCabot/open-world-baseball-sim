@@ -9,6 +9,10 @@ function minutes(seconds: number): string {
   return seconds >= 3600 ? `${Math.round(seconds / 360) / 10} h` : `${Math.max(1, Math.round(seconds / 60))} min`;
 }
 
+function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
 function Stats({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="store__stats">
@@ -63,7 +67,9 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
     );
   }
   const books = store.books;
+  const manager = store.manager;
   const cash = books?.cash ?? 0;
+  const takeable = cash - (books?.float ?? 0);
   const restockShort = Math.max(0, store.restockPrice - cash);
   return (
     <section className="manage__section">
@@ -76,12 +82,34 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
               ['Takings today', `${formatMoney(books.todayRevenue)}, ${books.todaySold} sold`],
               ['Takings all time', formatMoney(books.revenue)],
               ['Spent on restocks', formatMoney(books.restockSpent)],
+              ['Paid to managers', formatMoney(books.managerPaid)],
               ['Profit all time', formatMoney(books.profit)],
               ['Items sold', `${books.sold}`],
             ]}
           />
-          <Button label={cash > 0 ? `Take ${formatMoney(cash)} in profits` : 'No profits to take yet'} disabled={cash <= 0} onPress={() => act({ kind: 'takeProfits' })} />
-          <p className="manage__hint">Sales go into the store's cash. Restocks are paid from it first, then from your money.</p>
+          <Button label={takeable > 0 ? `Take ${formatMoney(takeable)} in profits` : 'No profits to take yet'} disabled={takeable <= 0} onPress={() => act({ kind: 'takeProfits' })} />
+          <p className="manage__hint">
+            {books.float > 0
+              ? `Sales go into the store's cash. ${manager?.name ?? 'The manager'} keeps ${formatMoney(books.float)} of it to refill what has sold.`
+              : "Sales go into the store's cash. Restocks are paid from it first, then from your money."}
+          </p>
+        </>
+      )}
+      {manager && (
+        <>
+          <Stats
+            rows={[
+              ['Manager', manager.hired ? manager.name : 'None'],
+              ["Manager's cut", `${percent(manager.cut)} of what each sale makes over wholesale`],
+            ]}
+          />
+          {manager.hired ? (
+            <Button label={`Let ${manager.name} go`} onPress={() => act({ kind: 'fireManager' })} />
+          ) : (
+            <Button label={`Hire a manager for ${formatMoney(manager.fee)}`} disabled={money + cash < manager.fee} onPress={() => act({ kind: 'hireManager' })} />
+          )}
+          {manager.hired && manager.short > 0 && <p className="manage__reason">{`${manager.name} needs ${formatMoney(manager.short)} more in the store's cash to restock`}</p>}
+          <p className="manage__hint">{`A manager restocks from the store's cash once the walls are down to ${percent(manager.restockBelow)} and never spends your own money, so Take profits leaves enough to refill what has sold. The hiring fee comes from the store's cash first.`}</p>
         </>
       )}
       <Stats rows={[['Look', store.tierName], ...stats, ['Campaign', store.marketingLeft > 0 ? `${minutes(store.marketingLeft)} left` : 'None running']]} />

@@ -32,6 +32,12 @@ export const MARKETING_SHARE = 0.03;
 export const MARKETING_SECONDS = 600;
 export const MARKETING_SPEED = 2.5;
 
+/**
+ * A hired manager: a one-off fee (a share of the store's price) and a cut of every sale's margin, the sale price less the
+ * item's wholesale cost. It restocks from the store's cash once the wall is down to restockBelow, buying at least a batch.
+ */
+export const STORE_MANAGER = { hireShare: 0.05, cut: 0.25, restockBelow: 0.25, batch: 0.2 } as const;
+
 /** Stores keep trading while the game is closed, for at most this many real seconds, at the 1x pace. */
 export const OFFLINE_CAP_SECONDS = 8 * 3600;
 
@@ -81,6 +87,15 @@ export function unitCost(kind: StoreKind): number {
   const list = STORE_ITEMS[kind];
   const average = list.reduce((sum, item) => sum + item.price, 0) / Math.max(1, list.length);
   return Math.max(1, Math.round(average * STORE_ECONOMY[kind].wholesale));
+}
+
+export function managerFee(kind: StoreKind): number {
+  return hundreds(STORE_ECONOMY[kind].price * STORE_MANAGER.hireShare);
+}
+
+/** What the manager keeps of one sale: its share of what the sale took over the item's wholesale cost. */
+export function managerCut(kind: StoreKind, basePrice: number, takings: number): number {
+  return Math.round(Math.max(0, takings - basePrice * STORE_ECONOMY[kind].wholesale) * STORE_MANAGER.cut);
 }
 
 /** Seconds between sales for a tier, with or without a marketing campaign running. */

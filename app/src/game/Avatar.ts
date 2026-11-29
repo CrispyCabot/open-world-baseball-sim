@@ -170,6 +170,11 @@ export class Avatar {
     this.hips.add(this.grip);
   }
 
+  /** Adds a piece built in the torso's space, so it leans and turns with the body. */
+  wear(piece: THREE.Object3D) {
+    this.torso.add(piece);
+  }
+
   /** Recolours the figure and rebuilds its hair, facial hair and cap. */
   setAppearance(look: Appearance) {
     const { materials } = this;
