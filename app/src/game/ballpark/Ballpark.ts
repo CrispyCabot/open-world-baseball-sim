@@ -132,6 +132,12 @@ export class Ballpark {
     this.game.setController(controller);
   }
 
+  /** What a batted ball out of the park runs into: `solid` says whether a world point is inside a building or stand. */
+  setObstacles(solid: (world: THREE.Vector3) => boolean) {
+    const world = new THREE.Vector3();
+    this.practice.blocked = (point) => solid(toWorld(point, world));
+  }
+
   /** The player's stats, read live by batting, fielding and pitching; call again after they change to refit the bat. */
   setPlayerStats(stats: Readonly<PlayerStats>) {
     this.practice.stats = stats;
@@ -272,7 +278,7 @@ export class Ballpark {
 
   /** Extra walls this frame: the entrance closes while the bat is carried. */
   blockers(): THREE.Box3[] {
-    return this.holdingBat ? [this.field.gate] : [];
+    return this.holdingBat ? this.field.gates : [];
   }
 
   hud(): BallparkHud {

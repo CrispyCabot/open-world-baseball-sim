@@ -30,10 +30,20 @@ export type StadiumPiece =
       rise: number;
       roof: boolean;
     }
-  | { kind: 'deck'; from: [number, number]; to: [number, number]; depth: number; height: number }
+  /** A concourse slab, with a rail along its back edge over `rails` (metres along it from `from`). */
+  | { kind: 'deck'; from: [number, number]; to: [number, number]; depth: number; height: number; rails?: [number, number][] }
   | { kind: 'scoreboard'; x: number; z: number; width: number; height: number; raise: number; style: ScoreboardStyle }
   | { kind: 'building'; x0: number; x1: number; z0: number; z1: number; height: number; raise?: number; sign?: string; signFacing?: Facing }
   | { kind: 'ground'; x0: number; x1: number; z0: number; z1: number; surface: 'plaza' | 'lawn' | 'parking' }
-  | { kind: 'arch'; x: number; z: number; width: number; text: string }
+  /** A gate arch spanning along X, or turned about Y by `turn` to face a stair or a path. */
+  | { kind: 'arch'; x: number; z: number; width: number; text: string; turn?: number }
+  /**
+   * A flight from its foot at (x, z) climbing toward the heading `turn` to `height`, ending in a landing `landing` long
+   * with a parapet on its `guard` side (1 is the flight's own +X, the side with a drop).
+   */
+  | { kind: 'stairs'; x: number; z: number; turn: number; width: number; height: number; landing: number; guard: 1 | -1 }
+  /** A concession stand standing at height y, its counter facing the heading `turn`. */
+  | { kind: 'stall'; x: number; z: number; turn: number; y: number; text: string }
   | { kind: 'halo'; radius: number; height: number; z: number }
-  | { kind: 'rocket'; x: number; z: number };
+  /** The launch pad, with glowing guide lines from its north edge to field z `path`. */
+  | { kind: 'rocket'; x: number; z: number; path?: number };

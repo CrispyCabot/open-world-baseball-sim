@@ -3,7 +3,7 @@
 A third-person open-world city game in the browser, served at
 `open-world-baseball-sim.chrisbridewell.dev`. Walk (and ride on top of
 moving vehicles), drive any parked vehicle
-(or the super car parked across the road from the start, with a Shift boost),
+(or the super car, sold at the car dealership's main display, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
 smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
@@ -43,20 +43,57 @@ board's Ballpark Management screen upgrades it from a sandlot through High
 School, College (grass infield), Minor Leagues and Major Leagues to the Space
 Leagues (each level with taller, fancier foul poles), buying the neighbouring plots it grows into on foot (Minor Leagues
 pushes the fence back into the centre field plots, Major Leagues takes the
-blocks either side for a 400 ft centre field; every level paints its true
+blocks either side for a 400 ft centre field and a stadium you can walk
+through, from the gates up to a concourse of food stands, the upper deck and
+down to the field, and the Space Leagues grows into the outfield corners and
+deep centre for 400 ft lines and a 500 ft centre field; every level paints its true
 fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice
 moving with it), and adds lights (with a switch
-by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
+by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
-treadmill and in the batting cages, and see them in the pause menu's Stats tab. A new
-game starts with $5,000,000. Playing
+treadmill and in the batting cages, and see them in the pause menu's Stats tab.
+They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
+fastballs, a bat twice the size and a sprint two and a half times as fast. The
+mini games get harder as the stat they train rises, so the last few levels
+take real skill.
+Some city buildings can be walked into: each has 1 to as many floors as fit
+its height (an elevator by the lobby), corridors with plants and benches, and
+store fronts selling gloves, bats, groceries or jewelry off the wall, with
+new stock every so often. Buy a store with E at its counter to get its
+management screen: sell it back for everything you put in, upgrade it to a
+better look that earns more, restock it (a semi drives to the curb, unloads
+and drives off the map) and run a marketing campaign to sell faster; what is
+on the wall sells over time, even while the game is closed (up to 8 hours).
+A car dealership fills a whole building with cars to buy and drive straight
+out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic restores a damaged vehicle parked in its bay to full health and
+tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
+you to deliver pizzas, routing you there on the map, paying less the longer
+you take, with a bonus per pizza once you own the shop. Barbershops change
+your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
+your player, and a city gym and batting cages run the same training drills
+for a fee per session before you own the ballpark's free ones. Every store
+shows on the city map. A new
+game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
+Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
+(parked by the spawn, and free at the dealership);
+Standard starts with $15,000, earns from stores and the pizza job, raises stats only
+by training and sells the super car for $400,000 only at the dealership. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
+
+Day turns to night on its own: a game day lasts 24 real minutes, with the sun
+rising in the east, a sunset glow, the moon by night and the city's windows,
+street lamps and headlights fading on at dusk. A clock chip in the top bar
+shows the game time. The Day or Night chip (or N) jumps to just after sunrise
+or to nightfall, and the pause menu's Automatic day and night switch stops or
+starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
+runs the clock up to 100 times faster without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
@@ -71,7 +108,7 @@ itself when you get there. The routing lives in `app/src/game/navigation/` for
 any job that needs to send the player somewhere.
 
 Esc pauses while you play. On any open screen (the pause menu, the board and
-its Difficulty screen, Ballpark Management, the city map, sign-in) it closes the screen and
+its Difficulty screen, Ballpark Management, a store screen, the city map, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 
@@ -166,8 +203,8 @@ npm run android:studio # or open the project in Android Studio
 ## Claude connector
 
 The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
-list your save profiles, summarise one (money, what it owns, home runs, play
-time), rename them, turn autosave on or off and delete them. It cannot change
+list your save profiles, summarise one (game mode, money, what it owns, home
+runs, play time), rename them, turn autosave on or off and delete them. It cannot change
 money or what a profile owns.
 
 Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's

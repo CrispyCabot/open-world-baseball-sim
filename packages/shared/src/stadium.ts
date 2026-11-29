@@ -2,10 +2,10 @@ export const STADIUM_TIERS = ['sandlot', 'highSchool', 'college', 'minorLeagues'
 export type StadiumTier = (typeof STADIUM_TIERS)[number];
 
 /** New plots go on the end; saves name plots by these ids. */
-export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast'] as const;
+export const PLOTS = ['westNorth', 'westSouth', 'eastNorth', 'eastSouth', 'farEastNorth', 'farEastSouth', 'centreWest', 'centreEast', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'] as const;
 export type Plot = (typeof PLOTS)[number];
 
-export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices'] as const;
+export const FACILITIES = ['lights', 'dugouts', 'weightRoom', 'battingCages', 'executiveOffices', 'autoLights'] as const;
 export type Facility = (typeof FACILITIES)[number];
 
 export const TIER_NAMES: Record<StadiumTier, string> = {
@@ -26,6 +26,10 @@ export const PLOT_NAMES: Record<Plot, string> = {
   farEastSouth: 'Far east plot, south block',
   centreWest: 'Centre field plot, west block',
   centreEast: 'Centre field plot, east block',
+  cornerWest: 'Outfield corner plot, west block',
+  cornerEast: 'Outfield corner plot, east block',
+  deepCentreWest: 'Deep centre plot, west block',
+  deepCentreEast: 'Deep centre plot, east block',
 };
 
 export const FACILITY_NAMES: Record<Facility, string> = {
@@ -34,6 +38,7 @@ export const FACILITY_NAMES: Record<Facility, string> = {
   weightRoom: 'Weight room',
   battingCages: 'Batting cages',
   executiveOffices: 'Executive offices',
+  autoLights: 'Auto lights',
 };
 
 /** The plots a tier needs owned before it can be bought; each tier also needs every tier below it. */
@@ -43,7 +48,7 @@ export const TIER_PLOTS: Record<StadiumTier, readonly Plot[]> = {
   college: [],
   minorLeagues: ['centreWest', 'centreEast'],
   majorLeagues: ['westNorth', 'westSouth', 'eastNorth', 'eastSouth'],
-  spaceLeagues: ['farEastNorth', 'farEastSouth'],
+  spaceLeagues: ['farEastNorth', 'farEastSouth', 'cornerWest', 'cornerEast', 'deepCentreWest', 'deepCentreEast'],
 };
 
 export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
@@ -52,7 +57,11 @@ export const FACILITY_MIN_TIER: Record<Facility, StadiumTier> = {
   weightRoom: 'sandlot',
   battingCages: 'sandlot',
   executiveOffices: 'minorLeagues',
+  autoLights: 'sandlot',
 };
+
+/** A facility that only works with another one already built. */
+export const FACILITY_NEEDS: Partial<Record<Facility, Facility>> = { autoLights: 'lights' };
 
 export function tierIndex(tier: StadiumTier): number {
   return STADIUM_TIERS.indexOf(tier);
@@ -63,5 +72,8 @@ export function plotTier(plot: Plot): StadiumTier {
   return STADIUM_TIERS.find((tier) => TIER_PLOTS[tier].includes(plot)) ?? 'sandlot';
 }
 
-/** The plot layout saves are written in. Layout 1 had Minor Leagues on the west plots and Major Leagues on the east ones. */
-export const STADIUM_LAYOUT = 2;
+/**
+ * The plot layout saves are written in. Layout 1 had Minor Leagues on the west plots and Major Leagues on the east ones;
+ * layout 2 had Space Leagues on the far east plots alone.
+ */
+export const STADIUM_LAYOUT = 3;

@@ -61,8 +61,8 @@ export class Crashes {
     this.effects.resize(height, fov);
   }
 
-  setNight(night: boolean) {
-    this.effects.setNight(night);
+  setDarkness(darkness: number) {
+    this.effects.setDarkness(darkness);
   }
 
   simulate(dt: number, driven: Vehicle | null, control: Drive | null, everyone: readonly Vehicle[], world: VehicleWorld) {

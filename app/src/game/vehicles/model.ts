@@ -33,9 +33,9 @@ export const charredMaterial = new THREE.MeshStandardMaterial({ color: '#141312'
 
 export const CHAR_COLOR = new THREE.Color('#1d1a17');
 
-export function setVehicleNight(night: boolean) {
-  vehicleMaterials.headlight.emissiveIntensity = night ? 2 : 0.4;
-  vehicleMaterials.taillight.emissiveIntensity = night ? 1.5 : 0.3;
+export function setVehicleDarkness(darkness: number) {
+  vehicleMaterials.headlight.emissiveIntensity = 0.4 + 1.6 * darkness;
+  vehicleMaterials.taillight.emissiveIntensity = 0.3 + 1.2 * darkness;
 }
 
 const LAYER_OF: Record<Finish, Layer> = {

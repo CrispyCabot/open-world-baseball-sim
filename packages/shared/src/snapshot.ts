@@ -1,6 +1,9 @@
 import { z } from 'zod';
-import { DRILLS, PROPERTIES } from './economy.js';
+import { appearanceSchema } from './appearance.js';
+import { DRILLS, PROPERTIES, SPECIAL_CARS } from './economy.js';
+import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { playerStatsSchema } from './playerStats.js';
+import { storesStateSchema } from './storesState.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
 
 const finite = z.number().finite();
@@ -68,24 +71,36 @@ const OLD_MINOR_PLOTS: [Plot, Plot][] = [
 
 /**
  * Brings a stadium saved in an older plot layout up to date: a built tier owns every plot it now needs, and west plots
- * bought towards Minor Leagues before it was built move to the centre field plots that Minor Leagues needs now.
+ * bought towards Minor Leagues before layout 2 move to the centre field plots that Minor Leagues needs now.
  */
 export function migrateStadium(state: StadiumState): StadiumState {
   if (state.layout >= STADIUM_LAYOUT) return state;
   const built = tierIndex(state.tier);
   let plots = [...state.plots];
-  if (built < tierIndex('minorLeagues')) plots = plots.map((plot) => OLD_MINOR_PLOTS.find(([old]) => old === plot)?.[1] ?? plot);
+  if (state.layout < 2 && built < tierIndex('minorLeagues')) plots = plots.map((plot) => OLD_MINOR_PLOTS.find(([old]) => old === plot)?.[1] ?? plot);
   for (const [tier, needed] of Object.entries(TIER_PLOTS)) {
     if (tierIndex(tier as keyof typeof TIER_PLOTS) <= built) plots.push(...needed);
   }
   return { ...state, plots: [...new Set(plots)], layout: STADIUM_LAYOUT };
 }
 
+export const DAY_SECONDS = 86_400;
+
+/** The game clock: the time of day, how many days have passed and whether time runs on its own. */
+export const clockStateSchema = z.object({
+  secondsOfDay: finite.min(0).max(DAY_SECONDS),
+  day: z.number().int().min(0).default(0),
+  automatic: z.boolean().default(true),
+});
+export type ClockState = z.infer<typeof clockStateSchema>;
+
 /** Everything needed to put a game back exactly where it was saved. */
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
+  mode: z.enum(GAME_MODES).default(DEFAULT_GAME_MODE),
   money: finite.min(0),
   owned: z.array(z.enum(PROPERTIES)),
+  specialCars: z.array(z.enum(SPECIAL_CARS)).default([]),
   practiceSecondsLeft: finite.min(0),
   practicing: z.boolean(),
   drill: z.enum(DRILLS).default('batting'),
@@ -95,6 +110,7 @@ export const snapshotSchema = z.object({
   vehicles: z.array(vehiclePoseSchema).max(500),
   bat: batStateSchema,
   night: z.boolean(),
+  clock: clockStateSchema.optional(),
   minimap: z.boolean(),
   difficulty,
   groundBallDifficulty: difficulty,
@@ -103,6 +119,8 @@ export const snapshotSchema = z.object({
   throwMode: z.enum(THROW_MODES).default('manual'),
   stadium: stadiumStateSchema.prefault({}),
   playerStats: playerStatsSchema.prefault({}),
+  stores: storesStateSchema.prefault({}),
+  appearance: appearanceSchema.prefault({}),
   stats: z.object({ homeRuns: z.number().int().min(0), longestHomeRunFeet: z.number().int().min(0) }),
   playSeconds: finite.min(0),
 });
