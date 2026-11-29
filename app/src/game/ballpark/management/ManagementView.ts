@@ -9,4 +9,6 @@ export interface ManagementView {
   facilities: FacilityRow[];
   lightsOwned: boolean;
   lightsOn: boolean;
+  /** True once the auto lights upgrade switches the lights at dusk and dawn. */
+  autoLights: boolean;
 }

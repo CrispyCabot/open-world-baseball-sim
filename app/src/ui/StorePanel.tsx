@@ -1,0 +1,203 @@
+import { formatMoney } from '@owbs/shared';
+import type { ReactNode } from 'react';
+import type { StoreAction } from '../game/stores/StoreAction.js';
+import type { StoreView } from '../game/stores/StoreView.js';
+import { pressHandlers } from './pressHandlers.js';
+import type { StorePanelProps } from './StorePanelProps.js';
+
+function minutes(seconds: number): string {
+  return seconds >= 3600 ? `${Math.round(seconds / 360) / 10} h` : `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
+function Stats({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="store__stats">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Button({ label, disabled = false, onPress }: { label: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <button type="button" className="game__option" disabled={disabled} {...pressHandlers(onPress)}>
+      {label}
+    </button>
+  );
+}
+
+function StoreSection({ view, act }: { view: StoreView; act: (action: StoreAction) => void }) {
+  const store = view.store;
+  if (!store) return null;
+  const money = view.money;
+  const range = store.itemRange[0] === store.itemRange[1] ? formatMoney(store.itemRange[0]) : `${formatMoney(store.itemRange[0])} to ${formatMoney(store.itemRange[1])}`;
+  const stats: [string, ReactNode][] = [
+    ['Items sell for', range],
+    ['Sells one about every', `${store.saleSeconds} s`],
+    ['Takings while stocked', `${formatMoney(store.hourly)} an hour`],
+    ['On the walls', `${store.stocked} of ${store.capacity}`],
+    ['Restock per item', formatMoney(store.unitCost)],
+  ];
+  if (!store.owned) {
+    return (
+      <section className="manage__section">
+        <h3>Buy this store</h3>
+        <Stats rows={[['Price', formatMoney(store.price)], ...stats, ['Full restock from empty', formatMoney(store.unitCost * store.capacity)]]} />
+        <ol className="manage__ladder">
+          {store.tiers.map((tier, index) => (
+            <li key={tier.name} className={`manage__tier${index === 0 ? ' manage__tier--current' : ''}`}>
+              <span className="manage__tier-name">{tier.name}</span>
+              <span className="manage__tag">
+                {index === 0 ? 'Included' : formatMoney(tier.price)}, x{tier.earnings} takings, x{tier.speed} speed
+              </span>
+            </li>
+          ))}
+        </ol>
+        <Button label={`Buy for ${formatMoney(store.price)}`} disabled={money < store.price} onPress={() => act({ kind: 'buyStore' })} />
+        {money < store.price && <p className="manage__reason">Not enough money</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="manage__section">
+      <h3>Manage your store</h3>
+      <Stats rows={[['Look', store.tierName], ...stats, ['Campaign', store.marketingLeft > 0 ? `${minutes(store.marketingLeft)} left` : 'None running']]} />
+      <ol className="manage__ladder">
+        {store.tiers.map((tier, index) => (
+          <li key={tier.name} className={`manage__tier${tier.current ? ' manage__tier--current' : index === store.tier + 1 ? ' manage__tier--next' : ''}`}>
+            <span className="manage__tier-name">{tier.name}</span>
+            <span className="manage__tag">
+              {index <= store.tier ? 'Done' : formatMoney(tier.price)}, x{tier.earnings} takings
+            </span>
+          </li>
+        ))}
+      </ol>
+      {store.upgradePrice !== null && <Button label={`Upgrade for ${formatMoney(store.upgradePrice)}`} disabled={money < store.upgradePrice} onPress={() => act({ kind: 'upgrade' })} />}
+      <Button
+        label={store.restocking ? 'Restock truck on its way' : store.restockPrice > 0 ? `Restock for ${formatMoney(store.restockPrice)}` : 'Shelves are full'}
+        disabled={store.restocking || store.restockPrice <= 0 || money < store.restockPrice}
+        onPress={() => act({ kind: 'restock' })}
+      />
+      <Button label={`Marketing campaign, ${formatMoney(store.marketingPrice)}: sells faster for 10 min`} disabled={money < store.marketingPrice} onPress={() => act({ kind: 'marketing' })} />
+      <Button label={`Sell the store for ${formatMoney(store.refund)}`} disabled={store.restocking} onPress={() => act({ kind: 'sellStore' })} />
+      <p className="manage__hint">Selling gives back what you paid for the store and its upgrades.</p>
+    </section>
+  );
+}
+
+export function StorePanel({ view, note, onAction, onClose }: StorePanelProps) {
+  const money = view.money;
+  return (
+    <div className="game__panel">
+      <div className="game__card menu manage" role="dialog" aria-label={view.title}>
+        <div className="menu__row">
+          <h2 className="menu__title">{view.title}</h2>
+          <button type="button" className="menu__link" {...pressHandlers(onClose)}>
+            Close
+          </button>
+        </div>
+        <p className="manage__summary">
+          {view.subtitle}. You have {formatMoney(money)}.
+        </p>
+        {note && <p className="menu__notice">{note}</p>}
+
+        {view.floors.length > 0 && (
+          <section className="manage__section">
+            {view.floors.map((floor) => (
+              <Button key={floor.floor} label={floor.current ? `${floor.label} (here)` : floor.label} disabled={floor.current} onPress={() => onAction({ kind: 'floor', floor: floor.floor })} />
+            ))}
+          </section>
+        )}
+
+        {view.car && (
+          <section className="manage__section">
+            <p>{view.car.blurb}</p>
+            <Stats
+              rows={[
+                ['Price', view.car.special && view.car.price === 0 ? 'Free' : formatMoney(view.car.price)],
+                ['Top speed', `${Math.round(view.car.topSpeed * 3.6)} km/h`],
+                ['Acceleration', `${view.car.acceleration} m/s²`],
+                ['Steering', `${Math.round(view.car.steering * 100)}`],
+                ['Weight', `${view.car.mass} kg`],
+                ['Toughness', `x${view.car.toughness}`],
+                ['Boost', view.car.boost ? 'Yes' : 'No'],
+                ['Colour', <span className="store__swatch" style={{ background: view.car.paint }} />],
+              ]}
+            />
+            {view.car.special && view.car.price === 0 ? (
+              <Button label="Drive it out, free in this game mode" onPress={() => onAction({ kind: 'buySpecial' })} />
+            ) : (
+              <Button label={`Buy and drive it out for ${formatMoney(view.car.price)}`} disabled={money < view.car.price} onPress={() => onAction({ kind: view.car?.special ? 'buySpecial' : 'buyCar' })} />
+            )}
+          </section>
+        )}
+
+        {view.rebuild.map((wreck) => (
+          <section className="manage__section" key={wreck.car}>
+            <h3>Tow and rebuild</h3>
+            <p>Your {wreck.name.toLowerCase()} is a wreck. The mechanic tows it into the bay and rebuilds it to 100%.</p>
+            <Button label={`Tow and rebuild for ${formatMoney(wreck.price)}`} disabled={money < wreck.price} onPress={() => onAction({ kind: 'rebuild', car: wreck.car })} />
+          </section>
+        ))}
+
+        {view.repair && (
+          <section className="manage__section">
+            <h3>Repairs</h3>
+            <Stats rows={[['Vehicle', view.repair.name], ['Health', `${view.repair.health}%`], ['Back to 100%', formatMoney(view.repair.price)]]} />
+            <Button label={`Repair for ${formatMoney(view.repair.price)}`} disabled={!!view.repair.reason || money < view.repair.price} onPress={() => onAction({ kind: 'repair' })} />
+            {view.repair.reason && <p className="manage__reason">{view.repair.reason}</p>}
+          </section>
+        )}
+
+        {view.job && (
+          <section className="manage__section">
+            <h3>Delivery driver</h3>
+            <p className="manage__hint">
+              Drive pizzas across town. Each pays more the further and twistier the route, and the pay drops every second you take.
+              {view.job.owned ? ` As the owner you also get ${formatMoney(view.job.ownerBonus)} a pizza.` : ` Owning the store adds ${formatMoney(view.job.ownerBonus)} a pizza.`}
+            </p>
+            {!view.job.hired ? (
+              <Button label="Get a job as a delivery driver" onPress={() => onAction({ kind: 'hire' })} />
+            ) : view.job.active ? (
+              <>
+                <p>Delivery on, paying {formatMoney(view.job.payout)} now.</p>
+                <Button label="Cancel the delivery" onPress={() => onAction({ kind: 'cancelDelivery' })} />
+              </>
+            ) : (
+              <>
+                <p>{view.job.deliveries} delivered so far.</p>
+                <Button label="Start a delivery" onPress={() => onAction({ kind: 'deliver' })} />
+                <Button label="Quit the job" onPress={() => onAction({ kind: 'quit' })} />
+              </>
+            )}
+          </section>
+        )}
+
+        {view.items.length > 0 && (
+          <section className="manage__section">
+            <h3>On the walls</h3>
+            {view.items.map((item) => (
+              <div key={item.slot} className="manage__facility">
+                <div className="manage__facility-text">
+                  <strong>{item.name}</strong>
+                  <span>
+                    {item.count} on the wall{item.carried > 0 ? `, ${item.carried} bought` : ''}
+                  </span>
+                </div>
+                <button type="button" className="game__option manage__buy" disabled={money < item.price} {...pressHandlers(() => onAction({ kind: 'buyItem', slot: item.slot }))}>
+                  {formatMoney(item.price)}
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        <StoreSection view={view} act={onAction} />
+      </div>
+    </div>
+  );
+}

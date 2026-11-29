@@ -100,6 +100,8 @@ export class Minimap {
   private canvas: HTMLCanvasElement | null = null;
   /** What the city map is drawn from, kept for the full-screen map; revision bumps on every redraw. */
   layout: CityLayout;
+  /** Small dots for places worth finding, such as the doors of buildings you can go into. */
+  pins: readonly { x: number; z: number; color: string }[] = [];
 
   constructor(buildings: readonly THREE.Box3[]) {
     this.layout = { buildings: buildings.filter((box) => box.max.y >= MIN_BUILDING), lots: [], revision: 0 };
@@ -114,6 +116,20 @@ export class Minimap {
 
   attach(canvas: HTMLCanvasElement | null) {
     this.canvas = canvas;
+  }
+
+  private drawPins(ctx: CanvasRenderingContext2D, x: number, z: number, range: number, scale: number) {
+    const radius = Math.max(2.2, 4 / scale);
+    ctx.lineWidth = Math.max(0.6, 1.2 / scale);
+    ctx.strokeStyle = '#151614';
+    for (const pin of this.pins) {
+      if (Math.abs(pin.x - x) > range * 1.5 || Math.abs(pin.z - z) > range * 1.5) continue;
+      ctx.fillStyle = pin.color;
+      ctx.beginPath();
+      ctx.arc(pin.x - x, pin.z - z, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   /** yaw is the camera's, heading is where the player or vehicle faces, range is the metres from centre to rim. */
@@ -144,6 +160,7 @@ export class Minimap {
     ctx.rotate(yaw);
     ctx.scale(scale, scale);
     ctx.drawImage(this.city, -EDGE - x, -EDGE - z, EDGE * 2, EDGE * 2);
+    this.drawPins(ctx, x, z, range, scale);
     if (route) {
       ctx.save();
       ctx.translate(-x, -z);

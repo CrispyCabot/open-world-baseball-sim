@@ -1,17 +1,21 @@
 import * as THREE from 'three';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { nextSwingId } from '../batting/swingId.js';
+import { difficultyLabel, trainingKnob, type TrainingKnob } from './difficulty.js';
 import type { MiniGame } from './MiniGame.js';
 import type { MiniGameHud } from './MiniGameHud.js';
 
 const PITCHES = 8;
 const BETWEEN = 0.9;
-const FIRST_TRAVEL = 1.15;
-const LAST_TRAVEL = 0.8;
+/** Seconds from the machine to the plate on the first pitch and the last. */
+const FIRST_TRAVEL: TrainingKnob = [1.4, 1.15, 0.65];
+const LAST_TRAVEL: TrainingKnob = [1, 0.8, 0.4];
 const LATE = 0.25;
-const TIMING = 0.2;
 const PERFECT = 0.03;
-const BALL = 0.11;
+/** Seconds off the ring closing at which a swing's timing counts for nothing. */
+const TIMING: TrainingKnob = [0.28, 0.2, 0.045];
+/** The ball's radius in the zone, so how close the bat has to be. */
+const BALL: TrainingKnob = [0.13, 0.11, 0.05];
 const AIM_RATE = 0.004;
 const SWING_TIME = 0.3;
 const FRAME = { left: -1, right: 1, bottom: -1, top: 1 };
@@ -36,8 +40,20 @@ export class CageSwing implements MiniGame {
   quality: number | null = null;
   /** The last swing, for the snapshot panel. */
   swing: SwingSnapshot | null = null;
+  private readonly first: number;
+  private readonly last: number;
+  private readonly timing: number;
+  private readonly ball: number;
 
-  constructor(private readonly batRadius: number) {
+  /** level is the Contact being trained, which sets how hard the set is; a bigger bat still forgives more on aim. */
+  constructor(
+    private readonly batRadius: number,
+    private readonly level: number,
+  ) {
+    this.first = trainingKnob(FIRST_TRAVEL, level);
+    this.last = trainingKnob(LAST_TRAVEL, level);
+    this.timing = trainingKnob(TIMING, level);
+    this.ball = trainingKnob(BALL, level);
     this.newSpot();
   }
 
@@ -54,7 +70,7 @@ export class CageSwing implements MiniGame {
   }
 
   private get travel(): number {
-    return THREE.MathUtils.lerp(FIRST_TRAVEL, LAST_TRAVEL, this.pitch / (PITCHES - 1));
+    return THREE.MathUtils.lerp(this.first, this.last, this.pitch / (PITCHES - 1));
   }
 
   /** How far the current pitch is from the machine to the plate, 0 to 1 and on past it; null between pitches. */
@@ -86,9 +102,9 @@ export class CageSwing implements MiniGame {
   private decide(timingOff: number) {
     if (this.resolved) return;
     this.resolved = true;
-    const timing = Math.max(0, 1 - timingOff / TIMING);
+    const timing = Math.max(0, 1 - timingOff / this.timing);
     const off = this.aim.distanceTo(this.spot);
-    const reach = this.batRadius + BALL;
+    const reach = this.batRadius + this.ball;
     const aim = off <= reach ? 1 - (0.4 * off) / reach : Math.max(0, 1 - (off - reach) / reach);
     const quality = this.swungAt === null ? 0 : timing * aim;
     this.quality = quality;
@@ -104,7 +120,7 @@ export class CageSwing implements MiniGame {
       frame: FRAME,
       zone: null,
       ball: [round(this.spot.x), round(this.spot.y)],
-      ballRadius: BALL,
+      ballRadius: this.ball,
       sweetSpot: [round(aim.x), round(aim.y)],
       barrel: Array.from({ length: ROUND_BAT }, (_, n): [number, number] => {
         const angle = (n / ROUND_BAT) * Math.PI * 2;
@@ -113,7 +129,7 @@ export class CageSwing implements MiniGame {
       handle: [],
       power: null,
       timing: round(timing),
-      window: TIMING,
+      window: this.timing,
       perfect: PERFECT,
       contact: (this.quality ?? 0) > 0.1,
     };
@@ -133,14 +149,15 @@ export class CageSwing implements MiniGame {
     const closing = t < 0 ? 1 : THREE.MathUtils.clamp(1 - t / this.travel, 0, 1);
     return {
       hint: 'Move the bat over the ball and click as the ring closes on it.',
+      level: difficultyLabel(this.level),
       progress: `Pitch ${Math.min(PITCHES, this.pitch + 1)} of ${PITCHES}`,
       feedback: this.feedback,
       meter: null,
       target: {
         x: this.spot.x,
         y: this.spot.y,
-        radius: BALL,
-        ring: t < 0 ? 0 : BALL * (1 + 3 * closing),
+        radius: this.ball,
+        ring: t < 0 ? 0 : this.ball * (1 + 3 * closing),
         aimX: this.aim.x,
         aimY: this.aim.y,
         aimRadius: this.batRadius,

@@ -38,14 +38,18 @@ and runs three modes: `home` (Play or Continue, New game, both of which open
 the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
+Save, Home, the Automatic day and night switch (`ui/DayNightSetting.tsx`)
+and, when signed in, Sign out, which autosaves first; Profiles;
 Controls; Stats, every player stat as a read-only bar with its note; and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
-`menu__section` per setting, the first being a slider per stat). Add a
+`menu__section` per setting: a slider per stat, then the Time accelerator,
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`). Add a
 Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
-and practice clock chips, a vehicle health chip while driving (a bar that goes
+and practice clock chips, the game time chip (`ui/GameClockChip.tsx`, a 12-hour
+time with an SVG sun or moon and the time scale when above 1x; it listens to
+`Game.clock` and rerenders itself at most ten times a second, never `App`), a vehicle health chip while driving (a bar that goes
 green, gold, then red and pulses on fire), the interaction prompt (with the bound use key), the
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
@@ -83,7 +87,8 @@ switching profile) uses that kept snapshot.
 Escape and pointer lock (`App.tsx`): one capture-phase `keydown` listener and
 the `pointerlockchange` listener both call `escapeRef.current`, the only place
 that decides what Esc does. While playing it pauses; on any screen it closes
-everything back to play: the pause menu (any tab), Ballpark Management, the
+everything back to play: the pause menu (any tab, which also has an X in its
+top-right corner), Ballpark Management, the
 city map, the board (both screens, through `Game.closeBoard`) and the sign-in screen. On
 Home it only closes the profiles list or sign-in. It skips repeats and does
 nothing while `Input.capture` waits for a key to bind (Esc cancels that).
@@ -122,8 +127,43 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   with SwiftShader, saves the download to `app/src/assets/city-overview.webp`
   (`--out`, `--width`, `--height`, `--quality`, default 0.82) and warns over
   600 KB. Re-run it and commit the image whenever the city's look changes.
-- `game/sky.ts` (sky dome, `DAY`, `NIGHT`, `SUN_OFFSET`) and `game/dispose.ts`
-  (`disposeTree`) are shared by `Game` and the capture.
+- `game/sky.ts` (sky dome, the `DAY`, `TWILIGHT` and `NIGHT` moods, each a
+  `SkyMood`, and `SUN_OFFSET`) and `game/dispose.ts` (`disposeTree`) are
+  shared by `Game` and the capture, which uses `DAY` only.
+
+## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
+
+- `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,
+  `elapsed` (game seconds across days), `automatic` and `scale` (1x to 100x,
+  `MIN_TIME_SCALE`, `MAX_TIME_SCALE`). A game day takes `REAL_SECONDS_PER_DAY`
+  (24 real minutes at 1x, so a game hour is a real minute). `Game.step` calls
+  `advance(dt)` only while unpaused; it returns the game seconds that passed
+  (0 while `automatic` is off) and calls every `listen` listener
+  (`ClockListener`, given that game dt). The scale speeds the clock only:
+  physics, practice time and play time stay real time. Mechanics that run on
+  game time should listen here or read `elapsed`.
+- Times: `SUNRISE` 6:00, `SUNSET` 18:00, `DAYBREAK` 6:30 and `NIGHTFALL` 19:00
+  (where the Day and Night toggle jumps with `jumpTo`, which only moves
+  forward, into the next day if needed), `START_TIME` 8:00 for a new game.
+  `Game.setNight` is the toggle (N, the Day or Night chip); with automatic on
+  the cycle carries on from there, with it off the time stays put.
+- `time/sun.ts`: `sunDirection` rises in the east (+x), peaks about 60 degrees
+  up towards +z at noon and sets in the west; the moon is always opposite.
+  `darkness(height)` runs 0 to 1 as the sun goes from 0.05 to -0.15.
+- `Daylight` owns the sky dome, hemisphere light, sun light and fog. It
+  recolours only when the time changed, blending `NIGHT`, `TWILIGHT` and
+  `DAY` by the sun's height into colours made once (no per-frame
+  allocation). The sky shader draws the gradient, a haze round the sun (the
+  mood's `glow`), the sun disc and the moon disc. The directional light
+  follows the sun by day and the moon by night (never flatter than 0.15 up,
+  intensity 0 at the swap), and `city.setDarkness` (windows, street lamps,
+  vehicle head and tail lights) and `crashes.setDarkness` (smoke shading) fade
+  with `darkness` in 0.01 steps. `Daylight.night` (darkness at least 0.5) is
+  `Game.night`, `GameStatus.night` and the toggle's label.
+- The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
+  `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
+  was set and `START_TIME` otherwise). `night` is still written. The time
+  scale is not saved; it starts at 1x.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
   `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
@@ -152,7 +192,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   the bat, the difficulty of each practice (`difficulty` for batting,
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
-  facilities, lights on), night, minimap, `playerStats` (Strength, Contact,
+  facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
   Speed, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
@@ -301,9 +341,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     curb. Creation order is the save id, so it is fixed: the showcase, the
     core curbs (roads 0 to 5 along blocks 0 to 4, in their original order),
     the super car, then the outer rings' curbs. Saves from before the super car
-    or the outer rings existed keep their `Fleet` ids. The plan is to have one super car always
-    spawned somewhere in the world later; the spot by the spawn is for finding
-    and testing it. Parked vehicles are `baked`; anything that hits
+    or the outer rings existed keep their `Fleet` ids. In Standard an unbought
+    super car is taken off the street (`Fleet.retire`, which keeps its id) by
+    `Downtown.placeSpecialCars()` after a load; `Fleet.summon` brings it back
+    as a live vehicle at a spot. Parked vehicles are `baked`; anything that hits
     or shoves one wakes it first. `all` is the creation-order list (no
     allocation), and `nearest` skips burning vehicles and wrecks.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
@@ -350,6 +391,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `revision` that bumps on every `redraw`) is what both maps and the road
   graph are built from. While a destination is set it also strokes the route
   ahead and pins the destination, pulled in to the rim when it is out of range.
+  `pins` (store building dots, set once from `Downtown.pins()`) draw over the city.
 - `game/ballpark/`: a baseball field on its own lot in the city, home plate
   15 m in from the lot's north edge with the field opening south. It starts as the
   simplest level of a park meant to be upgraded towards a stadium later, so
@@ -568,11 +610,13 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   street and a dive for a liner are the same leap; the player's figure takes
   the dive pose anywhere, and the glove over the head only in fielding.
 - `ControlContext.ts`: what the controls mean this frame. `Game.controlContext()`
-  is the one place that picks it: `menu` (paused or any screen), `driving`,
-  `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
+  is the one place that picks it: `shop` (a store screen is open), `menu`
+  (paused or any other screen), `driving`, `delivering` (the pizza walk to the
+  door), `training`, then `Ballpark.context` (`pitching` on the mound, `throwing`
   with the ball in hand, `fielding` while an attempt drives the body,
-  `batting` in the stance, `board` while the board is open), else `onFoot`.
-  `leapsIn` is true only for `onFoot` and `fielding`; `Game` passes it to
+  `batting` in the stance, `board` while the board is open), else `indoors`
+  (inside an enterable building) or `onFoot`.
+  `leapsIn` is true only for `onFoot`, `indoors` and `fielding`; `Game` passes it to
   `Input.setLeaps` (presses of the jump and dive keys or buttons are dropped
   everywhere else, so those contexts keep the keys for their own meaning,
   such as Space as the handbrake) and to `GameStatus.leaps`, which shows the
@@ -927,7 +971,13 @@ through the fielding controllers, so either can later be a bot or the player.
   shader's light count never changes; `applyLights` aims them from the two
   nearest and two farthest towers. Lamp heads use an emissive material and
   additive halo sprites so lights read as on in daylight. The switch box is
-  just past the backstop on the first base side (`LIGHTS_SWITCH`). The
+  just past the backstop on the first base side (`LIGHTS_SWITCH`). The Auto
+  lights facility (`autoLights`, which needs `lights` by `FACILITY_NEEDS` and
+  builds nothing) makes `BallparkManagement.setDark`, called every frame with
+  `Daylight.night`, switch the lights on as night falls and off as day breaks,
+  only on the change, so the switch box still works in between; buying it
+  matches the lights to the hour at once. The management screen says when it
+  is on. The
   offices' ceiling light is a fifth light that is always there (intensity 0
   without offices).
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each
@@ -976,10 +1026,14 @@ Sandbox tab). A new rule goes on that interface.
 - Special cars (`SPECIAL_CARS` and `SPECIAL_CAR_PRICES` in `economy.ts`, each
   a fleet `VehicleKind`; today only `superCar` at $400,000) are drivable when
   `Economy.hasCar` (the mode unlocks them, or `Economy.cars` holds it, saved as
-  `Snapshot.specialCars`). `Game.lockedCar` turns the drive prompt into "Buy
-  the super car for $400,000" (or its price when the money is short) and Use
-  buys it through `Economy.buyCar`. A car store selling special cars should
-  call `buyCar` and offer them free where `rules.specialCarsUnlocked`.
+  `Snapshot.specialCars`). They are sold only at the car dealership: the first
+  special car spins on the showroom's main display (`BuildingPlan.display`,
+  `showroomDisplay` in `stores/showroom.ts`, a plinth, a turntable with the car
+  merged per layer and an additive beam, 8 meshes), shown in Sandbox always and
+  in Standard until bought. Its screen buys it with `Economy.buyCar` (free when
+  `hasCar`, so in Sandbox), then `Fleet.summon` moves the one fleet super car,
+  repaired, into the dealership's bay and seats the player. Sandbox also keeps
+  it parked by the spawn. `Game.lockedCar` only blocks entering an unbought one.
 - New game never overwrites a profile: it detaches from the one in use. Save
   over is offered only on profiles of the same mode (the Profiles tab says
   which mode each holds), and the API refuses a save whose mode differs
@@ -1021,14 +1075,126 @@ Sandbox tab). A new rule goes on that interface.
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
   `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
   Each cage swing also takes a `SwingSnapshot` in the cage's own -1..1 units
-  (no zone, a round bat, no power, a 0.2 s window and 0.03 s perfect), which
-  `Training` keeps between sets until the next swing or stepping off and
-  passes as `TrainingHud.swing` to the same snapshot panel.
-  E, or moving after 0.5 s, steps off at the exit.
+  (no zone, a round bat, no power, the set's timing window and 0.03 s
+  perfect), which `Training` keeps between sets until the next swing or
+  stepping off and passes as `TrainingHud.swing` to the same snapshot panel.
+  E, or moving after 0.5 s, steps off at the exit. After a set ends, Swing
+  waits 1.5 s (`REST`) before starting the next, so fast clicking can't run
+  straight into another set.
+- Each game takes the current value of the stat it trains, and
+  `training/difficulty.ts` sets how hard the set is from it, on one curve
+  every game reads (so any station that builds these games inherits it).
+  `trainingDifficulty` is 0 at 1, 1 at 30 (the original feel) and 2 at 100,
+  rising as a 2.5 power past 30, so it barely moves until the 70s and climbs
+  steeply in the last levels. Each knob is a `TrainingKnob` [easiest, normal,
+  hardest] read with `trainingKnob`. Bench: needle sweep 1.2 to 0.85 to
+  0.6 s, band 0.28 to 0.2 to 0.1 wide, slack past it 0.25 to 0.17 to 0.1.
+  Treadmill: band half width 0.13 to 0.08 to 0.045, slack 0.18 to 0.12 to
+  0.05, the belt's top pace 0.65 to 0.8 to 0.95. Cage: pitch travel 1.4 to
+  1.15 to 0.65 s (first) and 1 to 0.8 to 0.4 s (last), timing window 0.28 to
+  0.2 to 0.045 s, ball radius 0.13 to 0.11 to 0.05. Nothing new is random.
+  The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
+  not tapered further: at 98, `gains.ts` gives only its 0.1 floor, and only
+  for a set scoring 0.5 or more, which the harder set makes rare.
 - `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
   0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.
 - The connector's `get_profile` returns `playerStats`.
+
+## Downtown buildings and stores (`app/src/game/buildings/`, `streets/`, `stores/`)
+
+- `buildings/registry.ts` is the one building registry: a `BuildingRecord`
+  per city building (stable `id` from `City`, the `CityBuilding` footprint and
+  height, `role`, `floors`, `usable`, `seed`). `usable` is false for any
+  building overlapping a buyable area, worked out at runtime from
+  `PLOT_SPECS` and every `TIER_EXPANSIONS` area, so new plots are excluded
+  without edits. From the usable core blocks it picks the dealership (largest
+  building at least 14 m square, `carStore`, one tall floor), Misters Pizza and
+  the mechanic (nearest the park, the mechanic needing an 11 by 13 m
+  footprint), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
+  park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
+  `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
+  here and reuse the rest.
+- `buildings/frame.ts`: a `BuildingFrame` puts the door face on `s`, depth on
+  `v`, the door at the origin and a heading that is a multiple of a quarter
+  turn. `planning.ts` (`planBuilding`) lays out each floor: lobby, corridor,
+  elevator, store fronts with their wall `SlotPlan`s (two rows, at most 24),
+  a ground-floor garage for the mechanic and showroom bays for cars.
+  The mechanic's, gym's and cages' ground floors are one `hall` room
+  (`planHall`). `cityPlan.ts` plans every enterable building and then makes sure each
+  `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
+  every kind is reachable outside the buyable plots.
+- `City.openBuilding(id)` collapses the building's box and door (its bake tag
+  ranges) and returns its collider; `Downtown` drops it from the grid (it stays
+  in `city.colliders` for the minimap). `shell.ts` builds walls with a
+  doorway and a roof for each opened building; all shells bake together (12
+  draw calls).
+- Interiors stream: only one floor is built at a time, for the building the
+  player is in or the nearest door within 26 m. `InteriorBuilder` places
+  boxes and panels in the frame, collects colliders and `bake`s, converting
+  `interiorPaint`/`interiorGlow` materials into shared vertex-coloured finishes
+  (`paintedFinish`, quantised roughness, metalness and glow), so a loaded floor
+  is 9 to 11 draw calls and builds in about 25 ms. `floorStructure.ts`
+  (floor, ceiling and its collider, slabs, front walls and doorways, the
+  elevator, lights, plants) is shared by every floor; `decor.ts`, `SignAtlas.ts`
+  and `stores/dressStore.ts`, `garage.ts`, `showroom.ts` dress them by tier.
+  Interior meshes cast no shadows.
+- `packages/shared/src/stores.ts` holds the kinds, names, `STORE_ITEMS` and
+  `CAR_STATS`; `storeEconomics.ts` the prices and formulas (see ECONOMY.md);
+  `storesState.ts` the saved state (`snapshot.stores`: owned stores with
+  tier, spent, stock and items per slot, restocks, marketing, the pizza job and
+  `savedAt`).
+- `stores/StoreLedger.ts` keeps every front's stock and money. Unowned
+  stores are always full and rotate each slot every 600 s on its own clock
+  (a car or jewel bought there stays gone until it rotates). Owned stores
+  sell one unit every `saleInterval` seconds, refill only by restock (paid per
+  empty unit at wholesale) and catch up for up to 8 h of time away.
+  `ItemShelves` merges the wall items into one mesh per material, rebuilt when
+  the ledger's version moves; `items.ts` holds the procedural models.
+- `streets/RoadGraph.ts`: road nodes and edges (skipping `BALLPARK_LOT` and
+  the expansions), BFS `route`, `curb` stops for north or south doors and
+  right-hand `lane` paths. `RestockTrucks` drives a scripted semi (a
+  kinematic `Vehicle` moved with `moveTo`) in from 45 m outside the map to the
+  curb, unloads crates for 7 s, fills the store and drives off the map; a
+  knocked, wrecked or burning truck still counts as delivered.
+- `stores/PizzaJob.ts`: hire, quit, start and cancel; a run picks a customer
+  160 to 700 m away by road and pays from `PIZZA_JOB` (priced on the streets
+  graph's lane route), ticking down to 0. `Downtown` sets the customer's door
+  as `Game.navigation`'s destination (`source: 'delivery'`, `exact`, 12 m
+  radius, replacing any waypoint) and its `onArrive` marks the delivery
+  arrived; ending a delivery clears the destination only while it is still
+  the delivery's. Once there (under 7 m/s) the player gets out and walks to the
+  door (`delivering`), then is paid.
+- Barbershops are `barber` fronts (in `SHOP_KINDS`, weight 0.8, no wall
+  slots, `stores/barber.ts` dresses chairs, mirrors and a pole) and not
+  ownable (`ownable()` in shared `stores.ts`). E at the desk opens the
+  `barber` screen: `Game.barberCamera` turns the player to the mirrors and
+  frames their face, `ui/BarberPanel.tsx` edits an `Appearance`
+  (`packages/shared/src/appearance.ts`: skin, hair colour and style, facial
+  hair, shirt, trousers, shoes, cap and its colour) with `Game.previewLook`
+  on the live figure, and `Game.buyLook` charges `barberPrice` (a fee per
+  changed field, `BARBER_FEES`). The look saves as `snapshot.appearance` and
+  `Avatar.setAppearance` applies it to the one player figure used everywhere.
+- The city gym and batting cages (`gym`, `cages`, not ownable) build the
+  ballpark's own `buildBench`, `buildTreadmill` and a cage lane with a
+  `ParkBuilder` in `stores/trainingHall.ts`, and give `Training` field-space
+  `TrainingSpot`s with a `fee` from `trainingFee` (shared
+  `storeEconomics.ts`, the one place a game mode could waive it). `Training`
+  charges it through its `pay` hook when a session starts; the ballpark's
+  stations have no fee.
+- `stores/Downtown.ts` owns all of it for `Game`: `update` (sales, trucks,
+  streaming), `walk` and `drive` (prompts, E to open a store screen, the
+  elevator, the delivery), `view`/`act` (the `StoreView` and `StoreAction`s the
+  `StorePanel` shows and sends), `state`/`restore`, and `places()`, the
+  `PlaceOfInterest` list (id, kind, name, building, floor, position, owned)
+  that `Game.mapPoints()` adds to the city map, one POI kind per store kind
+  (`stores/storePoiKinds.ts`, styles in `worldmap/poiKinds.ts`). Buying a car calls `Fleet.adopt`
+  (after the seeded vehicles, so their ids stay put) in its bay facing the
+  door and seats the player; the mechanic calls `Vehicle.repair()` for the
+  vehicle in its bay (it also clears a wreck). Wrecks are written off, except
+  an owned special car: the mechanic's screen offers to tow it in from anywhere
+  and rebuild it (`rebuildPrice`, a full repair plus `REPAIR.tow`).
+- The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -1137,7 +1303,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities and player stats |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, the pizza job and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

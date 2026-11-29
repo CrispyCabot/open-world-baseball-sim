@@ -12,6 +12,8 @@ export interface TrainingHud {
   result: string;
   /** The last cage swing while at the cage, kept between sets until the next swing. */
   swing: SwingSnapshot | null;
+  /** Just finished a set, so a click doesn't start the next one yet. */
+  resting: boolean;
   toast: string;
   toastId: number;
 }

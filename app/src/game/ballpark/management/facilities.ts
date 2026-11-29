@@ -16,6 +16,7 @@ export const FACILITY_BLURBS: Record<Facility, string> = {
   weightRoom: 'A walk-in gym in foul territory down the third base line, inside the walls: a bench press for Strength and a treadmill for Speed.',
   battingCages: 'Two netted batting cages in foul territory down the first base line, inside the walls, where a pitching machine trains Contact.',
   executiveOffices: 'An office building behind right-centre field, Minor Leagues and up. Walk in through the front door.',
+  autoLights: 'A timer in the switch box that turns the lights on at dusk and off at dawn. Needs the lights.',
 };
 
 /** True when a facility can be bought at this tier. */

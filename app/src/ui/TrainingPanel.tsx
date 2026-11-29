@@ -21,6 +21,7 @@ export function TrainingPanel({ hud, touch, useKey }: TrainingPanelProps) {
       {game ? (
         <>
           <p className="training__hint">{game.hint.replace(/^Click/, press.charAt(0).toUpperCase() + press.slice(1)).replace(' click ', ` ${press} `)}</p>
+          <p className="training__level">{game.level}</p>
           <div className="training__row">
             <span>{game.progress}</span>
             <span className="training__feedback">{game.feedback}</span>
@@ -46,7 +47,11 @@ export function TrainingPanel({ hud, touch, useKey }: TrainingPanelProps) {
         <p className="training__hint">{hud.result}</p>
       )}
       <p className="training__foot">
-        {game ? `${touch ? 'Use' : useKey} or move to stop` : `${touch ? 'Tap Swing' : 'Click'} for another set, ${touch ? 'Use' : useKey} or move to leave`}
+        {game
+          ? `${touch ? 'Use' : useKey} or move to stop`
+          : hud.resting
+            ? 'Catch your breath'
+            : `${touch ? 'Tap Swing' : 'Click'} for another set, ${touch ? 'Use' : useKey} or move to leave`}
       </p>
     </div>
   );

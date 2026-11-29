@@ -1,4 +1,4 @@
-import { MAX_STAT, STAT_NAMES, type PlayerStats, type Stat } from '@owbs/shared';
+import { MAX_STAT, STAT_NAMES, formatMoney, type PlayerStats, type Stat } from '@owbs/shared';
 import * as THREE from 'three';
 import { benchHands, type Avatar } from '../Avatar.js';
 import { createBat } from '../ballpark/bat.js';
@@ -21,6 +21,8 @@ import type { TrainingStep } from './TrainingStep.js';
 const REACH = 1.2;
 /** Seconds at a station before movement keys step off it, so keys still held on the way on do not. */
 const SETTLE = 0.5;
+/** Seconds after a set before a click starts the next, so fast clicking can't run straight into another. */
+const REST = 1.5;
 const CAGE_BAT = 0.16;
 const STANCE_ANGLE = -1.9;
 const lerp = THREE.MathUtils.lerp;
@@ -54,10 +56,13 @@ export class Training {
   readonly group = new THREE.Group();
   /** The built facilities' stations, read live every frame. */
   spots: readonly TrainingSpot[] = [];
+  /** Pays a station's session fee; false when it cannot be paid. */
+  pay: (amount: number) => boolean = () => true;
   private spot: TrainingSpot | null = null;
   private game: MiniGame | null = null;
   private result = '';
   private swing: SwingSnapshot | null = null;
+  private rest = 0;
   private held = true;
   private released = false;
   private seated = 0;
@@ -122,8 +127,14 @@ export class Training {
     }
     if (!near) return { prompt: '', used: false };
     const stat = STATION_STAT[near.station];
-    const prompt = `E  ${STATION_NAMES[near.station]}: train ${STAT_NAMES[stat]} (${this.stats[stat].toFixed(1)})`;
+    const fee = near.fee ?? 0;
+    const prompt = `E  ${STATION_NAMES[near.station]}: train ${STAT_NAMES[stat]} (${this.stats[stat].toFixed(1)})${fee > 0 ? `, ${formatMoney(fee)} a session` : ''}`;
     if (!interact) return { prompt, used: false };
+    if (fee > 0 && !this.pay(fee)) {
+      this.toast = `You need ${formatMoney(fee)} for a session`;
+      this.toastId++;
+      return { prompt, used: true };
+    }
     this.spot = near;
     this.held = swinging;
     this.released = false;
@@ -137,7 +148,8 @@ export class Training {
     const station = this.spot?.station;
     this.aimX = 0;
     this.aimY = 0;
-    this.game = station === 'bench' ? new BenchPress() : station === 'treadmill' ? new Treadmill() : new CageSwing(CAGE_BAT * batSizeFactor(this.stats.contact));
+    const { strength, speed, contact } = this.stats;
+    this.game = station === 'bench' ? new BenchPress(strength) : station === 'treadmill' ? new Treadmill(speed) : new CageSwing(CAGE_BAT * batSizeFactor(contact), contact);
   }
 
   /** At a station: runs the set, poses the body and the props, and steps off on interact or once moving. */
@@ -155,9 +167,12 @@ export class Training {
       game.update(dt, press, this.aimX, this.aimY);
       if (game instanceof CageSwing && game.swing) this.swing = game.swing;
       if (game.done) this.finish(spot, game);
-    } else if (press) {
-      this.result = '';
-      this.start();
+    } else {
+      this.rest = Math.max(0, this.rest - dt);
+      if (press && this.rest === 0) {
+        this.result = '';
+        this.start();
+      }
     }
     this.aimX = 0;
     this.aimY = 0;
@@ -227,6 +242,7 @@ export class Training {
 
   private finish(spot: TrainingSpot, game: MiniGame) {
     this.game = null;
+    this.rest = REST;
     this.ball.visible = false;
     const stat = STATION_STAT[spot.station];
     const name = STAT_NAMES[stat];
@@ -266,6 +282,7 @@ export class Training {
       game: this.game?.hud() ?? null,
       result: this.result,
       swing: this.swing,
+      resting: this.rest > 0,
       toast: this.toast,
       toastId: this.toastId,
     };
