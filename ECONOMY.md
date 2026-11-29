@@ -119,6 +119,24 @@ Pizza delivery pays (60 + $0.45 a metre of route + $12 a turn) times a random
 0.85 to 1.2, falling steadily to $0 over 35 s plus 0.16 s a metre. Routes run
 160 to 700 m. Owning Misters Pizza adds $120 to every delivery.
 
+## Homes
+
+Every city building that is not a store can be bought as a home, at its front
+door (`homePrice` and `HOME_TIER_SPECS` in `packages/shared/src/homes.ts`).
+
+| Home | Cost |
+| --- | --- |
+| Price | $10,000 plus $220 a square metre of footprint, times 1.6 next to the park, 1.25 elsewhere in the core and 1 in the outer rings, to the nearest $500 (about $25,000 to $155,000) |
+
+| Home tier | Cost (share of the home's price) | Parking spots marked | What you get |
+| --- | --- | --- | --- |
+| Starter | Comes with the home | 1 | A bed, a kitchenette, a sofa and a TV over a one car garage |
+| Comfortable | 40% | 2 | Wood floors, a bigger bed and TV, a dining table, warmer lights and a workbench |
+| Luxury | 100% | 4 | Dark wood and stone, a kitchen island, a king bed, a cinema screen, cove lighting and a showroom garage |
+
+Spots are capped by what the garage holds (2 to 6). Homes earn nothing and are
+not sold back.
+
 ## Services
 
 The barbershop, the city gym and the city batting cages cannot be bought.

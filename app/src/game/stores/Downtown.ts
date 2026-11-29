@@ -598,7 +598,7 @@ export class Downtown {
     const home = this.homes.homeOf(plan);
     if (home) {
       if (!this.homes.atBed(home, loaded.floor, s, v)) return result;
-      if (!this.canSleep()) return take('Your bed. Turn on automatic day and night in the pause menu to sleep', () => {});
+      if (!this.canSleep()) return take('Your bed. Turn on automatic day and night in the Sandbox tab to sleep', () => {});
       return take('E  Sleep until morning', () => {
         this.sleep();
         this.announce('Good morning');
