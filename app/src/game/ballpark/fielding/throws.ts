@@ -1,6 +1,6 @@
 import { DEFAULT_STAT } from '@owbs/shared';
 import * as THREE from 'three';
-import { throwSpeedFactor } from '../../stats/effects.js';
+import { fieldThrowFactor } from '../../stats/effects.js';
 import { PATH_STEP, airAcceleration } from '../flight.js';
 
 /** Bots and automatic throws aim to arrive at chest height over the target point. */
@@ -14,7 +14,7 @@ const PASSES = 22;
 const NO_SPIN = new THREE.Vector3();
 
 export function throwSpeed(power: number, strength = DEFAULT_STAT): number {
-  return THREE.MathUtils.lerp(12, 38, THREE.MathUtils.clamp(power, 0, 1)) * throwSpeedFactor(strength);
+  return THREE.MathUtils.lerp(12, 38, THREE.MathUtils.clamp(power, 0, 1)) * fieldThrowFactor(strength);
 }
 
 /** Where the ball leaves the hand for a throw along `direction` (its ground part is used). */

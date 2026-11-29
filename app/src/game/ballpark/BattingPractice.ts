@@ -25,6 +25,8 @@ const BETWEEN_PITCHES = 1.2;
 const AFTER_HIT = 0.9;
 const MARKER_LEAD = 0.08;
 const MAX_PLAY = 5.5;
+/** Seconds a long drive stays in view after it comes down. */
+const LINGER = 1.5;
 const STANCE_ANGLE = -1.9;
 const AIM_RATE = 0.0015;
 const AIM_X = 0.6;
@@ -61,6 +63,8 @@ export class BattingPractice {
   private level = DEFAULT_DIFFICULTY;
   /** The batter's stats: Strength speeds the bat, Contact grows it; call fitBat after changing them. */
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
+  /** Whether a point in field space is inside something solid; a ball out of the park stops at the first one it meets. */
+  blocked: (point: THREE.Vector3) => boolean = () => false;
   private shape = new BatShape(batScale(DEFAULT_DIFFICULTY));
   private active = false;
   private readonly pitcher = new Avatar({ skin: '#c58c63', shirt: '#e9e6df', pants: '#9aa0a6', shoes: '#26282b', hair: '#2a1d14' });
@@ -251,7 +255,7 @@ export class BattingPractice {
   /** Plays out a decided contact once the pitch has actually reached the bat. */
   private playHit([ball, contact]: [THREE.Vector3, BattedBall]) {
     this.pending = null;
-    const result = flyBall(ball, contact.velocity, contact.spin);
+    const result = this.stopAtObstacle(flyBall(ball, contact.velocity, contact.spin));
     this.hit = result;
     this.hitAt = this.clock;
     this.ball.visible = false;
@@ -271,6 +275,13 @@ export class BattingPractice {
     }
   }
 
+  /** Cuts the flight where it first runs into a building or stand beyond the wall; the distance stays the full carry. */
+  private stopAtObstacle(result: HitResult): HitResult {
+    const hit = result.path.findIndex((point) => Math.hypot(point.x, point.z) > fenceReach(point.x, point.z) && this.blocked(point));
+    if (hit < 0) return result;
+    return { ...result, path: result.path.slice(0, hit + 1), landing: Math.min(result.landing, hit) };
+  }
+
   private showPath(result: HitResult) {
     const points = result.path.slice(0, result.landing + 1);
     this.trail.geometry.dispose();
@@ -278,7 +289,7 @@ export class BattingPractice {
     this.trail.visible = true;
     const landing = result.path[result.landing];
     if (landing) {
-      this.ring.position.set(landing.x, 0.04, landing.z);
+      this.ring.position.set(landing.x, Math.max(0, landing.y - BALL_RADIUS) + 0.04, landing.z);
       this.ring.visible = result.kind !== 'foul';
     }
   }
@@ -352,7 +363,7 @@ export class BattingPractice {
     const since = this.clock - this.hitAt;
     const at = hit.path[Math.min(hit.path.length - 1, Math.floor(since / PATH_STEP))];
     if (at) this.batted.position.copy(at);
-    if (since > Math.min(MAX_PLAY, hit.path.length * PATH_STEP + 0.8)) {
+    if (since > Math.min(Math.max(MAX_PLAY, hit.landing * PATH_STEP + LINGER), hit.path.length * PATH_STEP + 0.8)) {
       this.hit = null;
       this.batted.visible = false;
       this.trail.visible = false;
