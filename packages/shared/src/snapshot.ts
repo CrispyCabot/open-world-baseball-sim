@@ -69,13 +69,13 @@ const OLD_MINOR_PLOTS: [Plot, Plot][] = [
 
 /**
  * Brings a stadium saved in an older plot layout up to date: a built tier owns every plot it now needs, and west plots
- * bought towards Minor Leagues before it was built move to the centre field plots that Minor Leagues needs now.
+ * bought towards Minor Leagues before layout 2 move to the centre field plots that Minor Leagues needs now.
  */
 export function migrateStadium(state: StadiumState): StadiumState {
   if (state.layout >= STADIUM_LAYOUT) return state;
   const built = tierIndex(state.tier);
   let plots = [...state.plots];
-  if (built < tierIndex('minorLeagues')) plots = plots.map((plot) => OLD_MINOR_PLOTS.find(([old]) => old === plot)?.[1] ?? plot);
+  if (state.layout < 2 && built < tierIndex('minorLeagues')) plots = plots.map((plot) => OLD_MINOR_PLOTS.find(([old]) => old === plot)?.[1] ?? plot);
   for (const [tier, needed] of Object.entries(TIER_PLOTS)) {
     if (tierIndex(tier as keyof typeof TIER_PLOTS) <= built) plots.push(...needed);
   }

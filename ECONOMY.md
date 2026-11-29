@@ -21,7 +21,7 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | College | $50,000 | High School |
 | Minor Leagues | $90,000 | College, both centre field plots |
 | Major Leagues | $140,000 | Minor Leagues, both west plots and both east plots |
-| Space Leagues | $185,000 | Major Leagues, both far east plots |
+| Space Leagues | $185,000 | Major Leagues, both far east plots, both outfield corner plots and both deep centre plots |
 
 | Plot | Cost | Needed for |
 | --- | --- | --- |
@@ -33,6 +33,10 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | East plot, south block | $30,000 | Major Leagues |
 | Far east plot, north block | $40,000 | Space Leagues |
 | Far east plot, south block | $40,000 | Space Leagues |
+| Outfield corner plot, west block | $45,000 | Space Leagues |
+| Outfield corner plot, east block | $45,000 | Space Leagues |
+| Deep centre plot, west block | $50,000 | Space Leagues |
+| Deep centre plot, east block | $50,000 | Space Leagues |
 
 | Facility | Cost | What you get |
 | --- | --- | --- |
