@@ -1,82 +1,35 @@
 import type { Appearance, FacialHair, HairStyle } from '@owbs/shared';
 import * as THREE from 'three';
+import { AVATAR_BONES, type AvatarBone } from './avatar/AvatarBone.js';
+import { AVATAR_REGIONS, type AvatarRegion } from './avatar/AvatarRegion.js';
+import { FOREARM, HIP_SPREAD, SHOULDER_HEIGHT, SHOULDER_SPREAD, THIGH, UPPER_ARM, bodyParts } from './avatar/body.js';
+import { styleParts } from './avatar/hair.js';
+import { paintRegions, skinParts } from './avatar/skinned.js';
 import type { AvatarLook } from './AvatarLook.js';
 
-const THIGH = 0.45;
-const SHIN = 0.45;
 const STAND_HIPS = 0.95;
 const CROUCH_HIPS = 0.55;
 /** Hip height lying on a 0.5 m bench, so the back rests on it. */
 const BENCH_HIPS = 0.64;
-const UPPER_ARM = 0.3;
-const FOREARM = 0.26;
+const EYE = '#1d1712';
+const SOLE = new THREE.Color('#2a2826');
 
 const DEFAULT_LOOK: AvatarLook = { skin: '#d9a982', shirt: '#2f8f83', pants: '#2c3440', shoes: '#efeae0', hair: '#3b2a1e' };
 
-interface Materials {
-  skin: THREE.MeshStandardMaterial;
-  shirt: THREE.MeshStandardMaterial;
-  pants: THREE.MeshStandardMaterial;
-  shoes: THREE.MeshStandardMaterial;
-  hair: THREE.MeshStandardMaterial;
-  cap: THREE.MeshStandardMaterial;
-}
-
-/** One box of hair, a beard or a cap in the torso's space: size, centre, and whether a cap covers it. */
-type Piece = [w: number, h: number, d: number, x: number, y: number, z: number, top?: boolean];
-
-const SHORT: Piece[] = [
-  [0.3, 0.1, 0.3, 0, 0.98, 0, true],
-  [0.3, 0.16, 0.06, 0, 0.9, -0.13],
-];
-const HAIR: Record<HairStyle, Piece[]> = {
-  short: SHORT,
-  buzz: [[0.29, 0.04, 0.29, 0, 0.96, 0, true], [0.29, 0.1, 0.03, 0, 0.9, -0.14]],
-  long: [SHORT[0] as Piece, [0.31, 0.4, 0.07, 0, 0.8, -0.135], [0.03, 0.26, 0.22, 0.15, 0.85, -0.03], [0.03, 0.26, 0.22, -0.15, 0.85, -0.03]],
-  ponytail: [...SHORT, [0.09, 0.26, 0.08, 0, 0.8, -0.2]],
-  mohawk: [[0.08, 0.16, 0.3, 0, 1.04, 0, true], [0.08, 0.16, 0.05, 0, 0.92, -0.14]],
-  afro: [[0.42, 0.26, 0.4, 0, 1.02, -0.02, true], [0.4, 0.18, 0.08, 0, 0.88, -0.16]],
-  bald: [],
-};
-const MOUSTACHE: Piece = [0.14, 0.035, 0.03, 0, 0.765, 0.15];
-const FACE: Record<FacialHair, Piece[]> = {
-  none: [],
-  stubble: [[0.27, 0.11, 0.015, 0, 0.73, 0.145], [0.015, 0.12, 0.16, 0.143, 0.77, 0.06], [0.015, 0.12, 0.16, -0.143, 0.77, 0.06]],
-  moustache: [MOUSTACHE],
-  goatee: [MOUSTACHE, [0.1, 0.09, 0.03, 0, 0.69, 0.15]],
-  beard: [MOUSTACHE, [0.3, 0.13, 0.07, 0, 0.7, 0.12], [0.03, 0.2, 0.2, 0.15, 0.76, 0.04], [0.03, 0.2, 0.2, -0.15, 0.76, 0.04]],
-};
-const CAP: Piece[] = [
-  [0.31, 0.12, 0.31, 0, 1.0, 0],
-  [0.27, 0.025, 0.15, 0, 0.955, 0.21],
-];
-
-function limb(width: number, length: number, depth: number, material: THREE.Material): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, length, depth).translate(0, -length / 2, 0), material);
-  mesh.castShadow = true;
-  return mesh;
-}
-
-function joint(parent: THREE.Object3D, x: number, y: number, z = 0): THREE.Group {
-  const pivot = new THREE.Group();
+function joint(parent: THREE.Object3D, x: number, y: number, z = 0): THREE.Bone {
+  const pivot = new THREE.Bone();
   pivot.position.set(x, y, z);
   parent.add(pivot);
   return pivot;
 }
 
 class Leg {
-  readonly hip: THREE.Group;
-  readonly knee: THREE.Group;
+  readonly hip: THREE.Bone;
+  readonly knee: THREE.Bone;
 
-  constructor(parent: THREE.Object3D, side: number, { pants, shoes }: Materials) {
-    this.hip = joint(parent, side * 0.13, 0);
-    this.hip.add(limb(0.19, THIGH, 0.22, pants));
+  constructor(parent: THREE.Object3D, side: number) {
+    this.hip = joint(parent, side * HIP_SPREAD, 0);
     this.knee = joint(this.hip, 0, -THIGH);
-    this.knee.add(limb(0.17, SHIN, 0.19, pants));
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.3), shoes);
-    foot.position.set(0, -SHIN - 0.01, 0.05);
-    foot.castShadow = true;
-    this.knee.add(foot);
   }
 
   pose(hip: number, knee: number) {
@@ -86,14 +39,12 @@ class Leg {
 }
 
 class Arm {
-  readonly shoulder: THREE.Group;
-  readonly elbow: THREE.Group;
+  readonly shoulder: THREE.Bone;
+  readonly elbow: THREE.Bone;
 
-  constructor(parent: THREE.Object3D, side: number, { shirt, skin }: Materials) {
-    this.shoulder = joint(parent, side * 0.32, 0.56);
-    this.shoulder.add(limb(0.14, UPPER_ARM, 0.15, shirt));
+  constructor(parent: THREE.Object3D, side: number) {
+    this.shoulder = joint(parent, side * SHOULDER_SPREAD, SHOULDER_HEIGHT);
     this.elbow = joint(this.shoulder, 0, -UPPER_ARM);
-    this.elbow.add(limb(0.12, FOREARM, 0.13, skin));
   }
 
   pose(swing: number, spread: number, bend: number) {
@@ -113,11 +64,35 @@ export function benchHands(lift: number): number {
   return BENCH_HIPS + UPPER_ARM * Math.cos(0.15 + 1.1 * (1 - lift)) + FOREARM;
 }
 
-/** A blocky figure that faces +Z with its origin between the feet. */
+function regionColors(look: AvatarLook): Record<AvatarRegion, THREE.Color> {
+  const colors = {} as Record<AvatarRegion, THREE.Color>;
+  for (const region of AVATAR_REGIONS) colors[region] = new THREE.Color();
+  colors.cap.set('#1f3b73');
+  colors.eye.set(EYE);
+  recolor(colors, look);
+  return colors;
+}
+
+function recolor(colors: Record<AvatarRegion, THREE.Color>, look: AvatarLook) {
+  colors.skin.set(look.skin);
+  colors.shirt.set(look.shirt);
+  colors.collar.set(look.shirt).multiplyScalar(0.78);
+  colors.pants.set(look.pants);
+  colors.shoes.set(look.shoes);
+  colors.sole.set(look.shoes).lerp(SOLE, 0.6);
+  colors.hair.set(look.hair);
+  colors.stubble.set(look.hair).lerp(colors.skin, 0.45);
+  colors.lip.set(look.skin).multiplyScalar(0.72).lerp(new THREE.Color('#9c4a44'), 0.25);
+}
+
+/**
+ * A rounded figure that faces +Z with its origin between the feet: one skinned mesh over a jointed skeleton, painted
+ * with vertex colours, so each figure is a single draw call however it is posed or dressed.
+ */
 export class Avatar {
   readonly root = new THREE.Group();
-  private readonly hips = new THREE.Group();
-  private readonly torso = new THREE.Group();
+  private readonly hips = new THREE.Bone();
+  private readonly torso = new THREE.Bone();
   private readonly legs: [Leg, Leg];
   private readonly arms: [Arm, Arm];
   private phase = 0;
@@ -126,7 +101,7 @@ export class Avatar {
   private move = 0;
   private time = 0;
   /** Where a carried prop goes: the right hand, pointing down and a little forward. */
-  readonly hand: THREE.Group;
+  readonly hand = new THREE.Group();
   /** Where a bat sits while batting: in front of the chest, turned by batting(). */
   readonly grip = new THREE.Group();
   private batPose: { angle: number; lift: number } | null = null;
@@ -134,40 +109,52 @@ export class Avatar {
   private dive = 0;
   private reach = 0;
   private bench: number | null = null;
-  private readonly materials: Materials;
-  /** Hair, facial hair and cap, rebuilt by restyle(). */
-  private readonly style = new THREE.Group();
+  private readonly body: THREE.SkinnedMesh;
+  private readonly colors: Record<AvatarRegion, THREE.Color>;
+  /** Each bone's world matrix in the standing rest pose, where every part is built. */
+  private readonly rest: THREE.Matrix4[];
+  private regions: Uint8Array = new Uint8Array(0);
+  private styled = '';
 
   constructor(look: AvatarLook = DEFAULT_LOOK) {
-    const materials: Materials = {
-      skin: new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.8 }),
-      shirt: new THREE.MeshStandardMaterial({ color: look.shirt, roughness: 0.8 }),
-      pants: new THREE.MeshStandardMaterial({ color: look.pants, roughness: 0.9 }),
-      shoes: new THREE.MeshStandardMaterial({ color: look.shoes, roughness: 0.7 }),
-      hair: new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.9 }),
-      cap: new THREE.MeshStandardMaterial({ color: '#1f3b73', roughness: 0.75 }),
-    };
-    this.materials = materials;
-    const { skin, shirt } = materials;
+    this.colors = regionColors(look);
     this.root.add(this.hips);
     this.hips.add(this.torso);
-
-    const body = limb(0.52, 0.62, 0.28, shirt);
-    body.position.y = 0.62;
-    this.torso.add(body);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), skin);
-    head.position.y = 0.82;
-    head.castShadow = true;
-    this.torso.add(head, this.style);
-    this.restyle('short', 'none', false);
-
-    this.legs = [new Leg(this.hips, 1, materials), new Leg(this.hips, -1, materials)];
-    this.arms = [new Arm(this.torso, 1, materials), new Arm(this.torso, -1, materials)];
-    this.hand = joint(this.arms[1].elbow, 0, -0.24, 0.02);
+    this.hips.position.y = STAND_HIPS;
+    this.legs = [new Leg(this.hips, 1), new Leg(this.hips, -1)];
+    this.arms = [new Arm(this.torso, 1), new Arm(this.torso, -1)];
+    this.hand.position.set(0, -0.24, 0.02);
     this.hand.rotation.x = 1.25;
+    this.arms[1].elbow.add(this.hand);
     this.grip.position.set(-0.08, 0.42, 0.28);
     this.grip.rotation.order = 'YXZ';
     this.hips.add(this.grip);
+
+    const [left, right] = this.legs;
+    const [leftArm, rightArm] = this.arms;
+    const bones: Record<AvatarBone, THREE.Bone> = {
+      hips: this.hips,
+      torso: this.torso,
+      hipL: left.hip,
+      kneeL: left.knee,
+      hipR: right.hip,
+      kneeR: right.knee,
+      shoulderL: leftArm.shoulder,
+      elbowL: leftArm.elbow,
+      shoulderR: rightArm.shoulder,
+      elbowR: rightArm.elbow,
+    };
+    this.root.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(AVATAR_BONES.map((name) => bones[name]));
+    this.rest = skeleton.bones.map((bone) => bone.matrixWorld.clone());
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
+    this.body = new THREE.SkinnedMesh(new THREE.BufferGeometry(), material);
+    this.body.castShadow = true;
+    this.body.receiveShadow = true;
+    this.body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6);
+    this.restyle('short', 'none', false);
+    this.root.add(this.body);
+    this.body.bind(skeleton);
   }
 
   /** Adds a piece built in the torso's space, so it leans and turns with the body. */
@@ -177,33 +164,21 @@ export class Avatar {
 
   /** Recolours the figure and rebuilds its hair, facial hair and cap. */
   setAppearance(look: Appearance) {
-    const { materials } = this;
-    materials.skin.color.set(look.skin);
-    materials.shirt.color.set(look.shirt);
-    materials.pants.color.set(look.pants);
-    materials.shoes.color.set(look.shoes);
-    materials.hair.color.set(look.hair);
-    materials.cap.color.set(look.capColor);
+    recolor(this.colors, look);
+    this.colors.cap.set(look.capColor);
     this.restyle(look.hairStyle, look.facialHair, look.cap);
   }
 
   private restyle(hair: HairStyle, face: FacialHair, cap: boolean) {
-    for (const child of [...this.style.children]) {
-      if (child instanceof THREE.Mesh) child.geometry.dispose();
-      this.style.remove(child);
+    const key = `${hair}:${face}:${cap}`;
+    if (key !== this.styled) {
+      this.styled = key;
+      const { geometry, regions } = skinParts([...bodyParts(), ...styleParts(hair, face, cap)], this.rest);
+      this.body.geometry.dispose();
+      this.body.geometry = geometry;
+      this.regions = regions;
     }
-    const add = (pieces: Piece[], material: THREE.Material) => {
-      for (const [w, h, d, x, y, z, top] of pieces) {
-        if (cap && top) continue;
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-        mesh.position.set(x, y, z);
-        mesh.castShadow = true;
-        this.style.add(mesh);
-      }
-    };
-    add(HAIR[hair], this.materials.hair);
-    add(FACE[face], this.materials.hair);
-    if (cap) add(CAP, this.materials.cap);
+    paintRegions(this.body.geometry, this.regions, this.colors);
   }
 
   /** angle turns the bat round the body (0 points it at the plate), lift raises it; null ends batting. */

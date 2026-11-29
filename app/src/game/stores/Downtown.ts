@@ -37,6 +37,10 @@ import {
 } from '@owbs/shared';
 import * as THREE from 'three';
 import { bake, collapse } from '../bake.js';
+import { hashString } from '../buildings/hash.js';
+import { Decor } from '../city/Decor.js';
+import { storefront } from '../city/exterior.js';
+import { createRandom, pick } from '../random.js';
 import type { BakedRange } from '../BakedRange.js';
 import type { BuildingRecord } from '../buildings/BuildingRecord.js';
 import type { BuildingPlan } from '../buildings/BuildingPlan.js';
@@ -90,6 +94,7 @@ const SLOT_REACH = 1.05;
 const CALL_REACH = 1.3;
 const BAY_REACH = 3.6;
 const DRIVE_IN_DOOR = 4;
+const STORE_AWNINGS = ['#2f6f73', '#3f5f8f', '#5c7f45', '#8a3b4a', '#c27a2c'];
 /** Out from a drive-in door across the pavement and the curb lane, kept free of parked cars. */
 const DRIVEWAY = 9;
 const ARRIVE_REACH = 12;
@@ -218,7 +223,21 @@ export class Downtown {
       const role = plan.record.role;
       const colour = role === 'carStore' ? '#c8423a' : role === 'mechanic' ? '#e1a93c' : role === 'gym' ? '#c0563f' : role === 'cages' ? '#c58a2b' : '#1f2a3f';
       const sign = this.exterior.sign(height * 4, height, role === 'pizza' ? pizzaSign() : letteredSign(plan.name, colour, '#ffffff'));
-      if (sign) shell.place(sign, 0, base + Math.max(plan.door.height + 0.25, AWNING_CLEAR) + height / 2, -0.03, Math.PI);
+      const signBottom = base + Math.max(plan.door.height + 0.25, AWNING_CLEAR);
+      if (sign) shell.place(sign, 0, signBottom + height / 2, -0.03, Math.PI);
+      const look = createRandom(hashString(`${this.city.design.buildingSalt}:${plan.record.id}:front`));
+      const front = new Decor();
+      storefront(front, look, {
+        width,
+        base,
+        door: plan.door,
+        color: role === 'store' ? pick(look, STORE_AWNINGS) : role === 'pizza' ? '#c8423a' : colour,
+        sign: signBottom,
+        awning: !this.city.hasAwning(plan.record.id),
+        frame: false,
+        planters: role === 'pizza' ? 2.7 : undefined,
+      });
+      shell.group.add(...front.meshes(this.city.decorMaterial, this.city.lampMaterial));
       if (role === 'pizza' && width / 2 - 0.3 > plan.door.width / 2 + 2.2) {
         const badge = this.badges.sign(1.8, 1.8, dogBadge());
         if (badge) shell.place(badge, plan.door.width / 2 + 1.3, base + 1.6, -0.03, Math.PI);

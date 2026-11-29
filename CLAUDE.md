@@ -282,12 +282,50 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   for the ballpark: the roads between them are gone, so road paint, parking
   and traffic routes all skip anything inside `BALLPARK_LOT`.
 - `game/City.ts`: builds everything static and the list of `Box3` colliders.
-  Buildings use canvas-generated facade textures (`textures.ts`) whose UVs are
-  scaled so windows stay one bay per 3.2 m by 3.4 m; the emissive map lights a
-  random set of windows at night. `bake.ts` then merges every plain mesh into
-  one mesh per material, in the root group's own space so a baked group can
-  still be moved (about 34 draw calls, about 66k baked vertices); trees, lamps
-  and road paint are instanced (about 8k instances). A seeded RNG
+  `bake.ts` then merges every plain mesh into one mesh per material, in the
+  root group's own space so a baked group can still be moved (about 45 draw
+  calls and 260k triangles for the whole city, about 340k baked vertices);
+  trees, lamps and road paint are instanced (about 8k instances).
+  - Facades (`city/facades.ts`, `city/paint.ts`): five `FacadeStyle`s
+    (render, brick, curtain wall, ribbon windows, panel) with 14
+    `FacadePalette`s, painted once into `DataTexture`s: a 512 px colour map
+    (window frames, sills, lintels, mullions, glass tinted per pane, curtains,
+    brick courses), a 256 px normal map from painted heights (recessed glass,
+    raised sills) and a 256 px night map that lights about 45% of panes warm or
+    cool, some with blinds half down; `setDarkness` fades it in. One texture
+    repeat is 4 bays of 3.2 m by 4 storeys of 3.4 m, with v from the
+    building's foot, so storeys line up. A building's facade is weighted by its
+    height (low under 12 m, tall over 30 m) and drawn from its own look stream,
+    `hashString(`${buildingSalt}:${id}:look`)`; City still makes its one
+    shared-stream draw where it used to pick a facade. Store shells
+    (`buildings/shell.ts`) map their UVs so their window bays fall where the
+    box's did.
+  - Exterior (`city/exterior.ts`, `city/Decor.ts`): `dressBuilding` adds, from
+    the same look stream, a parapet, chimneys, a water tank, a stair hut and
+    plant units on the roof; a plinth, a string course, a cornice and corner
+    pilasters on street faces; window boxes, balconies, air conditioners,
+    ribbon sunshades, curtain-wall fins and fire escapes (brick, on a street
+    face without the door) at the texture's window columns
+    (`windowColumns`, `windowFrame`); and the city's awnings (still drawn
+    from the shared stream) as striped canvas with a valance. `Decor` writes
+    vertex-coloured boxes, beams, quads and cylinders straight into arrays in
+    a face's frame, one mesh per layer: `solid` casts shadows, `detail` does
+    not and `glow` uses the street-lamp material, so the whole exterior adds
+    three draw calls. Parts on the door face's ground floor (door surround,
+    step, lamps, canopy, planters, plinth, string course) are tagged
+    `entrance:<id>` and collapse with the building's own box in
+    `openBuilding` (and come back in `closeBuilding`); `clearEntrance(id)`
+    collapses only them. `hasAwning(id)` says whether the door face has a city
+    awning. `storefront` dresses a store shell (`Downtown.buildShells`: an
+    awning in the store's colour under the sign unless the city hung one,
+    lamps, planters clear of a drive-in door) and the police station and
+    Sketchy Shop (`Crime`). Decor has no colliders.
+  - Trees (`city/trees.ts`): broadleaf, conifer, birch and palm, each one
+    instanced trunk mesh and one instanced crown mesh with per-instance
+    colour. A spot's kind, size and tint come from its position and a seed
+    from `buildingSalt`; street, park and forest spots weight the kinds
+    differently. `Trees.hide(index)` takes one out for `clearArea` and
+    `clearDoorway`. A seeded RNG
   (`random.ts`) keeps the city the same on every load: the core blocks are
   built first from their own seed in their original order, so their buildings
   never change when rings are added, then the outer blocks and the boundary
@@ -338,8 +376,17 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   `Game.blast`; a jump of more than 4 m in a frame drops the ride. It zeroes
   `jolt` on vehicles that are not cruising (only traffic reads it, and only
   on cruising cars). A rider is not a traffic obstacle.
-- `game/Avatar.ts`: a jointed box figure posed procedurally for walk, sprint,
-  crouch and air.
+- `game/Avatar.ts`: a rounded figure posed procedurally for walk, sprint,
+  crouch and air, drawn as one `SkinnedMesh` (one draw call, about 2.4k
+  triangles) over ten bones (`avatar/AvatarBone.ts`). `avatar/body.ts` builds
+  lathe limbs with ball ends, a shaped torso, a pelvis, a head with eyes,
+  brows, nose, ears and mouth, hands with thumbs and shoes; `avatar/hair.ts`
+  each hair style, facial hair and the cap. `avatar/skinned.ts` binds every
+  part rigidly to its bone and stores a region per vertex
+  (`avatar/AvatarRegion.ts`), so `setAppearance` only rewrites vertex colours;
+  the geometry is rebuilt only when hair, facial hair or the cap change. The
+  joints (`hips`, `torso`, legs, arms) are the bones, so `hand`, `grip`,
+  `wear` and every pose keep working as before.
 - `game/CameraRig.ts`: orbit camera that ray-casts against the colliders and
   pulls in when a wall is between it and the player.
 - `game/ColliderGrid.ts`: the city's static colliders bucketed in 8 m cells,
@@ -1719,6 +1766,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   add `managerPaid` and profit is takings less restocks and manager pay.
 - `stores/ManagerBot.ts`: one `Avatar` (white shirt, dark trousers) built once
   in `Downtown` with a uniform worn on the torso (`Avatar.wear`: a vest
+  shaped from the torso's own profile (`torsoGeometry`)
   recoloured to the store's `KIND_ACCENTS`, collar, placket, tie and a name
   badge) and a clipboard on `Avatar.hand`, each baked to one mesh per
   material, casting no shadows. `Downtown.staff` shows it while the loaded

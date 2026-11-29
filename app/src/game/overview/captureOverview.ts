@@ -18,7 +18,7 @@ export async function captureOverview(build: () => OverviewScene, options: Captu
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     const camera = new THREE.PerspectiveCamera(fov, width / height, 1, 6000);

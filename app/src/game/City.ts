@@ -19,24 +19,20 @@ import {
 } from './layout.js';
 import type { Area } from './Area.js';
 import { bake, collapse } from './bake.js';
+import { Trees } from './city/trees.js';
+import { dressBuilding } from './city/exterior.js';
+import type { DressPlan } from './city/DressPlan.js';
+import { facadeMaterials } from './city/facades.js';
+import { hashString } from './buildings/hash.js';
 import type { BakedRange } from './BakedRange.js';
 import type { CityBuilding } from './CityBuilding.js';
 import type { CityDesign } from './CityDesign.js';
 import type { BuildingFrame } from './buildings/BuildingFrame.js';
 import { toLocal } from './buildings/frame.js';
 import { between, createRandom, pick, type Random } from './random.js';
-import { FACADE_BAYS, asphaltTexture, crateTexture, facadeTextures, grassTexture, pavementTexture } from './textures.js';
+import { FACADE_BAYS, asphaltTexture, crateTexture, grassTexture, pavementTexture } from './textures.js';
 import { setVehicleDarkness } from './vehicles/model.js';
 
-const PALETTES: [string, string][] = [
-  ['#c9b79c', '#e8e1d3'],
-  ['#9c5a46', '#d9cbb4'],
-  ['#7f8c99', '#cfd6dc'],
-  ['#d6cfc0', '#5b5f63'],
-  ['#5d6b78', '#a9b6c1'],
-  ['#b98a63', '#efe6d6'],
-  ['#8e9a7c', '#e4e0d2'],
-];
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
 export const BAY_WIDTH = 3.2;
 export const FLOOR_HEIGHT = 3.4;
@@ -51,11 +47,29 @@ function buildingTag(id: string): string {
   return `building:${id}`;
 }
 
+function entranceTag(id: string): string {
+  return `entrance:${id}`;
+}
+
 function inside(area: Area, x: number, z: number): boolean {
   return x > area.x0 && x < area.x1 && z > area.z0 && z < area.z1;
 }
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Instanced things that can be taken out of view one at a time by index. */
+type Hideable = { hide(index: number): void; commit(): void };
+
+function instances(meshes: THREE.InstancedMesh[]): Hideable {
+  return {
+    hide: (index) => {
+      for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+    },
+    commit: () => {
+      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
 
 function standard(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
@@ -95,34 +109,33 @@ export class City {
   readonly spawn = new THREE.Vector3(blockCenter(PARK_BLOCK.i), CURB_HEIGHT, blockCenter(PARK_BLOCK.j) + 15);
 
   private random: Random;
-  private readonly facadeMaterials = PALETTES.map(([wall, frame], i) => {
-    const { map, emissive } = facadeTextures(wall, frame, 100 + i);
-    return new THREE.MeshStandardMaterial({ map, emissiveMap: emissive, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.8 });
-  });
+  private readonly facades = facadeMaterials();
+  /** Vertex-coloured trim, awnings, balconies and roof clutter on the outside of buildings. */
+  readonly decorMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
   private readonly pavementMaterial = new THREE.MeshStandardMaterial({ map: pavementTexture(), roughness: 0.9 });
   readonly roofMaterial = standard('#6c6e70');
   private readonly concreteMaterial = standard('#9d9a93');
   readonly darkMaterial = standard('#2d3034', { roughness: 0.5 });
-  private readonly awningMaterials = AWNING_COLORS.map((color) => standard(color, { side: THREE.DoubleSide }));
-  private readonly lampMaterial = standard('#fff3d0', { emissive: '#ffd98a', emissiveIntensity: 0.15 });
+  readonly lampMaterial = standard('#fff3d0', { emissive: '#ffd98a', emissiveIntensity: 0.15 });
   private readonly woodMaterial = standard('#8a5a35');
   private readonly crateMaterial = new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 });
   private readonly trees: THREE.Vector3[] = [];
   private readonly lamps: THREE.Vector3[] = [];
   private readonly treeBoxes: THREE.Box3[] = [];
   private readonly lampBoxes: THREE.Box3[] = [];
-  private readonly street: { trees: THREE.InstancedMesh[]; lamps: THREE.InstancedMesh[] } = { trees: [], lamps: [] };
+  private readonly street: { trees: Hideable | null; lamps: Hideable | null } = { trees: null, lamps: null };
   /** Which block each tree and lamp, and the meshes and colliders built while it was set, belong to. */
   private tag: string | null = null;
   private readonly treeTags: (string | null)[] = [];
   private readonly lampTags: (string | null)[] = [];
   private readonly taggedColliders = new Map<string, THREE.Box3[]>();
-  private readonly instanced: { meshes: THREE.InstancedMesh[]; tags: (string | null)[] }[] = [];
+  private readonly instanced: { items: Hideable; tags: (string | null)[] }[] = [];
   private readonly paint: { mesh: THREE.InstancedMesh; spots: THREE.Vector3[] }[] = [];
   private baked = new Map<string, BakedRange[]>();
   /** The baked vertices of each opened building as they were, so a sold home can stand again. */
   private readonly opened = new Map<string, Float32Array[]>();
   private readonly cleared = new Set<string>();
+  private readonly awned = new Set<string>();
 
   constructor(readonly design: CityDesign) {
     this.random = createRandom(design.coreSeed);
@@ -150,11 +163,11 @@ export class City {
       this.cleared.add(tag);
       collapse(this.baked.get(tag) ?? []);
     }
-    for (const { meshes, tags } of this.instanced) {
+    for (const { items, tags } of this.instanced) {
       tags.forEach((tag, index) => {
-        if (tag && gone.has(tag)) for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+        if (tag && gone.has(tag)) items.hide(index);
       });
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+      items.commit();
     }
     for (const { mesh, spots } of this.paint) {
       spots.forEach((spot, index) => {
@@ -163,7 +176,7 @@ export class City {
       mesh.instanceMatrix.needsUpdate = true;
     }
     for (const building of this.buildings) {
-      if (gone.has(blockTag(building.block.i, building.block.j))) collapse(this.baked.get(buildingTag(building.id)) ?? []);
+      if (gone.has(blockTag(building.block.i, building.block.j))) collapse(this.ownRanges(building.id));
     }
     const removed = blocks.flatMap((tag) => this.taggedColliders.get(tag) ?? []);
     for (const tag of blocks) this.taggedColliders.delete(tag);
@@ -177,14 +190,14 @@ export class City {
   /** Takes the street lamps and trees out of the way of a drive-in door; returns their colliders. */
   clearDoorway(frame: BuildingFrame, width: number, reach = 7): THREE.Box3[] {
     const removed: THREE.Box3[] = [];
-    const clear = (spots: THREE.Vector3[], boxes: THREE.Box3[], meshes: THREE.InstancedMesh[]) => {
+    const clear = (spots: THREE.Vector3[], boxes: THREE.Box3[], items: Hideable | null) => {
       spots.forEach((spot, index) => {
         const { s, v } = toLocal(frame, spot.x, spot.z);
         if (Math.abs(s) > width / 2 + 1 || v > 0.5 || v < -reach) return;
-        for (const mesh of meshes) mesh.setMatrixAt(index, HIDDEN);
+        items?.hide(index);
         if (boxes[index]) removed.push(boxes[index]);
       });
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+      items?.commit();
     };
     clear(this.lamps, this.lampBoxes, this.street.lamps);
     clear(this.trees, this.treeBoxes, this.street.trees);
@@ -200,10 +213,20 @@ export class City {
   openBuilding(id: string): THREE.Box3 | null {
     const building = this.buildings.find((candidate) => candidate.id === id);
     if (!building) return null;
-    const ranges = this.baked.get(buildingTag(id)) ?? [];
+    const ranges = this.ownRanges(id);
     if (!this.opened.has(id)) this.opened.set(id, ranges.map(({ mesh, start, count }) => (mesh.geometry.getAttribute('position').array as Float32Array).slice(start * 3, (start + count) * 3)));
     collapse(ranges);
     return building.collider;
+  }
+
+  /** The baked parts that go when a building opens: its box, its door and the dressing around its entrance. */
+  private ownRanges(id: string): BakedRange[] {
+    return [...(this.baked.get(buildingTag(id)) ?? []), ...(this.baked.get(entranceTag(id)) ?? [])];
+  }
+
+  /** Takes away the dressing around a solid building's door, for a landmark that puts its own front there. */
+  clearEntrance(id: string) {
+    collapse(this.baked.get(entranceTag(id)) ?? []);
   }
 
   /** Puts an opened building's own box and door back, unless its block has gone; returns its solid collider. */
@@ -211,7 +234,7 @@ export class City {
     const building = this.buildings.find((candidate) => candidate.id === id);
     const saved = this.opened.get(id);
     if (!building || !saved || this.cleared.has(blockTag(building.block.i, building.block.j))) return null;
-    (this.baked.get(buildingTag(id)) ?? []).forEach(({ mesh, start }, index) => {
+    this.ownRanges(id).forEach(({ mesh, start }, index) => {
       const position = mesh.geometry.getAttribute('position');
       const original = saved[index];
       if (!(position instanceof THREE.BufferAttribute) || !original) return;
@@ -224,7 +247,7 @@ export class City {
 
   /** Fades the windows, street lamps and vehicle lights from day (0) to full night (1). */
   setDarkness(darkness: number) {
-    for (const material of this.facadeMaterials) material.emissiveIntensity = 0.9 * darkness;
+    for (const { material } of this.facades) material.emissiveIntensity = 0.9 * darkness;
     this.lampMaterial.emissiveIntensity = 0.15 + 2.85 * darkness;
     setVehicleDarkness(darkness);
   }
@@ -456,6 +479,20 @@ export class City {
     return weights.map((weight) => (weight / total) * length);
   }
 
+  /** Whether the city hung an awning over this building's door face, so a store does not hang a second. */
+  hasAwning(id: string): boolean {
+    return this.awned.has(id);
+  }
+
+  /** A facade suited to the building's height, drawn from its own seed so the shared stream is left as it was. */
+  private facadeFor(height: number, look: Random) {
+    const band = height < 12 ? 0 : height > 30 ? 2 : 1;
+    const total = this.facades.reduce((sum, { style }) => sum + style.weights[band] / style.palettes.length, 0);
+    let roll = look() * total;
+    for (const facade of this.facades) if ((roll -= facade.style.weights[band] / facade.style.palettes.length) <= 0) return facade;
+    return this.facades[0]!;
+  }
+
   private addBuilding(
     i: number,
     j: number,
@@ -468,7 +505,11 @@ export class City {
   ) {
     const low = this.random() < 0.2;
     const height = low ? between(this.random, 6, 10) : ring === 1 ? between(this.random, 22, 58) : between(this.random, 9, 26);
-    const wall = pick(this.random, this.facadeMaterials);
+    pick(this.random, this.facades);
+    const id = `${i},${j}:${this.buildings.filter((building) => building.block.i === i && building.block.j === j).length}`;
+    const look = createRandom(hashString(`${this.design.buildingSalt}:${id}:look`));
+    const facade = this.facadeFor(height, look);
+    const wall = facade.material;
     const materials = [wall, wall, this.roofMaterial, this.roofMaterial, wall, wall];
 
     const geometry = new THREE.BoxGeometry(w, height, d);
@@ -477,9 +518,9 @@ export class City {
     mesh.position.set(x, CURB_HEIGHT + height / 2, z);
     this.add(mesh);
     const collider = this.solid(x, z, w, d, CURB_HEIGHT, CURB_HEIGHT + height);
-    const id = `${i},${j}:${this.buildings.filter((building) => building.block.i === i && building.block.j === j).length}`;
     mesh.userData.tag = buildingTag(id);
     let roof = CURB_HEIGHT + height;
+    let setback: DressPlan['tier'] = null;
 
     if (height > 30 && w > 9 && d > 9) {
       const tierW = w * 0.62;
@@ -491,6 +532,7 @@ export class City {
       top.position.set(x, roof + tierH / 2, z);
       this.add(top);
       roof += tierH;
+      setback = { w: tierW, d: tierD };
       if (this.random() < 0.6) {
         const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6), this.darkMaterial);
         antenna.position.set(x, roof + 3, z);
@@ -511,9 +553,9 @@ export class City {
       ['east', x + w / 2, z, -Math.PI / 2],
     ];
     let door: THREE.Mesh | null = null;
+    const streets: DressPlan['streets'] = [];
     for (const [side, fx, fz, angle] of facing) {
       if (!sides[side]) continue;
-      const span = side === 'north' || side === 'south' ? w : d;
       const front = new THREE.Group();
       front.position.set(fx, CURB_HEIGHT, fz);
       front.rotation.y = angle;
@@ -523,18 +565,18 @@ export class City {
         front.add(door);
         this.buildings.push({ id, block: { i, j }, x, z, w, d, height, door: { side, x: fx, z: fz }, facade: wall, collider });
       }
-      if (this.random() < 0.4) {
-        const awning = new THREE.Mesh(
-          new THREE.BoxGeometry(span * 0.8, 0.12, 1.5),
-          pick(this.random, this.awningMaterials),
-        );
-        awning.position.set(0, 3.1, -0.75);
-        awning.rotation.x = -0.18;
-        front.add(awning);
-      }
+      streets.push({ side, awning: this.random() < 0.4 ? pick(this.random, AWNING_COLORS) : null });
       this.add(front);
     }
     if (door) door.userData.tag = buildingTag(id);
+    const dressed = dressBuilding(
+      { x, z, w, d, base: CURB_HEIGHT, height, tier: setback, streets, door: streets[0]?.side ?? null, style: facade.style, palette: facade.palette },
+      look,
+    );
+    const decor = this.decorMaterial;
+    for (const mesh of dressed.standing.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow);
+    for (const mesh of dressed.entrance.meshes(decor, this.lampMaterial)) this.add(mesh, mesh.castShadow).userData.tag = entranceTag(id);
+    if (streets[0]?.awning) this.awned.add(id);
   }
 
   private buildPark(cx: number, cz: number) {
@@ -698,25 +740,15 @@ export class City {
   }
 
   private buildTrees() {
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 2.6, 8), standard('#5b4430'), this.trees.length);
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 1), standard('#ffffff', { flatShading: true }), this.trees.length);
-    const matrix = new THREE.Matrix4();
-    const scale = new THREE.Vector3();
-    const rotation = new THREE.Quaternion();
-    const color = new THREE.Color();
-    this.trees.forEach((spot, index) => {
-      const size = between(this.random, 0.85, 1.25);
-      rotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.random() * Math.PI * 2);
-      matrix.compose(new THREE.Vector3(spot.x, spot.y + 1.3 * size, spot.z), rotation, scale.set(size, size, size));
-      trunk.setMatrixAt(index, matrix);
-      matrix.compose(new THREE.Vector3(spot.x, spot.y + 3.4 * size, spot.z), rotation, scale.set(size, size * 1.15, size));
-      crown.setMatrixAt(index, matrix);
-      crown.setColorAt(index, color.setHSL(between(this.random, 0.24, 0.32), 0.45, between(this.random, 0.28, 0.38)));
-    });
-    this.add(trunk);
-    this.add(crown);
-    this.instanced.push({ meshes: [trunk, crown], tags: this.treeTags });
-    this.street.trees = [trunk, crown];
+    const park = blockTag(PARK_BLOCK.i, PARK_BLOCK.j);
+    const trees = new Trees(
+      this.trees,
+      this.treeTags.map((tag) => (tag === null ? 'forest' : tag === park ? 'park' : 'street')),
+      hashString(`${this.design.buildingSalt}:trees`),
+    );
+    for (const mesh of trees.meshes) this.add(mesh);
+    this.instanced.push({ items: trees, tags: this.treeTags });
+    this.street.trees = trees;
   }
 
   private buildLamps() {
@@ -729,7 +761,8 @@ export class City {
     });
     this.add(pole);
     this.add(head, false);
-    this.instanced.push({ meshes: [pole, head], tags: this.lampTags });
-    this.street.lamps = [pole, head];
+    const lamps = instances([pole, head]);
+    this.instanced.push({ items: lamps, tags: this.lampTags });
+    this.street.lamps = lamps;
   }
 }

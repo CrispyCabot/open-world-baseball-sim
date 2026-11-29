@@ -152,6 +152,16 @@ clock, and a Time accelerator there that runs the clock up to 100 times faster
 without speeding up anything else. The same tab can buy every ballpark plot left
 in one go, once the ballpark is owned.
 
+Players are rounded figures with faces, hands and shoes, each drawn in one
+call. City buildings come in five facade styles (rendered masonry, brick,
+curtain wall, ribbon windows and panels) with framed, recessed windows that
+light up at random at night, and every building is dressed outside: parapets,
+chimneys, water tanks and roof units, cornices and plinths, window boxes,
+balconies, fire escapes and air conditioners, striped awnings, and a lit
+entrance with a step and planters. Stores and landmarks get an awning in their
+own colour and lamps by the door. Streets, the park and the forest grow
+broadleaf trees, conifers, birches and palms.
+
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in
 `app/src/game/layout.ts` sets the ring count; core blocks keep their indices

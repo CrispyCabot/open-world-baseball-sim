@@ -150,6 +150,7 @@ export class Game extends CityHost {
     (text) => this.ballpark.announce(text),
     (x, z, reach) => this.nearbyColliders(x, z, reach),
     () => this.everyone,
+    this.city,
   );
   private readonly guide = new RouteGuide();
   /** True while the prompt offers something to steal, for the touch Steal button. */
@@ -192,7 +193,7 @@ export class Game extends CityHost {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
     this.input = new Input(this.renderer.domElement);
