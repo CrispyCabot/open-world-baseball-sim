@@ -11,6 +11,8 @@ export interface Delivery {
   start: number;
   allowed: number;
   elapsed: number;
+  /** Set when the navigation says the customer has been reached. */
+  arrived: boolean;
   /** Seconds spent walking up to the door once there; null until arrived. */
   walking: number | null;
 }

@@ -48,7 +48,7 @@ export function buildFloorStructure(builder: InteriorBuilder, plan: BuildingPlan
   if (floor.floor > 0) builder.solid(-half, half, y - SLAB, y, t, depth - t);
   builder.solid(-half, half, ceiling, ceiling + 0.1, t, depth - t);
 
-  if (!floor.garage) {
+  if (!floor.hall) {
     const rooms = [...floor.stores.map((store) => ({ rect: store.rect, facing: store.facing, open: true })), ...floor.blanks.map((blank) => ({ ...blank, open: false }))];
     for (const { rect, facing, open } of rooms) {
       const front = facing > 0 ? rect.s1 : rect.s0;
@@ -72,7 +72,7 @@ export function buildFloorStructure(builder: InteriorBuilder, plan: BuildingPlan
   const label = atlas.sign(1.2, 0.3, letteredSign(floor.floor === 0 ? 'Ground floor' : `Floor ${floor.floor + 1}`, '#2a2b2e', '#f2c14e'));
   if (label) builder.place(label, mid, y + 2.55, e.v0 - 0.02, Math.PI);
 
-  if (floor.garage) return;
+  if (floor.hall) return;
   const corridorMid = (floor.corridor.s0 + floor.corridor.s1) / 2;
   ceilingLights(builder, corridorMid, t, e.v0, ceiling);
   plant(builder, -half + 0.5, t + 0.5, y);

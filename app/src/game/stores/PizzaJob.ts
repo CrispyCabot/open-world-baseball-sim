@@ -61,6 +61,7 @@ export class PizzaJob {
         start,
         allowed: PIZZA_JOB.minSeconds + metres * PIZZA_JOB.secondsPerMetre,
         elapsed: 0,
+        arrived: false,
         walking: null,
       };
       return true;

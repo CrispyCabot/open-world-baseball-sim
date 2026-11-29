@@ -16,6 +16,9 @@ const OUTER_CHANCE = 0.05;
 const SHOWROOM_SIZE = 14;
 const GARAGE_WIDTH = 11;
 const GARAGE_DEPTH = 13;
+/** Room for a bench press and a treadmill, or a batting cage lane, on one ground floor. */
+const GYM_SIZE = { width: 9, depth: 14 };
+const CAGES_SIZE = { width: 8, depth: 16 };
 
 function overlaps(building: CityBuilding, area: Area): boolean {
   return building.x + building.w / 2 > area.x0 && building.x - building.w / 2 < area.x1 && building.z + building.d / 2 > area.z0 && building.z - building.d / 2 < area.z1;
@@ -33,7 +36,7 @@ export function maxFloors(building: CityBuilding): number {
 /**
  * Every city building with a stable id and a role. A seeded few become store buildings; the biggest core building
  * becomes the car dealership, the usable building nearest the spawn becomes Misters Pizza and the nearest one wide enough
- * for a car becomes the mechanic, its whole ground floor a garage.
+ * for a car becomes the mechanic, its whole ground floor a garage; the nearest deep enough ones become the gym and the batting cages.
  */
 export class BuildingRegistry {
   readonly all: BuildingRecord[];
@@ -78,6 +81,15 @@ export class BuildingRegistry {
     const roomiest = core.filter((record) => record.role === 'plain').sort((a, b) => b.building.w * b.building.d - a.building.w * a.building.d)[0];
     const mechanic = garage ?? roomiest;
     if (mechanic) mechanic.role = 'mechanic';
+    for (const [role, size] of [['gym', GYM_SIZE], ['cages', CAGES_SIZE]] as const) {
+      const fits = (record: BuildingRecord) => {
+        const frame = frameOf(record.building);
+        return record.role === 'plain' && frame.width >= size.width && frame.depth >= size.depth;
+      };
+      const plainNear = (list: BuildingRecord[]) => list.filter(fits).sort((a, b) => distance(a) - distance(b))[0];
+      const chosen = plainNear(core) ?? plainNear(usable) ?? usable.filter((record) => record.role === 'plain').sort((a, b) => frameOf(b.building).depth - frameOf(a.building).depth)[0];
+      if (chosen) chosen.role = role;
+    }
 
     for (const record of usable) {
       const random = createRandom(record.seed);
@@ -85,7 +97,7 @@ export class BuildingRegistry {
       const ring = Math.max(Math.abs(i - PARK_BLOCK.i), Math.abs(j - PARK_BLOCK.j));
       const chance = !isCoreBlock(i, j) ? OUTER_CHANCE : ring <= 1 ? NEAR_CHANCE : CORE_CHANCE;
       if (record.role === 'plain' && random() < chance) record.role = 'store';
-      if (record.role === 'store' || record.role === 'pizza' || record.role === 'mechanic') record.floors = 1 + Math.floor(random() * maxFloors(record.building));
+      if (record.role === 'store' || record.role === 'pizza' || record.role === 'mechanic' || record.role === 'gym' || record.role === 'cages') record.floors = 1 + Math.floor(random() * maxFloors(record.building));
     }
     this.enterable = this.all.filter((record) => record.floors > 0);
   }

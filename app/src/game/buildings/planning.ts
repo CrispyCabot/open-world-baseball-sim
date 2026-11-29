@@ -104,20 +104,22 @@ function elevatorOf(corridor: { s0: number; s1: number }, depth: number): LocalR
   return { s0: corridor.s0 + 0.2, s1: corridor.s1 - 0.2, v0: end - ELEVATOR_DEPTH, v1: end };
 }
 
-function planGarage(record: BuildingRecord, width: number, depth: number, base: number): FloorPlan {
-  const random = createRandom(record.seed ^ hashString('garage'));
+/** A ground floor that is one room: the mechanic's garage with its bay, or the gym or batting cages with nothing on the walls. */
+function planHall(record: BuildingRecord, kind: 'mechanic' | 'gym' | 'cages', width: number, depth: number, base: number): FloorPlan {
+  const random = createRandom(record.seed ^ hashString(kind === 'mechanic' ? 'garage' : kind));
   const half = width / 2 - SHELL_WALL;
   const corridor = corridorOf(width);
   const elevator = elevatorOf(corridor, depth);
   const rect = { s0: -half, s1: half, v0: SHELL_WALL, v1: depth - SHELL_WALL };
+  const garage = kind === 'mechanic';
   const store: StoreFrontPlan = {
     id: `${record.id}/0/0`,
-    kind: 'mechanic',
-    name: pick(random, STORE_BRANDS.mechanic),
+    kind,
+    name: pick(random, STORE_BRANDS[kind]),
     floor: 0,
     rect,
     facing: 1,
-    slots: garageSlots(half, depth, elevator),
+    slots: garage ? garageSlots(half, depth, elevator) : [],
     counter: { s: -half + 1.1, v: SHELL_WALL + 1.4 },
   };
   const centre = (corridor.s0 + corridor.s1) / 2;
@@ -130,7 +132,8 @@ function planGarage(record: BuildingRecord, width: number, depth: number, base: 
     call: { s: centre, v: elevator.v0 - 0.9 },
     stores: [store],
     blanks: [],
-    garage: { s: bayS, v: Math.min(depth / 2, elevator.v0 - 3.4), heading: Math.PI },
+    hall: kind,
+    garage: garage ? { s: bayS, v: Math.min(depth / 2, elevator.v0 - 3.4), heading: Math.PI } : null,
   };
 }
 
@@ -140,7 +143,8 @@ function besideElevator(half: number): number {
 }
 
 function planFloor(record: BuildingRecord, floor: number, width: number, depth: number, base: number): FloorPlan {
-  if (record.role === 'mechanic' && floor === 0) return planGarage(record, width, depth, base);
+  const role = record.role;
+  if ((role === 'mechanic' || role === 'gym' || role === 'cages') && floor === 0) return planHall(record, role, width, depth, base);
   const random = createRandom(record.seed ^ hashString(`floor:${floor}`));
   const half = width / 2 - SHELL_WALL;
   const double = half * 2 >= 9.6;
@@ -182,6 +186,7 @@ function planFloor(record: BuildingRecord, floor: number, width: number, depth: 
     call: { s: (corridor.s0 + corridor.s1) / 2, v: elevator.v0 - 0.9 },
     stores,
     blanks,
+    hall: null,
     garage: null,
   };
 }
@@ -222,7 +227,7 @@ export function planBuilding(record: BuildingRecord): BuildingPlan {
     return { record, frame, name: showroom?.name ?? 'Motors', door: { width: 5.6, height: 3.6 }, floors: [], showroom, bay };
   }
   const floors = Array.from({ length: record.floors }, (_, floor) => planFloor(record, floor, frame.width, frame.depth, frame.base));
-  const name = record.role === 'pizza' ? STORE_KIND_NAMES.pizza : (floors[0]?.garage ? floors[0].stores[0]?.name : undefined) ?? pick(random, BUILDING_NAMES);
+  const name = record.role === 'pizza' ? STORE_KIND_NAMES.pizza : (floors[0]?.hall ? floors[0].stores[0]?.name : undefined) ?? pick(random, BUILDING_NAMES);
   const door = record.role === 'mechanic' ? { width: 5.6, height: 3.6 } : { width: 2.2, height: 2.8 };
   return { record, frame, name, door, floors, showroom: null, bay: null };
 }

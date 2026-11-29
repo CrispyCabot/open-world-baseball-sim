@@ -12,4 +12,6 @@ export interface GameStatus {
   delivery: { payout: number; secondsLeft: number } | null;
   /** True while on foot where jump and dive work, so touch shows Jump and Dive. */
   leaps: boolean;
+  /** The destination being guided to and the metres left along its route, or null with none. */
+  route: { label: string; metres: number } | null;
 }

@@ -16,4 +16,6 @@ export interface TrainingSpot {
   prop: THREE.Vector3;
   /** The cage's plate, where pitches arrive; the same as position elsewhere. */
   target: THREE.Vector3;
+  /** What a session costs, for stations in the city's gym and cages; the ballpark's are free. */
+  fee?: number;
 }

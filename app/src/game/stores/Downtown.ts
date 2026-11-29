@@ -36,11 +36,17 @@ import type { Economy } from '../Economy.js';
 import { RestockTrucks } from '../streets/RestockTrucks.js';
 import { RoadGraph } from '../streets/RoadGraph.js';
 import type { Fleet } from '../vehicles/Fleet.js';
+import type { ParkBuilder } from '../ballpark/management/ParkBuilder.js';
+import type { Navigation } from '../navigation/Navigation.js';
+import type { TrainingSpot } from '../training/TrainingSpot.js';
 import type { Vehicle } from '../vehicles/Vehicle.js';
 import { dealerSpec } from './carSpecs.js';
 import { dressStore } from './dressStore.js';
+import type { Delivery } from './Delivery.js';
 import type { DowntownStep } from './DowntownStep.js';
 import { dressGarage } from './garage.js';
+import { buildHallEquipment, dressHall, hallSpots } from './trainingHall.js';
+import { disposeTree } from '../dispose.js';
 import { ItemShelves } from './ItemShelves.js';
 import { PizzaJob } from './PizzaJob.js';
 import type { PlaceOfInterest } from './PlaceOfInterest.js';
@@ -59,10 +65,12 @@ const SLOT_REACH = 1.05;
 const CALL_REACH = 1.3;
 const BAY_REACH = 3.6;
 const ARRIVE_REACH = 12;
+const DELIVERY = 'delivery';
+const NO_SPOTS: readonly TrainingSpot[] = [];
 const DOOR_REACH = 0.9;
 const WALK_LIMIT = 8;
 const INCOME_NOTICE = 120;
-const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', plain: '#9aa3ab' } as const;
+const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
 
 type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string };
 
@@ -72,6 +80,8 @@ interface Loaded {
   builder: InteriorBuilder;
   shelves: ItemShelves;
   cars: { group: THREE.Group; colliders: THREE.Box3[] } | null;
+  /** The gym's or batting cages' machines and their stations. */
+  hall: { builder: ParkBuilder; spots: readonly TrainingSpot[] } | null;
   atlas: SignAtlas;
   look: string;
   stock: string;
@@ -111,6 +121,7 @@ export class Downtown {
     private readonly economy: Economy,
     private readonly fleet: Fleet,
     private readonly announce: (text: string) => void,
+    private readonly navigation: Navigation,
   ) {
     this.registry = new BuildingRegistry(city.buildings);
     this.plans = planCity(this.registry);
@@ -125,6 +136,9 @@ export class Downtown {
     };
     const customers = this.registry.all.filter((record) => record.usable && record.role === 'plain').map((record) => record.building);
     this.job = new PizzaJob(this.graph, customers);
+    navigation.onArrive((destination) => {
+      if (destination.source === DELIVERY && this.job.active) this.job.active.arrived = true;
+    });
     this.exterior = new SignAtlas(this.plans.length);
     this.badges = new SignAtlas(2, 256, 256);
     this.buildShells();
@@ -144,7 +158,7 @@ export class Downtown {
       const { width, base } = plan.frame;
       const height = Math.min(1.1, (width - 1.2) / 4);
       const role = plan.record.role;
-      const colour = role === 'carStore' ? '#c8423a' : role === 'mechanic' ? '#e1a93c' : '#1f2a3f';
+      const colour = role === 'carStore' ? '#c8423a' : role === 'mechanic' ? '#e1a93c' : role === 'gym' ? '#c0563f' : role === 'cages' ? '#c58a2b' : '#1f2a3f';
       const sign = this.exterior.sign(height * 4, height, role === 'pizza' ? pizzaSign() : letteredSign(plan.name, colour, '#ffffff'));
       if (sign) shell.place(sign, 0, base + Math.max(plan.door.height + 0.25, AWNING_CLEAR) + height / 2, -0.03, Math.PI);
       if (role === 'pizza' && width / 2 - 0.3 > plan.door.width / 2 + 2.2) {
@@ -160,27 +174,15 @@ export class Downtown {
 
   /** Every store front for a map: kind, name, door and ownership. */
   places(): PlaceOfInterest[] {
-    return [...this.fronts.values()].map(({ store, plan }) => ({
-      id: store.id,
-      kind: store.kind,
-      name: store.name,
-      building: plan.name,
-      floor: store.floor,
-      x: plan.frame.x,
-      z: plan.frame.z,
-      owned: this.ledger.owned.has(store.id),
-    }));
+    return [...this.fronts.values()].map(({ store, plan }) => {
+      const at = toWorld(plan.frame, (store.rect.s0 + store.rect.s1) / 2, (store.rect.v0 + store.rect.v1) / 2);
+      return { id: store.id, kind: store.kind, name: store.name, building: plan.name, floor: store.floor, x: at.x, z: at.z, owned: this.ledger.owned.has(store.id) };
+    });
   }
 
   /** A dot on the minimap at each enterable building's door. */
   pins(): { x: number; z: number; color: string }[] {
     return this.plans.map((plan) => ({ x: plan.frame.x, z: plan.frame.z, color: ROLE_PINS[plan.record.role] }));
-  }
-
-  /** The pizza route to draw on the minimap, or null with no delivery on. */
-  guide(): { route: THREE.Vector2[]; target: THREE.Vector2 } | null {
-    const delivery = this.job.active;
-    return delivery ? { route: delivery.route, target: new THREE.Vector2(delivery.door.x, delivery.door.z) } : null;
   }
 
   get delivery(): { payout: number; secondsLeft: number } | null {
@@ -193,6 +195,11 @@ export class Downtown {
 
   private floorOf(plan: BuildingPlan, y: number): number {
     return THREE.MathUtils.clamp(Math.round((y - plan.frame.base) / INTERIOR_FLOOR), 0, Math.max(0, plan.floors.length - 1));
+  }
+
+  /** The stations of the gym or batting cages floor that is loaded, if any, for Training. */
+  get trainingSpots(): readonly TrainingSpot[] {
+    return this.loaded?.hall?.spots ?? NO_SPOTS;
   }
 
   /** True while a store's screen is open. */
@@ -291,7 +298,8 @@ export class Downtown {
       if (layout) {
         buildFloorStructure(builder, plan, layout, atlas);
         for (const store of layout.stores) {
-          if (layout.garage) dressGarage(builder, layout, store, this.tier(store.id));
+          if (layout.hall === 'mechanic') dressGarage(builder, layout, store, this.tier(store.id));
+          else if (layout.hall) dressHall(builder, plan, layout);
           else dressStore(builder, store, this.tier(store.id), layout.y, atlas);
         }
       }
@@ -300,7 +308,14 @@ export class Downtown {
     this.grid.add(builder.colliders);
     const shelves = new ItemShelves(plan.frame);
     this.group.add(builder.group, shelves.group);
-    this.loaded = { plan, floor, builder, shelves, cars: null, atlas, look: this.look(plan, floor), stock: '' };
+    const layout = plan.floors[floor];
+    const spots = layout ? hallSpots(plan, layout) : [];
+    const hall = layout && spots.length ? { builder: buildHallEquipment(plan, layout, spots), spots } : null;
+    if (hall) {
+      this.grid.add(hall.builder.colliders);
+      this.group.add(hall.builder.group);
+    }
+    this.loaded = { plan, floor, builder, shelves, cars: null, hall, atlas, look: this.look(plan, floor), stock: '' };
     this.restockShelves(this.loaded);
   }
 
@@ -340,6 +355,11 @@ export class Downtown {
     });
     loaded.builder.group.removeFromParent();
     if (loaded.cars) this.dropCars(loaded.cars);
+    if (loaded.hall) {
+      this.grid.remove(loaded.hall.builder.colliders);
+      disposeTree(loaded.hall.builder.group);
+      loaded.hall.builder.group.removeFromParent();
+    }
     loaded.atlas.dispose();
     this.loaded = null;
   }
@@ -377,7 +397,7 @@ export class Downtown {
   drive(vehicle: Vehicle, interact: boolean): DowntownStep {
     const result = step();
     const delivery = this.job.active;
-    if (delivery && delivery.walking === null && Math.hypot(vehicle.x - delivery.door.x, vehicle.z - delivery.door.z) < ARRIVE_REACH) {
+    if (delivery && delivery.walking === null && (delivery.arrived || Math.hypot(vehicle.x - delivery.door.x, vehicle.z - delivery.door.z) < ARRIVE_REACH)) {
       if (Math.abs(vehicle.speed) < 7) {
         delivery.walking = 0;
         result.exit = true;
@@ -410,7 +430,7 @@ export class Downtown {
     const delivery = this.job.active;
     if (delivery) {
       const distance = Math.hypot(position.x - delivery.door.x, position.z - delivery.door.z);
-      if (delivery.walking === null && distance < ARRIVE_REACH) delivery.walking = 0;
+      if (delivery.walking === null && (delivery.arrived || distance < ARRIVE_REACH)) delivery.walking = 0;
       if (delivery.walking !== null) {
         delivery.walking += dt;
         if (distance < DOOR_REACH || delivery.walking > WALK_LIMIT) this.complete();
@@ -438,6 +458,7 @@ export class Downtown {
     if (layout && plan.floors.length > 1 && Math.hypot(s - layout.call.s, v - layout.call.v) < CALL_REACH) return take('E  Take the elevator', () => this.open({ kind: 'elevator' }));
     for (const store of this.storesOn(plan, loaded.floor)) {
       if (Math.hypot(s - store.counter.s, v - store.counter.v) < COUNTER_REACH) {
+        if (store.kind === 'gym' || store.kind === 'cages') continue;
         if (store.kind === 'barber') return take(`E  ${store.name}: Get a new look`, () => this.open({ kind: 'barber', id: store.id }));
         const owned = this.ledger.owned.has(store.id);
         const what = store.kind === 'pizza' && !owned ? 'Order, take a delivery job or buy the store' : owned ? 'Run your store' : 'Shop or buy the store';
@@ -477,12 +498,18 @@ export class Downtown {
     return result;
   }
 
+  /** Drops the delivery and its route, leaving any waypoint the player set since alone. */
+  private endDelivery() {
+    this.job.cancel();
+    if (this.navigation.destination?.source === DELIVERY) this.navigation.clear();
+  }
+
   private complete() {
     const owned = this.pizzaFront ? this.ledger.owned.has(this.pizzaFront.store.id) : false;
     const pay = this.job.payout + (owned ? PIZZA_JOB.ownerBonus : 0);
     this.economy.money += pay;
     this.job.deliveries++;
-    this.job.active = null;
+    this.endDelivery();
     this.announce(`Pizza delivered: ${formatMoney(pay)}${owned ? `, with ${formatMoney(PIZZA_JOB.ownerBonus)} as the owner` : ''}`);
   }
 
@@ -611,12 +638,12 @@ export class Downtown {
         return note('You are on the Misters Pizza delivery team. Start a delivery whenever you like');
       case 'quit':
         this.job.hired = false;
-        this.job.cancel();
+        this.endDelivery();
         return note('You left the delivery job');
       case 'deliver':
         return this.deliver();
       case 'cancelDelivery':
-        this.job.cancel();
+        this.endDelivery();
         return note('Delivery cancelled');
     }
   }
@@ -665,7 +692,9 @@ export class Downtown {
     if (!this.job.hired) return { note: 'Get the job first', close: false };
     if (this.job.active) return { note: 'Finish the delivery you have first', close: false };
     if (!front || !this.job.start(front.plan.record.building)) return { note: 'No orders right now. Try again in a moment', close: false };
-    this.announce(`Pizza up! Follow the blue line on the map. Pays ${formatMoney(this.job.payout)} if you hurry`);
+    const door = (this.job.active as Delivery | null)?.door;
+    if (door) this.navigation.setDestination({ x: door.x, z: door.z, label: 'Pizza delivery', source: DELIVERY, exact: true, radius: ARRIVE_REACH });
+    this.announce(`Pizza up! Follow the route on the map. Pays ${formatMoney(this.job.payout)} if you hurry`);
     return { note: '', close: true };
   }
 

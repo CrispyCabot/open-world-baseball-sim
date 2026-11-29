@@ -10,7 +10,16 @@ export const STORE_ECONOMY: Record<StoreKind, StoreEconomy> = {
   jewelry: { price: 240_000, slotUnits: 1, saleSeconds: 140, wholesale: 0.55 },
   car: { price: 550_000, slotUnits: 1, saleSeconds: 720, wholesale: 0.82 },
   barber: { price: 0, slotUnits: 0, saleSeconds: 60, wholesale: 0 },
+  gym: { price: 0, slotUnits: 0, saleSeconds: 60, wholesale: 0 },
+  cages: { price: 0, slotUnits: 0, saleSeconds: 60, wholesale: 0 },
 };
+
+/** What one training set costs at the city's gym and batting cages; the ballpark's own facilities are free. */
+export const TRAINING_SESSION_FEES = { gym: 75, cages: 60 } as const;
+
+export function trainingFee(kind: keyof typeof TRAINING_SESSION_FEES): number {
+  return TRAINING_SESSION_FEES[kind];
+}
 
 /** Share of the store's price that each tier costs to reach from the one below it; tier 0 comes with the store. */
 export const STORE_TIER_COSTS = [0, 0.35, 0.7, 1.2] as const;

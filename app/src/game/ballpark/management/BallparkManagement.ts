@@ -5,6 +5,7 @@ import {
   FACILITY_PRICES,
   PLOT_NAMES,
   PLOT_PRICES,
+  PLOTS,
   STADIUM_LAYOUT,
   STADIUM_TIERS,
   TIER_NAMES,
@@ -35,12 +36,12 @@ import { HOME, setFieldShape, toField } from '../field.js';
 import {
   FACILITY_BLURBS,
   buildBattingCages,
-  buildDugouts,
   buildExecutiveOffices,
   buildLights,
   buildWeightRoom,
   facilityAllowed,
 } from './facilities.js';
+import { buildDugouts } from './dugouts.js';
 import type { FacilityRow } from './FacilityRow.js';
 import type { LightRig } from './LightRig.js';
 import type { ManagementAction } from './ManagementAction.js';
@@ -51,6 +52,7 @@ import { buildStadium } from './stadium.js';
 import type { OfficeRoom } from './OfficeRoom.js';
 import type { TrainingSpot } from '../../training/TrainingSpot.js';
 import { LIGHTS_SWITCH, TIER_LOOKS } from './tiers.js';
+import type { PointOfInterest } from '../../worldmap/PointOfInterest.js';
 import type { TierRow } from './TierRow.js';
 
 /** Always four spot lights in the scene, at zero while the lights are off, so no material ever recompiles. */
@@ -214,6 +216,31 @@ export class BallparkManagement {
     this.facilities.add(facility);
     this.rebuild();
     return facility === 'lights' ? 'Lights built. The switch box is just past the backstop on the first base side' : `${FACILITY_NAMES[facility]} built`;
+  }
+
+  /** The plots still to grow into, the facilities built and where they stand in the world, for the city map. */
+  mapPoints(): PointOfInterest[] {
+    const points: PointOfInterest[] = [];
+    for (const plot of PLOTS) {
+      const tier = plotTier(plot);
+      if (this.grown.has(tier)) continue;
+      const { sign } = PLOT_SPECS[plot];
+      const owned = this.plots.has(plot);
+      const detail = owned ? `Owned, for ${TIER_NAMES[tier]}` : `For sale, ${formatMoney(PLOT_PRICES[plot])}`;
+      points.push({ id: `plot:${plot}`, kind: owned ? 'plotOwned' : 'plotForSale', label: PLOT_NAMES[plot], detail, x: sign.x, z: sign.z, owned });
+    }
+    const facility = (id: string, kind: PointOfInterest['kind'], label: string, spots: readonly THREE.Vector3[]) => {
+      if (spots.length === 0) return;
+      const x = spots.reduce((sum, spot) => sum + spot.x, 0) / spots.length;
+      const z = spots.reduce((sum, spot) => sum + spot.z, 0) / spots.length;
+      points.push({ id, kind, label, x: HOME.x + x, z: HOME.z + z });
+    };
+    const exits = (stations: readonly string[]) => this.training.filter((spot) => stations.includes(spot.station)).map((spot) => spot.exit);
+    facility('facility:weightRoom', 'weightRoom', FACILITY_NAMES.weightRoom, exits(['bench', 'treadmill']));
+    facility('facility:battingCages', 'battingCages', FACILITY_NAMES.battingCages, exits(['cage']));
+    const floor = this.office?.floor;
+    if (floor) facility('facility:executiveOffices', 'offices', FACILITY_NAMES.executiveOffices, [new THREE.Vector3((floor.x0 + floor.x1) / 2, 0, (floor.z0 + floor.z1) / 2)]);
+    return points;
   }
 
   private refreshMarkers() {
