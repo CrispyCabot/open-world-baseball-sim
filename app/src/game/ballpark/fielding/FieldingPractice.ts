@@ -180,7 +180,7 @@ export class FieldingPractice {
 
   update(dt: number, avatar: Avatar, interact: boolean, moving: boolean): BallparkStep {
     this.clock += dt;
-    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
+    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null, teleport: null };
     const { play, drill } = this;
     if (!this.drivesBody || !play || !drill) {
       avatar.diving(0);

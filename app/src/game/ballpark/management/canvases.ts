@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PracticeGameHud } from '../../practiceGame/PracticeGameHud.js';
 import type { ScoreboardStyle } from './StadiumPiece.js';
 
 function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -44,41 +45,116 @@ function lineScore(ctx: CanvasRenderingContext2D, top: number, ink: string, digi
   }
 }
 
-/** The face of a scoreboard for its style: a hand-painted board up to a holographic panel. */
-export function scoreboardTexture(style: ScoreboardStyle, background: string, accent: string): THREE.CanvasTexture {
-  return canvasTexture(512, 256, (ctx) => {
-    const hologram = style === 'hologram';
-    ctx.fillStyle = hologram ? 'rgba(20, 60, 90, 0.35)' : background;
-    ctx.fillRect(0, 0, 512, 256);
-    if (style === 'simple' || style === 'proper') {
-      ctx.fillStyle = '#f2efe6';
-      ctx.font = 'bold 40px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(style === 'simple' ? 'HOME   GUEST' : 'BALLPARK', 256, 52);
-      if (style === 'proper') lineScore(ctx, 112, '#f2efe6', '#f2c14e');
-      else {
-        ctx.font = 'bold 96px monospace';
-        ctx.fillStyle = '#f2c14e';
-        ctx.fillText('2     1', 256, 170);
-        ctx.font = '30px sans-serif';
-        ctx.fillStyle = '#f2efe6';
-        ctx.fillText('INNING 6   OUTS 1', 256, 230);
-      }
-      return;
-    }
-    const gradient = ctx.createLinearGradient(0, 0, 512, 256);
-    gradient.addColorStop(0, hologram ? 'rgba(56, 240, 255, 0.5)' : '#123a6b');
-    gradient.addColorStop(1, hologram ? 'rgba(160, 90, 255, 0.45)' : '#0a1a33');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(12, 12, 488, 150);
-    ctx.fillStyle = hologram ? '#e8fdff' : '#ffffff';
-    ctx.font = style === 'video' ? 'bold 54px sans-serif' : 'bold 62px sans-serif';
+/** The face of a scoreboard for its style when no game is on: a hand-painted board up to a holographic panel. */
+export function paintScoreboard(ctx: CanvasRenderingContext2D, style: ScoreboardStyle, background: string, accent: string) {
+  const hologram = style === 'hologram';
+  ctx.clearRect(0, 0, 512, 256);
+  ctx.fillStyle = hologram ? 'rgba(20, 60, 90, 0.35)' : background;
+  ctx.fillRect(0, 0, 512, 256);
+  if (style === 'simple' || style === 'proper') {
+    ctx.fillStyle = '#f2efe6';
+    ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(hologram ? 'SPACE LEAGUE' : 'HOME RUN!', 256, 108);
-    ctx.fillStyle = accent;
-    ctx.fillRect(12, 172, 488, 6);
-    lineScore(ctx, 196, hologram ? '#bff9ff' : '#d8dde6', accent);
+    ctx.fillText(style === 'simple' ? 'HOME   GUEST' : 'BALLPARK', 256, 52);
+    if (style === 'proper') lineScore(ctx, 112, '#f2efe6', '#f2c14e');
+    else {
+      ctx.font = 'bold 96px monospace';
+      ctx.fillStyle = '#f2c14e';
+      ctx.fillText('2     1', 256, 170);
+      ctx.font = '30px sans-serif';
+      ctx.fillStyle = '#f2efe6';
+      ctx.fillText('INNING 6   OUTS 1', 256, 230);
+    }
+    return;
+  }
+  ctx.fillStyle = screenGradient(ctx, hologram);
+  ctx.fillRect(12, 12, 488, 150);
+  ctx.fillStyle = hologram ? '#e8fdff' : '#ffffff';
+  ctx.font = style === 'video' ? 'bold 54px sans-serif' : 'bold 62px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(hologram ? 'SPACE LEAGUE' : 'HOME RUN!', 256, 108);
+  ctx.fillStyle = accent;
+  ctx.fillRect(12, 172, 488, 6);
+  lineScore(ctx, 196, hologram ? '#bff9ff' : '#d8dde6', accent);
+}
+
+function screenGradient(ctx: CanvasRenderingContext2D, hologram: boolean): CanvasGradient {
+  const gradient = ctx.createLinearGradient(0, 0, 512, 256);
+  gradient.addColorStop(0, hologram ? 'rgba(56, 240, 255, 0.5)' : '#123a6b');
+  gradient.addColorStop(1, hologram ? 'rgba(160, 90, 255, 0.45)' : '#0a1a33');
+  return gradient;
+}
+
+function countLights(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, lit: number, of: number, ink: string, on: string) {
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, x, y + 11);
+  for (let n = 0; n < of; n++) {
+    ctx.beginPath();
+    ctx.arc(x + 38 + n * 26, y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = n < lit ? on : 'rgba(0, 0, 0, 0.35)';
+    ctx.fill();
+  }
+}
+
+/** A practice game's live score on a scoreboard of any style: the line score by inning with runs and hits, then the count, outs and half inning. */
+export function paintGameScoreboard(ctx: CanvasRenderingContext2D, style: ScoreboardStyle, background: string, accent: string, game: PracticeGameHud) {
+  const hologram = style === 'hologram';
+  const screen = style !== 'simple' && style !== 'proper';
+  const ink = hologram ? '#e8fdff' : screen ? '#ffffff' : '#f2efe6';
+  const digits = screen ? accent : '#f2c14e';
+  ctx.clearRect(0, 0, 512, 256);
+  ctx.fillStyle = hologram ? 'rgba(20, 60, 90, 0.35)' : background;
+  ctx.fillRect(0, 0, 512, 256);
+  if (screen) {
+    ctx.fillStyle = screenGradient(ctx, hologram);
+    ctx.fillRect(8, 8, 496, 240);
+  }
+  const columns = game.away.innings.map((_, inning) => 170 + inning * 56);
+  const runsX = 370;
+  const hitsX = 450;
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 30px monospace';
+  ctx.fillStyle = ink;
+  columns.forEach((x, inning) => ctx.fillText(String(inning + 1), x, 44));
+  ctx.fillText('R', runsX, 44);
+  ctx.fillText('H', hitsX, 44);
+  [game.away, game.home].forEach((team, row) => {
+    const y = 96 + row * 50;
+    if (team.batting) {
+      ctx.fillStyle = digits;
+      ctx.beginPath();
+      ctx.arc(22, y - 12, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.fillStyle = ink;
+    ctx.fillText(team.name, 38, y);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 38px monospace';
+    ctx.fillStyle = digits;
+    team.innings.forEach((runs, inning) => ctx.fillText(runs === null ? '' : String(runs), columns[inning] ?? 0, y));
+    ctx.fillText(String(team.runs), runsX, y);
+    ctx.fillText(String(team.hits), hitsX, y);
   });
+  ctx.fillStyle = screen ? accent : ink;
+  ctx.fillRect(16, 168, 480, 4);
+  if (game.final) {
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillStyle = ink;
+    ctx.fillText('FINAL', 256, 225);
+    return;
+  }
+  countLights(ctx, 'B', 24, 212, game.balls, 3, ink, '#4cd964');
+  countLights(ctx, 'S', 158, 212, game.strikes, 2, ink, '#f5c518');
+  countLights(ctx, 'O', 266, 212, game.outs, 2, ink, '#ff4d4d');
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillStyle = ink;
+  ctx.fillText(`${game.top ? 'TOP' : 'BOT'} ${game.inning}`, 492, 224);
 }
 
 /** A soft round glow for lamp halos, white in the middle and clear at the edge. */

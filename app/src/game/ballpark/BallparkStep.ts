@@ -14,4 +14,6 @@ export interface BallparkStep {
   view: CameraView | null;
   /** Turns the orbit camera to this yaw this frame. */
   cameraYaw: number | null;
+  /** A one-off move of the player, in world space, after which they walk freely, as to the dugout when their team bats. */
+  teleport: { spot: THREE.Vector3; heading: number } | null;
 }

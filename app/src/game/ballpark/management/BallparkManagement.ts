@@ -33,6 +33,7 @@ import { PlotMarkers } from '../../plots/PlotMarkers.js';
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../../plots/plots.js';
 import { buildBullpen } from './bullpen.js';
 import type { Fleet } from '../../vehicles/Fleet.js';
+import type { PracticeGameHud } from '../../practiceGame/PracticeGameHud.js';
 import type { Ballpark } from '../Ballpark.js';
 import { HOME, setFieldShape, toField } from '../field.js';
 import {
@@ -42,7 +43,7 @@ import {
   buildWeightRoom,
   facilityAllowed,
 } from './facilities.js';
-import { buildDugouts } from './dugouts.js';
+import { buildDugouts, homeBench } from './dugouts.js';
 import { buildLights } from './lightTowers.js';
 import type { FacilityRow } from './FacilityRow.js';
 import type { LightRig } from './LightRig.js';
@@ -50,6 +51,7 @@ import type { ManagementAction } from './ManagementAction.js';
 import type { ManagementStep } from './ManagementStep.js';
 import type { ManagementView } from './ManagementView.js';
 import { ParkBuilder } from './ParkBuilder.js';
+import type { ScoreboardFace } from './ScoreboardFace.js';
 import { buildStadium } from './stadium.js';
 import { buildHallInterior } from './hallBuilder.js';
 import type { HallOfFame } from './HallOfFame.js';
@@ -82,6 +84,9 @@ export class BallparkManagement {
   private park: THREE.Group | null = null;
   private parkColliders: THREE.Box3[] = [];
   private rig: LightRig | null = null;
+  private boards: ScoreboardFace[] = [];
+  private boardGame: PracticeGameHud | null = null;
+  private boardKey = '';
   /** Always in the scene, dark until the offices are built, so adding them never changes the light count. */
   private readonly officeLight = new THREE.PointLight('#fff1d6', 0, 14, 2);
   private office: OfficeRoom | null = null;
@@ -303,6 +308,17 @@ export class BallparkManagement {
     return points;
   }
 
+  /** Puts a practice game's score on every scoreboard in the park, or their own look with none on; repaints only on a change. */
+  showGame(game: PracticeGameHud | null) {
+    const key = game
+      ? JSON.stringify([game.away.innings, game.away.runs, game.away.hits, game.away.batting, game.home.innings, game.home.runs, game.home.hits, game.home.batting, game.inning, game.top, game.balls, game.strikes, game.outs, game.final])
+      : '';
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.boardGame = game;
+    for (const board of this.boards) board.show(game);
+  }
+
   private refreshMarkers() {
     const next = this.nextTier;
     for (const plot of Object.keys(PLOT_SPECS) as Plot[]) {
@@ -330,9 +346,11 @@ export class BallparkManagement {
 
     this.clearPark();
     const builder = new ParkBuilder();
-    buildStadium(builder, look);
+    this.boards = buildStadium(builder, look);
+    if (this.boardGame) for (const board of this.boards) board.show(this.boardGame);
     this.rig = has('lights') ? buildLights(builder, this.tier, this.lightsOn) : null;
     this.ballpark.setRacks(has('dugouts') ? buildDugouts(builder, this.tier) : null);
+    this.ballpark.setBench(homeBench(this.tier, has('dugouts')));
     this.training = [
       ...(has('weightRoom') ? buildWeightRoom(builder, this.tier) : []),
       ...(has('battingCages') ? buildBattingCages(builder, this.tier) : []),
@@ -390,6 +408,7 @@ export class BallparkManagement {
     }
     this.park = null;
     this.parkColliders = [];
+    this.boards = [];
   }
 
   private applyBeams() {

@@ -248,7 +248,7 @@ export class PitchingPractice {
 
   /** held is the pitch button (left click or Pitch); interact is this frame's Use press, which skips a play out to the next pitch. */
   update(dt: number, avatar: Avatar, interact: boolean, moving: boolean, held: boolean): BallparkStep {
-    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
+    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null, teleport: null };
     if (!this.active) return step;
     this.clock += dt;
     if (this.phase !== 'hold') step.used = interact;

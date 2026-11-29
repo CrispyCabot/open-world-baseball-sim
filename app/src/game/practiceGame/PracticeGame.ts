@@ -17,6 +17,7 @@ import type { PlayerFielder } from '../ballpark/fielding/PlayerFielder.js';
 import { throwCamera } from '../ballpark/fielding/throwCamera.js';
 import { flyBall } from '../ballpark/flight.js';
 import type { HitResult } from '../ballpark/HitResult.js';
+import { homeBench } from '../ballpark/management/dugouts.js';
 import type { Pitch } from '../ballpark/Pitch.js';
 import type { PitchPlan } from '../ballpark/PitchPlan.js';
 import { PITCH_STEP, crossing, pitchFromMound } from '../ballpark/pitching.js';
@@ -84,6 +85,8 @@ export class PracticeGame {
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
   /** Play every pitch, not only the ones the player is in; set before the game starts. */
   entire = false;
+  /** Where the player waits while their team bats, in field space; the park sets it from its dugouts. */
+  bench = homeBench('sandlot', false);
   private batLevel = DEFAULT_DIFFICULTY;
   private pitchLevel = DEFAULT_DIFFICULTY;
   private bat = new BatShape();
@@ -119,6 +122,8 @@ export class PracticeGame {
   private released = false;
   private turned = false;
   private posed = false;
+  /** The player just went to the bench, so the next free frame moves them to the dugout. */
+  private benched = false;
   private batterUp = '';
   private lastPlay = '';
   private readonly playAt = new THREE.Vector3();
@@ -223,6 +228,7 @@ export class PracticeGame {
     this.batterUp = '';
     this.queued = null;
     this.turned = false;
+    this.benched = false;
     this.view.setVisible(true);
     this.pitcher.reset(true);
     this.say(`Play ball! You are playing ${POSITION_NAMES[position].toLowerCase()}${this.entire ? ', every pitch' : ''}`);
@@ -237,6 +243,7 @@ export class PracticeGame {
   stop() {
     this.phase = 'off';
     this.play = null;
+    this.benched = false;
     this.view.setVisible(false);
     this.zone.setVisible(false);
     this.target.setVisible(false);
@@ -285,7 +292,10 @@ export class PracticeGame {
       return;
     }
     const role = this.roleNow();
-    if (role !== this.role) this.turned = false;
+    if (role !== this.role) {
+      this.turned = false;
+      this.benched = role === 'watcher';
+    }
     this.role = role;
     if (this.queued || this.liveFor(role)) this.setUp();
     else {
@@ -336,7 +346,7 @@ export class PracticeGame {
   }
 
   update(dt: number, avatar: Avatar, interact: boolean, moving: boolean, held: boolean): BallparkStep {
-    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
+    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null, teleport: null };
     if (!this.active) return step;
     this.clock += dt;
     if (!moving) this.released = true;
@@ -415,10 +425,15 @@ export class PracticeGame {
     const stepping = play && this.phase !== 'hold' && this.phase !== 'over' && this.phase !== 'sim';
     if (stepping) play.step(dt);
     if (this.contact || this.phase === 'live') botSwing = null;
+    this.view.catcherHidden = this.batting;
     this.view.draw(dt, stepping ? play.state : null, stepping ? this.side : this.score.fielding, stepping ? this.cast : castOf(this.score), botSwing, avatar);
     this.showOverlays();
     if (!this.drivesBody) {
       this.unpose(avatar);
+      if (this.benched) {
+        this.benched = false;
+        step.teleport = { spot: toWorld(this.bench.at), heading: this.bench.heading };
+      }
       return this.freePrompt(step);
     }
     this.posed = true;

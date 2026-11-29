@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { CURB_HEIGHT } from '../../layout.js';
-import { parkingTexture, scoreboardTexture, signAtlas, signTexture } from './canvases.js';
+import { parkingTexture, signAtlas, signTexture } from './canvases.js';
 import { buildHallShell } from './hallBuilder.js';
 import type { ParkBuilder } from './ParkBuilder.js';
+import { ScoreboardFace } from './ScoreboardFace.js';
 import type { StadiumPalette } from './StadiumPalette.js';
 import type { Facing, StadiumPiece } from './StadiumPiece.js';
 import type { TierLook } from './TierLook.js';
@@ -135,7 +136,7 @@ function deck(b: ParkBuilder, piece: Piece<'deck'>, palette: StadiumPalette) {
   }
 }
 
-function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: StadiumPalette) {
+function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: StadiumPalette): ScoreboardFace {
   const frame = b.frame(piece.x, piece.z, Math.atan2(-piece.x, -piece.z));
   const steel = b.paint(palette.steel, 0.5, 0.4);
   const { width, height, raise, style } = piece;
@@ -145,7 +146,8 @@ function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: Stadium
     b.solidIn(frame, side * width * 0.32 - 0.3, side * width * 0.32 + 0.3, 0, raise, -0.6, 0);
   }
   const accent = palette.glow ?? palette.trim;
-  const texture = scoreboardTexture(style, palette.board, accent);
+  const face = new ScoreboardFace(style, palette.board, accent);
+  const { texture } = face;
   if (hologram) {
     const emitter = b.glow(accent);
     b.box(b.paint(palette.board, 0.4), 0, raise - 0.4, -0.3, width + 0.6, 0.8, 1.2, 0, frame);
@@ -157,11 +159,12 @@ function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: Stadium
     );
     panel.position.set(0, raise + 0.2 + height / 2, -0.3);
     b.add(panel, frame, false);
-    return;
+    return face;
   }
   b.box(b.paint(palette.board, 0.7), 0, raise + height / 2, -0.3, width + 0.5, height + 0.5, 0.5, 0, frame);
   if (style === 'jumbo') b.box(b.paint(palette.trim, 0.5), 0, raise + height + 0.7, -0.3, width + 0.5, 0.9, 0.55, 0, frame);
   b.face(texture, 0, raise + height / 2, -0.04, width, height, frame, style === 'simple' || style === 'proper');
+  return face;
 }
 
 function building(b: ParkBuilder, piece: Piece<'building'>, palette: StadiumPalette) {
@@ -319,8 +322,9 @@ function rocket(b: ParkBuilder, piece: Piece<'rocket'>, palette: StadiumPalette)
 
 const STALL_WIDTH = 4;
 
-/** Builds every piece of a tier's stadium around the field. */
-export function buildStadium(b: ParkBuilder, look: TierLook) {
+/** Builds every piece of a tier's stadium around the field; returns the scoreboards' faces. */
+export function buildStadium(b: ParkBuilder, look: TierLook): ScoreboardFace[] {
+  const boards: ScoreboardFace[] = [];
   const stalls = look.pieces.filter((piece): piece is Piece<'stall'> => piece.kind === 'stall');
   const texts = [...new Set(stalls.map((piece) => piece.text))];
   const signs = stalls.length > 0 ? new THREE.MeshStandardMaterial({ map: signAtlas(texts, look.palette.board, '#f4f1e8', look.facilities.font), roughness: 0.6 }) : null;
@@ -328,7 +332,7 @@ export function buildStadium(b: ParkBuilder, look: TierLook) {
     if (piece.kind === 'stand') stand(b, piece, look.palette);
     else if (piece.kind === 'seats') seats(b, piece, look.palette);
     else if (piece.kind === 'deck') deck(b, piece, look.palette);
-    else if (piece.kind === 'scoreboard') scoreboard(b, piece, look.palette);
+    else if (piece.kind === 'scoreboard') boards.push(scoreboard(b, piece, look.palette));
     else if (piece.kind === 'building') building(b, piece, look.palette);
     else if (piece.kind === 'hall') buildHallShell(b, piece, look.palette);
     else if (piece.kind === 'ground') ground(b, piece, look.palette);
@@ -340,4 +344,5 @@ export function buildStadium(b: ParkBuilder, look: TierLook) {
     }
     else rocket(b, piece, look.palette);
   }
+  return boards;
 }
