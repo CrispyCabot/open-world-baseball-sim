@@ -567,7 +567,7 @@ export class Ballpark {
       this.pitching.stop();
       this.say('Practice time is up. Purchase more at the board');
     }
-    const pitched = this.pitching.update(dt, avatar, moving, swinging);
+    const pitched = this.pitching.update(dt, avatar, interact, moving, swinging);
     if (this.pitching.drivesBody) return pitched;
     const fielded = this.fielding.update(dt, avatar, interact, moving);
     if (this.fielding.drivesBody || fielded.used) return fielded;
