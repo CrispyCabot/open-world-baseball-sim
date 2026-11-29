@@ -9,6 +9,7 @@ import {
   STORE_TIER_NAMES,
   TIER_NAMES,
   formatMoney,
+  gameModeRules,
   type Profile,
   type ProfileSummary,
   type UpdateProfileRequest,
@@ -50,6 +51,7 @@ function describeSummary(p: ProfileSummary) {
   return {
     profileId: p.id,
     name: p.name,
+    mode: gameModeRules(p.mode).name,
     money: p.money,
     moneyFormatted: formatMoney(p.money),
     playSeconds: Math.round(p.playSeconds),
@@ -65,6 +67,7 @@ function describeProfile(p: Profile) {
     ...describeSummary(p),
     createdAt: p.createdAt,
     owned: snapshot.owned,
+    specialCarsBought: snapshot.specialCars ?? [],
     notOwned: PROPERTIES.filter((property) => !snapshot.owned.includes(property)),
     homeRuns: snapshot.stats.homeRuns,
     longestHomeRunFeet: snapshot.stats.longestHomeRunFeet,
@@ -101,7 +104,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       instructions:
         "Tools for the player's save profiles in Open World Baseball Sim, a browser game. Each profile is one saved game " +
-        'with its money, the properties it owns (such as the ballpark), home run stats and play time. Start with ' +
+        'in a fixed mode (Sandbox, or Standard where money is earned and stats are trained) with its money, the properties it owns (such as the ballpark), home run stats and play time. Start with ' +
         'list_profiles to find profile ids. Money and ownership change only by playing, so no tool edits them.',
     },
   );
@@ -110,7 +113,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     'list_profiles',
     {
       title: 'List save profiles',
-      description: 'Lists every save profile on this account, most recently saved first, with money, play time and autosave.',
+      description: 'Lists every save profile on this account, most recently saved first, with its game mode, money, play time and autosave.',
       annotations: { readOnlyHint: true },
     },
     () =>
@@ -125,7 +128,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: its game mode (Sandbox or Standard), money, what it owns, the special cars it bought, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },

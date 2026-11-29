@@ -529,6 +529,7 @@ body {
 
 .menu__tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -588,6 +589,30 @@ body {
 .menu__button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.menu__mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: var(--cw-radius);
+  background: transparent;
+  color: var(--cw-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu__mode:hover,
+.menu__mode:focus-visible {
+  border-color: var(--cw-accent);
+}
+
+.menu__mode span {
+  color: var(--cw-text-soft);
+  font-size: 0.85rem;
 }
 
 .menu__button--primary {
@@ -898,6 +923,43 @@ body {
   color: var(--cw-gold);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
+}
+
+.menu__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu__section + .menu__section {
+  padding-top: 14px;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.menu__section-title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.menu__stat-bar {
+  display: block;
+  height: 6px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: var(--cw-radius-pill);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.menu__stat-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--cw-gold);
 }
 
 .menu__stat-blurb {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { DRILLS, PROPERTIES } from './economy.js';
 import { appearanceSchema } from './appearance.js';
+import { DRILLS, PROPERTIES, SPECIAL_CARS } from './economy.js';
+import { DEFAULT_GAME_MODE, GAME_MODES } from './gameModes.js';
 import { playerStatsSchema } from './playerStats.js';
 import { storesStateSchema } from './storesState.js';
 import { FACILITIES, PLOTS, STADIUM_LAYOUT, STADIUM_TIERS, TIER_PLOTS, tierIndex, type Plot } from './stadium.js';
@@ -86,8 +87,10 @@ export function migrateStadium(state: StadiumState): StadiumState {
 /** Everything needed to put a game back exactly where it was saved. */
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
+  mode: z.enum(GAME_MODES).default(DEFAULT_GAME_MODE),
   money: finite.min(0),
   owned: z.array(z.enum(PROPERTIES)),
+  specialCars: z.array(z.enum(SPECIAL_CARS)).default([]),
   practiceSecondsLeft: finite.min(0),
   practicing: z.boolean(),
   drill: z.enum(DRILLS).default('batting'),
