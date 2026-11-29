@@ -6,7 +6,7 @@ function hash(x: number, y: number, z: number): number {
   return (h - Math.floor(h)) * 2 - 1;
 }
 
-/** Pushes the vertices within radius of (px, py, pz) along the ground direction (dx, dz), most at the centre,
+/** Pushes the vertices within radius of (px, py, pz) along the ground direction (dx, dz), most at the center,
  * with a little jitter so the panel buckles, and none further than limit along (dx, dz). */
 export function crumple(
   geometry: THREE.BufferGeometry,

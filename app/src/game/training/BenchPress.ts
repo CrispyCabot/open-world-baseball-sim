@@ -8,7 +8,7 @@ const REPS = 8;
 const SWEEP: TrainingKnob = [1.1, 0.75, 0.5];
 /** The green band's width as a share of the gauge on the first rep. */
 const BAND: TrainingKnob = [0.24, 0.16, 0.1];
-/** A press's score at the band's edge; dead centre is always 1. */
+/** A press's score at the band's edge; dead center is always 1. */
 const EDGE: TrainingKnob = [0.8, 0.65, 0.45];
 /** How far outside the band a press still counts for something. */
 const SLACK: TrainingKnob = [0.2, 0.13, 0.06];
@@ -22,7 +22,7 @@ export class BenchPress implements MiniGame {
   private rep = 0;
   private total = 0;
   private needle = 0;
-  private centre = 0.7;
+  private center = 0.7;
   private liftAt: number | null = null;
   private liftTo = 1;
   private feedback = '';
@@ -68,7 +68,7 @@ export class BenchPress implements MiniGame {
   }
 
   private newBand() {
-    this.centre = THREE.MathUtils.lerp(0.45, 0.85, Math.random());
+    this.center = THREE.MathUtils.lerp(0.45, 0.85, Math.random());
   }
 
   update(dt: number, press: boolean) {
@@ -84,7 +84,7 @@ export class BenchPress implements MiniGame {
     const cycle = (this.clock / period) % 2;
     this.needle = cycle <= 1 ? cycle : 2 - cycle;
     if (!press) return;
-    const off = Math.abs(this.needle - this.centre);
+    const off = Math.abs(this.needle - this.center);
     const half = this.half;
     const accuracy = off <= half ? 1 - ((1 - this.edge) * off) / half : Math.max(0, 0.5 * this.edge * (1 - (off - half) / this.slack));
     this.total += accuracy;
@@ -100,7 +100,7 @@ export class BenchPress implements MiniGame {
       level: difficultyLabel(this.level),
       progress: `Rep ${Math.min(REPS, this.rep + 1)} of ${REPS}`,
       feedback: this.feedback,
-      meter: { vertical: true, value: this.needle, band: [this.centre - this.half, this.centre + this.half] },
+      meter: { vertical: true, value: this.needle, band: [this.center - this.half, this.center + this.half] },
       target: null,
     };
   }

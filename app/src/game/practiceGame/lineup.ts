@@ -1,12 +1,12 @@
 import type { GamePosition } from './GamePosition.js';
 
-export const GAME_POSITIONS: readonly GamePosition[] = ['pitcher', 'catcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centreField', 'rightField'];
+export const GAME_POSITIONS: readonly GamePosition[] = ['pitcher', 'catcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centerField', 'rightField'];
 
 /** The positions the player can pick on the board, by key from 1; a bot always catches. */
-export const PLAYABLE: readonly GamePosition[] = ['pitcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centreField', 'rightField'];
+export const PLAYABLE: readonly GamePosition[] = ['pitcher', 'firstBase', 'secondBase', 'thirdBase', 'shortstop', 'leftField', 'centerField', 'rightField'];
 
 /** Both teams bat in this order by position, so the player bats in their position's slot. */
-export const BATTING_ORDER: readonly GamePosition[] = ['centreField', 'shortstop', 'rightField', 'firstBase', 'thirdBase', 'leftField', 'secondBase', 'catcher', 'pitcher'];
+export const BATTING_ORDER: readonly GamePosition[] = ['centerField', 'shortstop', 'rightField', 'firstBase', 'thirdBase', 'leftField', 'secondBase', 'catcher', 'pitcher'];
 
 export const SHORT_NAMES: Record<GamePosition, string> = {
   pitcher: 'P',
@@ -16,7 +16,7 @@ export const SHORT_NAMES: Record<GamePosition, string> = {
   thirdBase: '3B',
   shortstop: 'SS',
   leftField: 'LF',
-  centreField: 'CF',
+  centerField: 'CF',
   rightField: 'RF',
 };
 
@@ -28,7 +28,7 @@ export const POSITION_NAMES: Record<GamePosition, string> = {
   thirdBase: 'Third base',
   shortstop: 'Shortstop',
   leftField: 'Left field',
-  centreField: 'Centre field',
+  centerField: 'Center field',
   rightField: 'Right field',
 };
 
@@ -41,7 +41,7 @@ export const FIELDER_NAMES: Record<GamePosition, string> = {
   thirdBase: 'third',
   shortstop: 'short',
   leftField: 'left',
-  centreField: 'centre',
+  centerField: 'center',
   rightField: 'right',
 };
 

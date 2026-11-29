@@ -44,10 +44,10 @@ const DRILL_NAMES: Record<ScoutDrill, string> = {
 const DRILL_POSITIONS: Record<ScoutDrill, GamePosition> = {
   batting: 'firstBase',
   groundBalls: 'shortstop',
-  flyBalls: 'centreField',
+  flyBalls: 'centerField',
   pitching: 'pitcher',
   bench: 'thirdBase',
-  treadmill: 'centreField',
+  treadmill: 'centerField',
   cage: 'leftField',
   mound: 'pitcher',
 };

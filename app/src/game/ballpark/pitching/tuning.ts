@@ -55,7 +55,7 @@ export const BATTER_TUNING = {
   power: [0.45, 0.52] as Knob,
 };
 
-/** Metres the batter aims the sweet spot under the ball's centre, which lifts it with backspin. */
+/** Metres the batter aims the sweet spot under the ball's center, which lifts it with backspin. */
 export const LOFT = 0.012;
 
 /** How much a pitch's break fools a batter: a four-seamer hardly at all, a curveball the most. */

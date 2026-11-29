@@ -21,14 +21,14 @@ championship (see Team and seasons below); Sandbox buys tiers freely.
 | Sandlot | Free | Comes with the ballpark |
 | High School | $25,000 | Sandlot |
 | College | $50,000 | High School |
-| Minor Leagues | $90,000 | College, both centre field plots |
+| Minor Leagues | $90,000 | College, both center field plots |
 | Major Leagues | $140,000 | Minor Leagues, both west plots and both east plots |
-| Space Leagues | $185,000 | Major Leagues, both far east plots, both outfield corner plots, both deep centre plots and both deep corner plots |
+| Space Leagues | $185,000 | Major Leagues, both far east plots, both outfield corner plots, both deep center plots and both deep corner plots |
 
 | Plot | Cost | Needed for |
 | --- | --- | --- |
-| Centre field plot, west block | $25,000 | Minor Leagues |
-| Centre field plot, east block | $25,000 | Minor Leagues |
+| Center field plot, west block | $25,000 | Minor Leagues |
+| Center field plot, east block | $25,000 | Minor Leagues |
 | West plot, north block | $20,000 | Major Leagues |
 | West plot, south block | $20,000 | Major Leagues |
 | East plot, north block | $30,000 | Major Leagues |
@@ -37,8 +37,8 @@ championship (see Team and seasons below); Sandbox buys tiers freely.
 | Far east plot, south block | $40,000 | Space Leagues |
 | Outfield corner plot, west block | $45,000 | Space Leagues |
 | Outfield corner plot, east block | $45,000 | Space Leagues |
-| Deep centre plot, west block | $50,000 | Space Leagues |
-| Deep centre plot, east block | $50,000 | Space Leagues |
+| Deep center plot, west block | $50,000 | Space Leagues |
+| Deep center plot, east block | $50,000 | Space Leagues |
 | Deep corner plot, west block | $55,000 | Space Leagues |
 | Deep corner plot, east block | $55,000 | Space Leagues |
 
@@ -48,7 +48,7 @@ championship (see Team and seasons below); Sandbox buys tiers freely.
 | Dugouts | $10,000 | A walk-in dugout on each foul line, each with a bat in its rack |
 | Weight room | $18,000 | A building in the foul ground down the third base line, inside the walls |
 | Batting cages | $12,000 | Two netted cages in the foul ground down the first base line, inside the walls |
-| Executive offices | $15,000 | An office building past the right-centre fence with a room you can walk into, Minor Leagues and up |
+| Executive offices | $15,000 | An office building past the right-center fence with a room you can walk into, Minor Leagues and up |
 | Auto lights | $6,000 | Needs the lights: they switch on by themselves at dusk and off at dawn (the switch box still works in between) |
 | Bullpen | $14,000 | A walled bullpen past the outfield fence with a regulation mound, plate and bot catcher; trains Control, High School and up |
 
@@ -148,7 +148,7 @@ Why these numbers:
 - The championship pays twice a win (two and a half times in the Space
   Leagues), so the playoff is the season's biggest game.
 - Money does not gate the tiers: a played Sandlot season more than pays for
-  High School, College and the centre field plots. In Standard the gate is
+  High School, College and the center field plots. In Standard the gate is
   the championship itself, which needs a team (and stats) good enough to beat
   the tier's bot teams; a level 10 team costs about $220,000 to train.
 

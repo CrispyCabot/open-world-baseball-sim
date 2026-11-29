@@ -15,7 +15,7 @@ import { contactQuality } from './swing.js';
 import { ZONE } from './zone.js';
 
 const CATCHER_EYE = new THREE.Vector3(0, 0.95, -1.25);
-const ZONE_CENTRE = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
+const ZONE_CENTER = new THREE.Vector3((ZONE.left + ZONE.right) / 2, (ZONE.bottom + ZONE.top) / 2, CONTACT_Z);
 const FOCUS = new THREE.Vector3(0.45, 0, -0.4);
 const MARKER_LEAD = 0.08;
 
@@ -29,7 +29,7 @@ export function holdStance(avatar: Avatar, bat: THREE.Object3D, pose: BatPose): 
     bat.rotation.set(0, 0, 0);
   }
   avatar.batting(pose);
-  return { spot: toWorld(STANCE), heading: -Math.PI / 2, focus: toWorld(FOCUS), view: { from: toWorld(CATCHER_EYE), at: toWorld(ZONE_CENTRE) } };
+  return { spot: toWorld(STANCE), heading: -Math.PI / 2, focus: toWorld(FOCUS), view: { from: toWorld(CATCHER_EYE), at: toWorld(ZONE_CENTER) } };
 }
 
 /**
@@ -66,8 +66,8 @@ export class PlayerAtBat {
     this.swing.aim(dx, dy);
   }
 
-  centreAim() {
-    this.swing.centreAim();
+  centerAim() {
+    this.swing.centerAim();
   }
 
   reset() {

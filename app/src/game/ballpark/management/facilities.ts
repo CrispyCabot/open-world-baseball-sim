@@ -13,7 +13,7 @@ export const FACILITY_BLURBS: Record<Facility, string> = {
   dugouts: 'A walk-in dugout along both the first and third base lines, each with a bench and a bat in its rack.',
   weightRoom: 'A walk-in gym in foul territory down the third base line, inside the walls: a bench press for Strength and a treadmill for Speed.',
   battingCages: 'Two netted batting cages in foul territory down the first base line, inside the walls, where a pitching machine trains Contact.',
-  executiveOffices: 'An office building behind right-centre field, Minor Leagues and up. Walk in through the front door to run the team from its own desk.',
+  executiveOffices: 'An office building behind right-center field, Minor Leagues and up. Walk in through the front door to run the team from its own desk.',
   autoLights: 'A timer in the switch box that turns the lights on at dusk and off at dawn. Needs the lights.',
   bullpen: 'A walled bullpen past the outfield fence, High School and up: a regulation 60.5 ft mound and plate with a bot catcher, where pitching to the glove trains Control.',
 };
@@ -96,12 +96,12 @@ export function buildBattingCages(b: ParkBuilder, tier: StadiumTier): TrainingSp
   floor.position.set((x0 + x1) / 2, 0.01, (z0 + z1) / 2);
   b.add(floor, b.group, false);
   const mid = (x0 + x1) / 2;
-  const centreZ = (z0 + z1) / 2;
+  const centerZ = (z0 + z1) / 2;
   for (const x of [x0, mid, x1]) {
     for (let z = z0; z <= z1 + 0.01; z += 3) b.block(frame, x - 0.06, x + 0.06, 0, height, z - 0.06, z + 0.06, false);
     b.block(frame, x - 0.05, x + 0.05, height - 0.08, height, z0, z1, false);
     const side = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, height), net);
-    side.position.set(x, height / 2, centreZ);
+    side.position.set(x, height / 2, centerZ);
     side.rotation.y = Math.PI / 2;
     b.add(side, b.group, false);
   }
@@ -127,7 +127,7 @@ export function buildBattingCages(b: ParkBuilder, tier: StadiumTier): TrainingSp
     b.add(over, b.group, false);
   }
   const top = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), net);
-  top.position.set(mid, height, centreZ);
+  top.position.set(mid, height, centerZ);
   b.add(top, b.group, false);
   for (const x of [(x0 + mid) / 2, (mid + x1) / 2]) {
     b.block(b.paint(style.trim, 0.5), x - 0.4, x + 0.4, 0, 1.2, z1 - 1.6, z1 - 0.8, false);

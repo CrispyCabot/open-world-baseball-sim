@@ -11,15 +11,15 @@ export const FAR_EAST_PLOTS = { x0: 101, x1: 155 };
 const LOT_Z = { z0: -15, z1: 79 };
 const DEGREE = Math.PI / 180;
 
-/** A 269 ft line and a 361 ft centre field, as wide and deep as the roads round the lot and the centre field blocks allow. */
-const MINOR_SHAPE: FieldShape = { centre: 110, lines: 82, sideWall: 58, foulWidth: 22, bases: REGULATION_BASES };
-/** 330 ft down the lines and 400 ft to centre, with the blocks either side taken in. */
-const MAJOR_SHAPE: FieldShape = { centre: 121.9, lines: 100.6, sideWall: Infinity, foulWidth: 22, openings: [27], bases: REGULATION_BASES };
+/** A 269 ft line and a 361 ft center field, as wide and deep as the roads round the lot and the center field blocks allow. */
+const MINOR_SHAPE: FieldShape = { center: 110, lines: 82, sideWall: 58, foulWidth: 22, bases: REGULATION_BASES };
+/** 330 ft down the lines and 400 ft to center, with the blocks either side taken in. */
+const MAJOR_SHAPE: FieldShape = { center: 121.9, lines: 100.6, sideWall: Infinity, foulWidth: 22, openings: [27], bases: REGULATION_BASES };
 /** The sandlot's walls with the infield grown from 60 ft bases toward 90, a step per level. */
 const HIGH_SCHOOL_SHAPE: FieldShape = { ...SANDLOT_SHAPE, bases: 70 * FOOT };
 const COLLEGE_SHAPE: FieldShape = { ...SANDLOT_SHAPE, bases: 80 * FOOT };
-/** 400 ft down the lines and 500 ft to centre round a 110 ft infield, out over the outfield corner and deep centre plots. */
-const SPACE_SHAPE: FieldShape = { centre: 152.4, lines: 121.9, sideWall: Infinity, foulWidth: 22, openings: [27], bases: 110 * FOOT };
+/** 400 ft down the lines and 500 ft to center round a 110 ft infield, out over the outfield corner and deep center plots. */
+const SPACE_SHAPE: FieldShape = { center: 152.4, lines: 121.9, sideWall: Infinity, foulWidth: 22, openings: [27], bases: 110 * FOOT };
 
 /** A point by how far along a foul line it is from home and how far out into foul territory, on one side (1 is third base). */
 function offLine(side: number, along: number, out: number): [number, number] {
@@ -85,14 +85,14 @@ function behindHome(half: number, rows: number, rise: number): StadiumPiece {
   return { kind: 'stand', x0: -half, x1: half, z0: -15, z1: -12.6, facing: 'z+', rows, base: 1, rise, roof: false, gaps: [[8.5, 17.5]] };
 }
 
-/** The roads either side of the lot and the centre field blocks, paved over for Minor Leagues and up. */
+/** The roads either side of the lot and the center field blocks, paved over for Minor Leagues and up. */
 const MINOR_GROUNDS: StadiumPiece[] = [
   { kind: 'ground', x0: -61, x1: -47, ...LOT_Z, surface: 'plaza' },
   { kind: 'ground', x0: 47, x1: 61, ...LOT_Z, surface: 'plaza' },
   { kind: 'ground', x0: -61, x1: 61, z0: 79, z1: 133, surface: 'plaza' },
 ];
 
-/** Major Leagues adds the blocks either side and the road along the centre field blocks. */
+/** Major Leagues adds the blocks either side and the road along the center field blocks. */
 const MAJOR_GROUNDS: StadiumPiece[] = [
   { kind: 'ground', x0: -101, x1: -47, ...LOT_Z, surface: 'plaza' },
   { kind: 'ground', x0: 47, x1: 101, ...LOT_Z, surface: 'plaza' },
@@ -230,8 +230,8 @@ const DUGOUT = { from: 9, to: 19, out: 7, depth: 3.2 };
 
 /** Behind the right field fence on the lot, along its north edge: the only stretch past the 250 ft fence long enough. */
 const LOT_BULLPEN = { x: -23.5, z: 76.5, turn: -Math.PI / 2 };
-/** Once the park reaches the centre field plots, the bullpen moves out behind straight-away centre. */
-const DEEP_CENTRE_BULLPEN = { x: 12, z: 125.5, turn: -Math.PI / 2 };
+/** Once the park reaches the center field plots, the bullpen moves out behind straight-away center. */
+const DEEP_CENTER_BULLPEN = { x: 12, z: 125.5, turn: -Math.PI / 2 };
 /** Inside the side fences on the lot: the weight room past the third base dugout and the cages past the first base one. */
 const LOT_SPOTS: TierLook['spots'] = {
   bullpen: LOT_BULLPEN,
@@ -241,7 +241,7 @@ const LOT_SPOTS: TierLook['spots'] = {
 };
 /** With walls along the foul lines the foul ground runs further out, so they move down the lines to stay inside them. */
 const BOWL_SPOTS: TierLook['spots'] = {
-  bullpen: DEEP_CENTRE_BULLPEN,
+  bullpen: DEEP_CENTER_BULLPEN,
   weightRoom: { x0: 33, x1: 42, z0: 14, z1: 24 },
   battingCages: { x0: -42, x1: -34, z0: 14, z1: 26 },
   executiveOffices: { x0: -60, x1: -46, z0: 116, z1: 131 },
@@ -381,7 +381,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: false, sign: 'painted', lane: 'grass', glow: false, pad: '#9e2a2b' },
   },
   minorLeagues: {
-    blurb: 'The field grows into the centre field plots: 269 ft lines, 361 ft to centre, covered grandstands down both lines, outfield bleachers and a video board.',
+    blurb: 'The field grows into the center field plots: 269 ft lines, 361 ft to center, covered grandstands down both lines, outfield bleachers and a video board.',
     field: {
       ...SANDLOT_FIELD,
       dirt: '#b8774a',
@@ -431,7 +431,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'painted', lane: 'grass', glow: false, pad: '#1f5fa8' },
   },
   majorLeagues: {
-    blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to centre, a lower deck, concourse and roofed upper deck, a giant video board and a walk-in hall of fame.',
+    blurb: 'A full stadium on the blocks either side: 330 ft lines, 400 ft to center, a lower deck, concourse and roofed upper deck, a giant video board and a walk-in hall of fame.',
     field: {
       ...SANDLOT_FIELD,
       infield: 'grass',
@@ -481,7 +481,7 @@ export const TIER_LOOKS: Record<StadiumTier, TierLook> = {
     bullpenStyle: { walls: 'padded', backstop: 'net', bench: 'padded', roof: true, sign: 'lit', lane: 'grass', glow: false, pad: '#14365e' },
   },
   spaceLeagues: {
-    blurb: 'A futuristic stadium grown out to 400 ft lines and 500 ft to centre round 110 ft bases, with a grass infield edged in light, glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
+    blurb: 'A futuristic stadium grown out to 400 ft lines and 500 ft to center round 110 ft bases, with a grass infield edged in light, glowing trims, a holographic board, a halo overhead and a launch pad on the far east plots.',
     field: {
       dirt: '#c0603a',
       infield: 'grass',

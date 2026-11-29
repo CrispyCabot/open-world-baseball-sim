@@ -66,13 +66,13 @@ export class PlayerSwing {
     this.aimPoint.y = THREE.MathUtils.clamp(this.aimPoint.y - dy * AIM_RATE, AIM_Y[0], AIM_Y[1]);
   }
 
-  centreAim() {
+  centerAim() {
     this.aimPoint.set(0, (ZONE.bottom + ZONE.top) / 2);
   }
 
   /** Back to the start once a pitch is done: the bat over the middle and no power, which takes a fresh press to load. */
   reset() {
-    this.centreAim();
+    this.centerAim();
     this.awaitingPress = this.held;
     this.chargeAt = null;
   }

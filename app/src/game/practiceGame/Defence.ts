@@ -25,7 +25,7 @@ const CHASE: Record<GamePosition, { speed: number; react: number }> = {
   thirdBase: { speed: 4.8, react: 0.5 },
   shortstop: { speed: 4.8, react: 0.5 },
   leftField: { speed: 6.5, react: 0.6 },
-  centreField: { speed: 6.8, react: 0.6 },
+  centerField: { speed: 6.8, react: 0.6 },
   rightField: { speed: 6.5, react: 0.6 },
 };
 const CATCH_TOP = 2.3;
@@ -46,7 +46,7 @@ const COVERS: [number, (side: number) => GamePosition[]][] = [
   [3, () => ['thirdBase', 'shortstop', 'pitcher']],
   [4, () => ['catcher', 'pitcher']],
 ];
-const OUTFIELD: readonly string[] = ['leftField', 'centreField', 'rightField'];
+const OUTFIELD: readonly string[] = ['leftField', 'centerField', 'rightField'];
 const MIDDLE: readonly GamePosition[] = ['shortstop', 'secondBase'];
 
 function sprint(fielder: FielderState): number {

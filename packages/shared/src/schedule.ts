@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROSTER_POSITIONS, rosterSchema } from './team.js';
+import { legacySpelling } from './spelling.js';
 
 const finite = z.number().finite();
 
@@ -34,7 +35,7 @@ export const scoutedGameSchema = z.object({
   /** Game seconds since the first day's midnight, as the clock's elapsed time. */
   start: finite.min(0),
   pay: finite.min(0),
-  position: z.enum(ROSTER_POSITIONS),
+  position: legacySpelling(z.enum(ROSTER_POSITIONS)),
   /** The scout's team, the home side you play for, and the visitors. */
   team: rosterSchema,
   opponent: rosterSchema,

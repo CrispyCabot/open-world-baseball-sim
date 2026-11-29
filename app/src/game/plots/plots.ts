@@ -25,12 +25,12 @@ export const PLOT_SPECS: Record<Plot, PlotSpec> = {
   eastSouth: spec('eastSouth', 3, 4, -1, 'Across the road east of the ballpark, level with left field'),
   farEastNorth: spec('farEastNorth', 4, 3, -1, 'Two blocks east of the ballpark, the north block'),
   farEastSouth: spec('farEastSouth', 4, 4, -1, 'Two blocks east of the ballpark, the south block'),
-  centreWest: spec('centreWest', 1, 5, 'north', 'Across the road south of the ballpark, behind right-centre field'),
-  centreEast: spec('centreEast', 2, 5, 'north', 'Across the road south of the ballpark, behind left-centre field'),
-  cornerWest: spec('cornerWest', 0, 5, 'north', 'West of the centre field plots, behind the right field corner'),
-  cornerEast: spec('cornerEast', 3, 5, 'north', 'East of the centre field plots, behind the left field corner'),
-  deepCentreWest: spec('deepCentreWest', 1, 6, 'north', 'South of the centre field plots, behind deep right-centre'),
-  deepCentreEast: spec('deepCentreEast', 2, 6, 'north', 'South of the centre field plots, behind deep left-centre'),
+  centerWest: spec('centerWest', 1, 5, 'north', 'Across the road south of the ballpark, behind right-center field'),
+  centerEast: spec('centerEast', 2, 5, 'north', 'Across the road south of the ballpark, behind left-center field'),
+  cornerWest: spec('cornerWest', 0, 5, 'north', 'West of the center field plots, behind the right field corner'),
+  cornerEast: spec('cornerEast', 3, 5, 'north', 'East of the center field plots, behind the left field corner'),
+  deepCenterWest: spec('deepCenterWest', 1, 6, 'north', 'South of the center field plots, behind deep right-center'),
+  deepCenterEast: spec('deepCenterEast', 2, 6, 'north', 'South of the center field plots, behind deep left-center'),
   deepCornerWest: spec('deepCornerWest', 0, 6, 'north', 'South of the west outfield corner plot, behind the deep right field corner'),
   deepCornerEast: spec('deepCornerEast', 3, 6, 'north', 'South of the east outfield corner plot, behind the deep left field corner'),
 };
@@ -42,21 +42,21 @@ function blocksOf(tier: StadiumTier): string[] {
 const { z0, z1 } = BALLPARK_LOT;
 const WEST = PLOT_SPECS.westNorth.area;
 const EAST = PLOT_SPECS.eastNorth.area;
-const CENTRE = PLOT_SPECS.centreWest.area;
-const DEEP = PLOT_SPECS.deepCentreWest.area;
+const CENTER = PLOT_SPECS.centerWest.area;
+const DEEP = PLOT_SPECS.deepCenterWest.area;
 
 /**
- * Minor Leagues takes the roads either side of the lot and the centre field blocks; Major Leagues the blocks either side
- * and the road along the centre field blocks' north edge; Space Leagues the far east column and the four blocks either
- * side of deep centre, outfield corners included, with the roads between them.
+ * Minor Leagues takes the roads either side of the lot and the center field blocks; Major Leagues the blocks either side
+ * and the road along the center field blocks' north edge; Space Leagues the far east column and the four blocks either
+ * side of deep center, outfield corners included, with the roads between them.
  */
 export const TIER_EXPANSIONS: Partial<Record<StadiumTier, TierExpansion>> = {
-  minorLeagues: { areas: [{ x0: WEST.x1, x1: EAST.x0, z0, z1: CENTRE.z1 }], blocks: blocksOf('minorLeagues') },
-  majorLeagues: { areas: [{ x0: WEST.x0, x1: EAST.x1, z0, z1: CENTRE.z0 }], blocks: blocksOf('majorLeagues') },
+  minorLeagues: { areas: [{ x0: WEST.x1, x1: EAST.x0, z0, z1: CENTER.z1 }], blocks: blocksOf('minorLeagues') },
+  majorLeagues: { areas: [{ x0: WEST.x0, x1: EAST.x1, z0, z1: CENTER.z0 }], blocks: blocksOf('majorLeagues') },
   spaceLeagues: {
     areas: [
       { x0: EAST.x1, x1: PLOT_SPECS.farEastNorth.area.x1, z0, z1 },
-      { x0: WEST.x0, x1: EAST.x1, z0: CENTRE.z0, z1: DEEP.z1 },
+      { x0: WEST.x0, x1: EAST.x1, z0: CENTER.z0, z1: DEEP.z1 },
     ],
     blocks: blocksOf('spaceLeagues'),
   },

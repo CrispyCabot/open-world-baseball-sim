@@ -27,7 +27,7 @@ const FACILITY_TEXT: Record<Facility, string> = {
   dugouts: 'A walk-in dugout on each side of the infield, each with a bat in its rack.',
   weightRoom: 'A walk-in building in foul ground down the third base line with a bench press (Strength) and a treadmill (Speed). Free to use.',
   battingCages: 'Netted cages in foul ground down the first base line for training Contact. Free to use.',
-  executiveOffices: 'An office building past the right-centre fence with a room you can walk into, and a desk there that opens the Team tab.',
+  executiveOffices: 'An office building past the right-center fence with a room you can walk into, and a desk there that opens the Team tab.',
   autoLights: 'Switches the lights on at dusk and off at dawn by itself; the switch box still works in between. Builds nothing.',
   bullpen: 'A walled lane past the outfield fence with a regulation mound, a plate and a bot catcher, for training Control. Free to use.',
 };
@@ -52,7 +52,7 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
         blocks: [
           text('Tiers are bought in order. Each one rebuilds the park with a bigger field, stands and a fancier look, and the fence distances are painted on the outfield wall. Buying a tier that changes the infield size stops any practice in progress. In Standard, your team must first win the current tier\'s championship (see Seasons and championships); Sandbox has no such gate.'),
           table(
-            ['Tier', 'Cost', 'Plots needed', 'Bases', 'Centre field', 'Foul poles'],
+            ['Tier', 'Cost', 'Plots needed', 'Bases', 'Center field', 'Foul poles'],
             STADIUM_TIERS.map((tier) => {
               const shape = TIER_LOOKS[tier].shape;
               const plots = TIER_PLOTS[tier];

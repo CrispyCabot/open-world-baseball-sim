@@ -136,7 +136,7 @@ export class BallparkField {
     this.cap = material(look.cap, { roughness: 0.6, emissive: look.capGlow ?? '#000000', emissiveIntensity: look.capGlow ? 1.6 : 0 });
     this.post = material(look.post, { roughness: 0.5, metalness: 0.4 });
     this.buildGround();
-    if (FIELD_SHAPE.centre > FENCE_RADIUS + 1) this.buildTurf(look.stripes?.[1] ?? '#5d9447');
+    if (FIELD_SHAPE.center > FENCE_RADIUS + 1) this.buildTurf(look.stripes?.[1] ?? '#5d9447');
     if (look.stripes) this.buildStripes(look.stripes);
     if (look.warningTrack) this.buildWarningTrack();
     this.buildFence();
