@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SPRINT_SPEED } from '../../Player.js';
 import type { BattedBall } from '../BattedBall.js';
-import { CENTRE_FIELD, FENCE_HEIGHT, INFIELD_SCALE, SHORTSTOP, fenceReach } from '../field.js';
+import { CENTER_FIELD, FENCE_HEIGHT, INFIELD_SCALE, SHORTSTOP, fenceReach } from '../field.js';
 import { flyBallTo, flyOverWall, groundBall, lineDriveThrough } from './battedBalls.js';
 import type { FieldingDrill } from './FieldingDrill.js';
 import { CATCH_HEIGHT, gloveOverWall } from './FieldingPlay.js';
@@ -29,7 +29,7 @@ const GROUNDERS: [number, number, number][] = [
 ];
 
 /**
- * The centre fielder's balls: flies landing off the spot (x toward left field, z deeper, times the spread), and
+ * The center fielder's balls: flies landing off the spot (x toward left field, z deeper, times the spread), and
  * base hits through the infield, a line drive landing short or a grounder, off to one side (times the hit spread).
  */
 type FlyDrillBall = { kind: 'fly'; x: number; z: number; launch: number } | { kind: 'line' | 'grounder'; side: number };
@@ -61,7 +61,7 @@ const WALL_DROP = 0.3;
 const MAX_WALL_LAUNCH = 55;
 
 const LINE_DRIVE_LAUNCH = 15;
-/** Where the base hits are aimed, as a share of how deep centre field plays, so a bigger park plays the same. */
+/** Where the base hits are aimed, as a share of how deep center field plays, so a bigger park plays the same. */
 const LINE_DRIVE_REACH = 34 / 54;
 const GROUNDER_REACH = 60 / 54;
 
@@ -95,12 +95,12 @@ function lineDrive(k: number, start: THREE.Vector3, difficulty: number): BattedB
  * enough to give the fielder time to get to the wall.
  */
 function robbery(k: number, start: THREE.Vector3, difficulty: number): BattedBall {
-  const straight = Math.atan2(CENTRE_FIELD.x, CENTRE_FIELD.z);
+  const straight = Math.atan2(CENTER_FIELD.x, CENTER_FIELD.z);
   const deep = fenceReach(Math.sin(straight), Math.cos(straight));
   const yaw = straight + (pick(ROBBERIES, k) * tune(FLY_BALL_TUNING.wallSpread, difficulty)) / deep;
   const reach = fenceReach(Math.sin(yaw), Math.cos(yaw));
   const wall = new THREE.Vector3(Math.sin(yaw) * reach, 0, Math.cos(yaw) * reach);
-  const needed = wall.distanceTo(CENTRE_FIELD) / SPRINT_SPEED + REACTION;
+  const needed = wall.distanceTo(CENTER_FIELD) / SPRINT_SPEED + REACTION;
   const missed = Math.max(FENCE_HEIGHT, CATCH_HEIGHT) + WALL_DROP;
   const peak = FENCE_HEIGHT + gloveOverWall() + WALL_DROP;
   const height = THREE.MathUtils.lerp(missed, peak, tune(FLY_BALL_TUNING.overWall, difficulty));
@@ -142,8 +142,8 @@ export function flyBallZone(difficulty: number): ZoneSpec {
 export const FLY_BALL_DRILL: FieldingDrill = {
   kind: 'flyBalls',
   ball: 'fly ball',
-  position: 'centreField',
-  spot: CENTRE_FIELD,
+  position: 'centerField',
+  spot: CENTER_FIELD,
   bots: ['firstBase', 'secondBase', 'shortstop', 'thirdBase', 'catcher'],
   hit(n, start, difficulty) {
     const rob = special(n, tune(FLY_BALL_TUNING.robberies, difficulty));
@@ -151,11 +151,11 @@ export const FLY_BALL_DRILL: FieldingDrill = {
     const ball = pick(FLIES, n);
     if (ball.kind === 'fly') {
       const spread = tune(FLY_BALL_TUNING.spread, difficulty);
-      const landing = CENTRE_FIELD.clone().add(new THREE.Vector3(ball.x * spread, 0, ball.z * spread));
+      const landing = CENTER_FIELD.clone().add(new THREE.Vector3(ball.x * spread, 0, ball.z * spread));
       return flyBallTo(start, landing, tune(FLY_BALL_TUNING.launch, difficulty) + ball.launch);
     }
     const side = ball.side * tune(FLY_BALL_TUNING.hitSpread, difficulty);
-    const depth = CENTRE_FIELD.z;
+    const depth = CENTER_FIELD.z;
     if (ball.kind === 'line') return flyBallTo(start, new THREE.Vector3(side, 0, LINE_DRIVE_REACH * depth + Math.abs(ball.side) * 2), LINE_DRIVE_LAUNCH);
     return groundBall(start, new THREE.Vector3(side * 1.2, 0, GROUNDER_REACH * depth), 44, 2);
   },

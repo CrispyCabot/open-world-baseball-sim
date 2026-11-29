@@ -12,7 +12,7 @@ export interface CityBuilding {
   d: number;
   /** Above the curb, not counting any setback tier on top. */
   height: number;
-  /** The street face the door is on, and the door's centre at the foot of that face. */
+  /** The street face the door is on, and the door's center at the foot of that face. */
   door: { side: 'north' | 'south' | 'west' | 'east'; x: number; z: number };
   facade: THREE.Material;
   collider: THREE.Box3;

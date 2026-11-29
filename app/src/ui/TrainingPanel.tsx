@@ -57,7 +57,7 @@ export function TrainingPanel({ hud, touch, useKey }: TrainingPanelProps) {
   );
 }
 
-/** A circle in the zone from a centre in -1..1 (up positive) and a radius as a fraction of the half width. */
+/** A circle in the zone from a center in -1..1 (up positive) and a radius as a fraction of the half width. */
 function circle(x: number, y: number, radius: number) {
   return { left: pct((x + 1) / 2), top: pct((1 - y) / 2), width: pct(radius), height: pct(radius) };
 }

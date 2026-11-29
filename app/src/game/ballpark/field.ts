@@ -4,7 +4,7 @@ import type { FieldShape } from './FieldShape.js';
 
 export const FOOT = 0.3048;
 
-/** Field space: origin at the back tip of home plate, +Z toward centre field, +X toward third base. */
+/** Field space: origin at the back tip of home plate, +Z toward center field, +X toward third base. */
 const LOT_MARGIN = 2.5;
 
 /** Home plate sits near the north edge of the lot, so the field opens out south across it. */
@@ -38,7 +38,7 @@ export function feet(metres: number): number {
 export const LOT_HALF_WIDTH = (BALLPARK_LOT.x1 - BALLPARK_LOT.x0) / 2 - LOT_MARGIN;
 
 /** The starting field: a 250 ft arc cut off by side walls just inside the lot, round a 60 ft infield. */
-export const SANDLOT_SHAPE: FieldShape = { centre: FENCE_RADIUS, lines: FENCE_RADIUS, sideWall: LOT_HALF_WIDTH, foulWidth: Infinity, bases: 60 * FOOT };
+export const SANDLOT_SHAPE: FieldShape = { center: FENCE_RADIUS, lines: FENCE_RADIUS, sideWall: LOT_HALF_WIDTH, foulWidth: Infinity, bases: 60 * FOOT };
 
 /** A regulation infield, which every other size is scaled from: 90 ft bases and the rubber 60 ft 6 in from the plate. */
 export const REGULATION_BASES = 90 * FOOT;
@@ -61,11 +61,11 @@ export function pitchRelease(into = new THREE.Vector3()): THREE.Vector3 {
 /** The walls in use. A bigger park swaps it; every fence, the ball's flight and the fielders read it live. */
 export let FIELD_SHAPE: FieldShape = SANDLOT_SHAPE;
 
-/** How far the wall of a field shape is from home in the direction `angle` (0 to centre field, positive toward third), and which wall that is. */
+/** How far the wall of a field shape is from home in the direction `angle` (0 to center field, positive toward third), and which wall that is. */
 function wallAt(shape: FieldShape, angle: number): [number, number] {
   const across = Math.abs(Math.sin(angle));
   const fair = Math.abs(angle) <= FOUL_ANGLE;
-  let reach = fair ? shape.lines + (shape.centre - shape.lines) * Math.cos((angle / FOUL_ANGLE) * (Math.PI / 2)) : shape.lines;
+  let reach = fair ? shape.lines + (shape.center - shape.lines) * Math.cos((angle / FOUL_ANGLE) * (Math.PI / 2)) : shape.lines;
   let wall = fair ? 0 : 1;
   if (across > 0 && shape.sideWall / across < reach) {
     reach = shape.sideWall / across;
@@ -89,14 +89,14 @@ export function shapePoint(shape: FieldShape, angle: number): THREE.Vector2 {
   return new THREE.Vector2(Math.sin(angle) * reach, Math.cos(angle) * reach);
 }
 
-/** Where the centre fielder sets up: 54 m out on the 250 ft field, three quarters of any extra depth further. */
-export const CENTRE_FIELD = new THREE.Vector3(0, 0, 54);
+/** Where the center fielder sets up: 54 m out on the 250 ft field, three quarters of any extra depth further. */
+export const CENTER_FIELD = new THREE.Vector3(0, 0, 54);
 
 /** Puts a field shape in use; true when its infield is a different size from the one before. */
 export function setFieldShape(shape: FieldShape): boolean {
   const resized = shape.bases !== BASE_PATH;
   FIELD_SHAPE = shape;
-  CENTRE_FIELD.z = 54 + 0.75 * (shape.centre - FENCE_RADIUS);
+  CENTER_FIELD.z = 54 + 0.75 * (shape.center - FENCE_RADIUS);
   BASE_PATH = shape.bases;
   INFIELD_SCALE = BASE_PATH / REGULATION_BASES;
   MOUND = REGULATION_MOUND * INFIELD_SCALE;

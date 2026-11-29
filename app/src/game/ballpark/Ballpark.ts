@@ -945,7 +945,7 @@ export class Ballpark {
     this.closeBoard();
     this.lockedFor = 0;
     this.walkReleased = false;
-    this.practice.centreAim();
+    this.practice.centerAim();
     this.practice.stepIn();
   }
 

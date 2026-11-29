@@ -5,7 +5,7 @@ export interface PlayOptions {
   volume?: number;
   /** Multiplies every frequency, 1 by default. */
   pitch?: number;
-  /** Where the sound comes from; left out, it plays at the listener, centred. */
+  /** Where the sound comes from; left out, it plays at the listener, centered. */
   at?: SoundPosition;
   /** Seconds to wait before it starts. */
   delay?: number;

@@ -183,8 +183,8 @@ export class BattingPractice {
     this.atBat.aim(dx, dy);
   }
 
-  centreAim() {
-    this.atBat.centreAim();
+  centerAim() {
+    this.atBat.centerAim();
   }
 
   setActive(active: boolean) {

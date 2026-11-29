@@ -36,7 +36,7 @@ export const STORE_TIER_NAMES: Record<StoreKind, readonly [string, string, strin
   jewelry: ['Trinket counter', 'Jeweller', 'Fine jewellery house', 'Diamond salon'],
   car: ['Used lot', 'Dealership', 'Luxury showroom', 'Supercar gallery'],
   pizza: ['Slice counter', 'Pizzeria', 'Wood-fired kitchen', 'Mister’s Flagship'],
-  mechanic: ['Back-alley garage', 'Repair shop', 'Service centre', 'Race workshop'],
+  mechanic: ['Back-alley garage', 'Repair shop', 'Service center', 'Race workshop'],
   barber: ['Barbershop', 'Barbershop', 'Barbershop', 'Barbershop'],
   gym: ['Gym', 'Gym', 'Gym', 'Gym'],
   cages: ['Batting cages', 'Batting cages', 'Batting cages', 'Batting cages'],

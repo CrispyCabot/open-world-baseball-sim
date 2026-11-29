@@ -82,7 +82,7 @@ function plain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return flat;
 }
 
-/** One wheel centred on its axle, colours baked in, ready to merge or spin. */
+/** One wheel centered on its axle, colours baked in, ready to merge or spin. */
 export function wheelGeometry(radius: number, sport = false, rim: string | null = null): THREE.BufferGeometry {
   if (sport) return sportWheelGeometry(radius, rim ? new THREE.Color(rim) : SPOKE);
   const tire = colored(new THREE.CylinderGeometry(radius, radius, 0.32, 16).rotateZ(Math.PI / 2), TIRE);
