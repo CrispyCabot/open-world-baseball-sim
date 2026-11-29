@@ -10,14 +10,13 @@ const ELEVATOR_DOOR = 1.2;
 
 /**
  * The bones of one floor, shared by every building that has floors: floor and ceiling, the slab it stands on and the
- * elevator. Each floor is one room, dressed by the caller.
+ * elevator. Each floor is one room, dressed by the caller. A floor lower than the usual storey passes its own ceiling.
  */
-export function buildFloorStructure(builder: InteriorBuilder, plan: BuildingPlan, floor: FloorPlan, atlas: SignAtlas) {
+export function buildFloorStructure(builder: InteriorBuilder, plan: BuildingPlan, floor: FloorPlan, atlas: SignAtlas, ceiling = floor.y + INTERIOR_FLOOR - SLAB) {
   const { width, depth } = plan.frame;
   const half = width / 2 - SHELL_WALL;
   const t = SHELL_WALL;
   const y = floor.y;
-  const ceiling = y + INTERIOR_FLOOR - SLAB;
   const plaster = interiorPaint('#e9e4da');
   const tile = interiorPaint(floor.garage ? '#7d7f80' : '#cfc9bd', 0.7);
   builder.floor(tile, -half, half, t, depth - t, y + 0.01);

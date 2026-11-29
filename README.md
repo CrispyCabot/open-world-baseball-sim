@@ -84,7 +84,14 @@ you take, with a bonus per pizza once you own the shop. Barbershops change
 your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
 your player, and a city gym and batting cages run the same training drills
 for a fee per session before you own the ballpark's free ones. Every store
-shows on the city map. A new
+shows on the city map. Every other city building is for sale as a home: E at
+its front door shows the price (bigger and nearer the park costs more). A home
+opens with a roll-up garage door you drive through onto marked parking spots,
+and a car left there stays there; the elevator goes up to a living room with a
+kitchen, bed, sofa and TV, and the bed sleeps you through to morning while
+day and night is automatic. The keypad by the garage door upgrades it from
+Starter to Comfortable to Luxury, with nicer finishes, lights and furniture and
+more parking spots. Owned homes show on the minimap and the city map. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
 (parked by the spawn, and free at the dealership);

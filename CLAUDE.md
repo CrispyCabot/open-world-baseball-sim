@@ -233,7 +233,7 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   the bat, the difficulty of each practice (`difficulty` for batting,
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
-  facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
+  facilities, lights on), homes (see Homes), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
   Speed, Control, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
@@ -1307,8 +1307,8 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   mechanic (the biggest plain building in `MECHANIC_BLOCK`, else the nearest
   11 by 13 m one), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
-  `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
-  here and reuse the rest.
+  `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Every usable `plain`
+  building is a home for sale (see Homes below); it keeps the `plain` role.
 - `buildings/frame.ts`: a `BuildingFrame` puts the door face on `s`, depth on
   `v`, the door at the origin and a heading that is a multiple of a quarter
   turn. `planning.ts` (`planBuilding`) makes every floor one store filling the
@@ -1410,7 +1410,58 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `stores`, `cars`, `pizzaJob` and `appearance`.
+- The connector's `get_profile` returns `stores`, `cars`, `homes`, `pizzaJob` and `appearance`.
+
+## Homes (`app/src/game/homes/`)
+
+- Every usable building with the `plain` role (not a store, not on a plot) can
+  be bought as a home. It stays the city's solid box until bought, so homes cost
+  nothing until then. `Homes` (on `Downtown.homes`) owns them: `offer` finds the
+  front door of one for sale (or the keypad of one owned) within 1.6 m on foot,
+  and `walk` shows `E  Buy this home for $X` or `E  Your home ...`, opening the
+  store screen with `StoreView.home` (`HomeView`) and the `buyHome` and
+  `upgradeHome` actions (`HomeSection` in `ui/StorePanel.tsx`).
+- `planHome` makes a `HomePlan` around a `BuildingPlan` (so streaming, the
+  elevator and `buildFloorStructure` work unchanged): floor 0 the garage, floor 1
+  the living room, always two floors. In a building under two storeys tall the
+  living room sits at `height - 3` above the curb (at most 4 m), so the garage is
+  short and `ceilings` carries each floor's own ceiling (`buildFloorStructure`
+  takes it as an optional last argument). The door is the garage door, as wide
+  as three 2.5 m spots (`SPOT_WIDTH`) or the front less 0.6 m, and 3 m high or
+  less under a low ceiling. `spots` are every 2.5 by 5.4 m spot the garage
+  holds, nose in, front row first and centred first, clear of a 1.6 m walkway
+  in front of the elevator. `panel` is the keypad outside beside the door.
+- Buying calls `City.openBuilding`, `City.clearDoorway` (lamps and trees out to
+  9 m in front of the door) and `Fleet.clearArea` (parked cars in the same
+  stretch), adds a `GarageDoor` (slatted panel that slides up into the wall over
+  the opening while the player is within 14 m; no collider, cached geometry and
+  material per size and colour) and rebuilds `homeShell.ts` shells for every
+  owned home, baked together. Owned homes join `Downtown`'s streaming and
+  `locate` through `Homes.buildings`; `Homes.dress` builds the loaded floor.
+- Tiers are data: `HOME_TIERS` and `HOME_TIER_SPECS` (name, price share, marked
+  spots, blurb) in `packages/shared/src/homes.ts`, and `HOME_LOOKS`
+  (`HomeLook`: garage floor, lines, wheel stops, glow strips, storage, living
+  floor and walls, rug, bed, kitchen, sofa, TV size, light panels, cove light,
+  dining table, plants, art, door colours) in `homes/homeLooks.ts`. A feature
+  for a tier is one more field there. `dressHome.ts` builds both floors with
+  `InteriorBuilder` (baked like any interior, no lights, no shadows);
+  `planLiving` (`LivingLayout`) places the kitchen in the front left corner, the
+  bed on the front wall at the right, the TV on the left wall and the sofa
+  across from it, plus a dining table, armchair, island and plants where they
+  fit. Upgrading changes `Homes.look`, so the loaded floor rebuilds, and
+  restyles the garage door.
+- The bed (`Homes.atBed`) offers `E  Sleep until morning` while
+  `GameClock.automatic` is on (`Downtown.canSleep`, `Downtown.sleep`, which
+  `Game` points at `setNight(false)`, a jump to `DAYBREAK`); with the clock
+  stopped (Sandbox only) it says so instead.
+- Saved as `Snapshot.homes` (`homesStateSchema`: owned `{ id, tier, spent }`,
+  defaulting to none, so older saves load). `Game.restore` calls
+  `Downtown.restoreHomes` after the vehicle poses, since `Fleet.clearArea` only
+  takes cars still parked where the city put them; a saved home whose building
+  is gone is refunded. Cars in a garage need nothing of their own: every live
+  fleet vehicle's pose is saved, and only fleet vehicles can be driven.
+- Owned homes are minimap pins (`Homes.pins`, refreshed after a buy and a load)
+  and `home` points on the city map (`Downtown.homePoints`).
 
 ## Crashes and damage (`app/src/game/crash/`)
 
@@ -1519,7 +1570,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, the pizza job and the player's look |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

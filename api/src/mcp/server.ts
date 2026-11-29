@@ -4,6 +4,7 @@ import {
   DEFAULT_DIFFICULTY,
   DEFAULT_PLAYER_STATS,
   CAR_STATS,
+  HOME_TIER_SPECS,
   PROPERTIES,
   STORE_KIND_NAMES,
   STORE_TIER_NAMES,
@@ -88,6 +89,7 @@ function describeProfile(p: Profile) {
       spent: formatMoney(store.spent),
     })),
     cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
+    homes: (snapshot.homes?.owned ?? []).map((home) => ({ level: HOME_TIER_SPECS[home.tier].name, spent: formatMoney(home.spent) })),
     pizzaJob: { hired: snapshot.stores?.job.hired ?? false, deliveries: snapshot.stores?.job.deliveries ?? 0 },
     appearance: snapshot.appearance ?? null,
   };
