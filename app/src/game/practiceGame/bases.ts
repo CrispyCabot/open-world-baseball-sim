@@ -15,9 +15,10 @@ export function outfield(point: THREE.Vector3): boolean {
   return Math.hypot(point.x, point.z) > INFIELD_EDGE * BASE_PATH;
 }
 
-/** True while a runner stands still between bases, out of reach of any bag. */
+/** True while a runner stands still between bases, out of reach of any bag; a free runner has to be on a bag of their own. */
 export function offBag(runner: RunnerState): boolean {
   if (runner.out || runner.scored || Math.abs(runner.goal - runner.along) > 1e-3) return false;
+  if (runner.free) return !runner.onBag;
   return runner.along - runner.touched * BASE_PATH > OFF_BAG;
 }
 

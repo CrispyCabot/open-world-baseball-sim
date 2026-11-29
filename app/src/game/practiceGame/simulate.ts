@@ -1,5 +1,6 @@
 import type { PlayerStats } from '@owbs/shared';
-import { FieldingPlay, RUNNER_SPEED, newFielder } from '../ballpark/fielding/FieldingPlay.js';
+import { SPRINT_SPEED } from '../Player.js';
+import { FieldingPlay, newFielder } from '../ballpark/fielding/FieldingPlay.js';
 import type { FielderController } from '../ballpark/fielding/FielderController.js';
 import type { PlayState } from '../ballpark/fielding/PlayState.js';
 import type { RunnerController } from '../ballpark/fielding/RunnerController.js';
@@ -29,8 +30,8 @@ export function castOf(score: GameScore): (BaseRunner | null)[] {
 
 /**
  * A play set up from the score: the fielding team at their spots, played by bots except the player's position when
- * they control it, and the runners run by bots except the player's own when `running` is given. The player's runner
- * runs at their own Speed.
+ * they control it, and the runners run by bots except the player's own when `running` is given, who is then a free
+ * runner moved by the player's own walking and sprinting; the bots read them at their sprint.
  */
 export function setUpPlay(
   score: GameScore,
@@ -53,15 +54,22 @@ export function setUpPlay(
     return !!runner && !!who && who.team === runner.team && who.slot === runner.slot;
   };
   play.driveRunners((state) => (running && mine(state) ? running : new GameRunnerBot(outs)));
-  for (const state of play.state.runners) if (mine(state)) state.speed = RUNNER_SPEED * runSpeedFactor(player.stats.speed);
+  for (const state of play.state.runners) {
+    if (!running || !mine(state)) continue;
+    state.free = true;
+    state.speed = SPRINT_SPEED * runSpeedFactor(player.stats.speed);
+  }
   return play;
 }
 
-/** True once nothing more can happen: the ball is gone or dead, the third out is made, or every runner is safe on a bag with the ball back in the infield. */
+/**
+ * True once nothing more can happen: every runner has come round on a home run, the ball is dead, the third out is
+ * made, or every runner is safe on a bag with the ball back in the infield.
+ */
 export function playOver(play: FieldingPlay, outsBefore: number): boolean {
   const { state } = play;
   if (state.contactAt === null) return false;
-  if (state.homeRun) return true;
+  if (state.homeRun) return play.settled;
   if (state.hit === 'foul' && !state.caughtOnFly && state.landed) return true;
   if (outsBefore + state.outs >= 3) return true;
   if (state.clock - state.contactAt > MAX_PLAY) return true;

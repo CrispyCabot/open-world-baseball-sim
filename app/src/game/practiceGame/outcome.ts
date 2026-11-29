@@ -9,6 +9,11 @@ const BASE_NAMES = ['home', 'first', 'second', 'third', 'home'];
 const RUNNER_NAMES = ['Batter', 'Runner from first', 'Runner from second', 'Runner from third'];
 const HITS = ['', 'Single', 'Double', 'Triple', 'Inside-the-park home run'];
 
+/** A force out: the runner put out by the ball beating them to the bag, not by a tag or their own running. */
+function forced(event: PlayEvent): boolean {
+  return !event.tag && !event.doubledOff && !event.lane && !event.passed;
+}
+
 function name(id: string | undefined): string {
   return isGamePosition(id) ? FIELDER_NAMES[id] : 'the fielder';
 }
@@ -25,7 +30,7 @@ function countedRuns(state: PlayState, outsBefore: number): number {
   const outs = state.events.filter((event) => event.kind === 'out');
   const third = outsBefore + outs.length >= 3 ? outs[2 - outsBefore] : undefined;
   if (!third) return state.runs;
-  if ((!third.tag && !third.doubledOff) || (third.runner === 0 && third.base === 1)) return 0;
+  if (forced(third) || (third.runner === 0 && third.base === 1)) return 0;
   return state.events.filter((event) => event.kind === 'score' && event.at < third.at).length;
 }
 
@@ -51,6 +56,8 @@ function ends(state: PlayState): number[] {
 
 function outLine(event: PlayEvent): string {
   const runner = RUNNER_NAMES[event.runner ?? 0] ?? 'Runner';
+  if (event.lane) return `${runner} out of the baseline`;
+  if (event.passed) return `${runner} out for passing the runner ahead`;
   const how = event.doubledOff ? 'doubled off' : event.tag ? 'tagged out' : 'forced out';
   return `${runner} ${how} at ${BASE_NAMES[event.base ?? 0] ?? 'the bag'}`;
 }
@@ -64,13 +71,15 @@ export function readOutcome(state: PlayState, hit: HitResult | null, outsBefore:
   const fielded = state.events.find((event) => event.kind === 'catch' && !event.thrown);
   const lines: string[] = [];
   const batter = state.runners.find((runner) => runner.base === 0);
-  const choice = outs.some((event) => event.runner !== 0 && !event.tag && !event.doubledOff);
+  const choice = outs.some((event) => event.runner !== 0 && forced(event));
   const stretched = !!batterOut && !state.caughtOnFly && !!batter && batter.touched >= 1;
   if (state.homeRun) lines.push(`Home run${hit ? `, ${feet(hit.distance)} ft` : ''}`);
   else if (state.caughtOnFly) {
     const how = fielded?.diving ? 'Diving catch' : fielded?.jumping ? 'Leaping catch' : '';
     const sacrifice = outsBefore + outs.length < 3 && state.events.some((event) => event.kind === 'score') && airOut(hit) === 'Fly out';
     lines.push(`${how ? `${how}! ` : ''}${sacrifice ? 'Sacrifice fly' : airOut(hit)} to ${name(fielded?.fielder)}`);
+  } else if (batterOut?.lane && !stretched) {
+    lines.push('Batter out of the baseline');
   } else if (batterOut && !stretched) {
     const holder = state.events.filter((event) => event.kind === 'catch' && event.at <= batterOut.at).pop();
     const by = fielded?.fielder === holder?.fielder ? `to ${name(fielded?.fielder)}, unassisted` : `${name(fielded?.fielder)} to ${name(holder?.fielder)}`;

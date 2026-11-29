@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { BASE_PATH } from '../field.js';
-import { BAG_REACH, bagPoint } from './diamond.js';
+import { BAG_REACH, bagPoint, toBag } from './diamond.js';
 import type { FielderState } from './FielderState.js';
 import { THROW_RELEASE } from './FieldingPlay.js';
 import type { PlayState } from './PlayState.js';
@@ -40,7 +39,7 @@ export function chooseThrow(play: PlayState, self: FielderState): ThrowIntent | 
     }
     const receiver = play.fielders.find((fielder) => fielder.id !== self.id && fielder.position.distanceTo(bag) <= BAG_REACH);
     if (!receiver) continue;
-    const runnerTime = Math.abs(base * BASE_PATH - runner.along) / runner.speed;
+    const runnerTime = toBag(runner, base) / runner.speed;
     const distance = Math.hypot(receiver.position.x - self.position.x, receiver.position.z - self.position.z);
     const throwTime = THROW_RELEASE + distance / (throwSpeed(ACCURATE_POWER, self.stats.strength) * CARRY);
     if (throwTime >= runnerTime) continue;

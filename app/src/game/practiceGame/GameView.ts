@@ -51,6 +51,8 @@ export class GameView {
   player: BaseRunner | null = null;
   /** Kept out of sight while the player bats, so the catcher does not block their view of the pitch. */
   catcherHidden = false;
+  /** Lays a bat by the plate when no bot is batting; off where the player's own bat lies there instead. */
+  spareBat = true;
 
   constructor() {
     this.ball = createBall();
@@ -110,6 +112,7 @@ export class GameView {
       if (runner) this.drawRunner(avatar, runner, dt);
       else this.pose(avatar, bagPoint(base, this.at), Math.atan2(-this.at.x, -this.at.z), dt);
     }
+    this.bat.visible = !!batter || this.spareBat;
     if (batter) {
       if (this.bat.parent !== batter.grip) batter.grip.add(this.bat);
       this.bat.position.set(0, 0, 0);
@@ -152,7 +155,7 @@ export class GameView {
   }
 
   private drawRunner(avatar: Avatar, runner: RunnerState, dt: number) {
-    alongBases(runner.along, this.at);
+    this.at.copy(runner.position);
     alongBases(runner.along + (runner.goal >= runner.along ? 0.5 : -0.5), this.ahead);
     const moving = Math.abs(runner.goal - runner.along) > 1e-3 && !runner.out;
     const heading = moving ? Math.atan2(this.ahead.x - this.at.x, this.ahead.z - this.at.z) : Math.atan2(-this.at.x, -this.at.z);
