@@ -12,4 +12,6 @@ export interface GameModeRules {
   sandboxSettings: boolean;
   /** The automatic day and night cycle can be switched off; otherwise the clock always runs. */
   canStopClock: boolean;
+  /** The next ballpark tier can be bought only once the team has won the current tier's championship. */
+  upgradeNeedsChampionship: boolean;
 }

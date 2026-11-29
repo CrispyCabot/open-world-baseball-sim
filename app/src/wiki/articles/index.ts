@@ -24,8 +24,10 @@ import { pitchingArticle } from './pitching.js';
 import { pizzaArticle } from './pizza.js';
 import { practiceGameArticle } from './practiceGame.js';
 import { savingArticle } from './saving.js';
+import { seasonsArticle } from './seasons.js';
 import { statsArticle } from './stats.js';
 import { storesArticle } from './stores.js';
+import { teamArticle } from './team.js';
 
 /** Every article in the order the topic list shows them; a new mechanic gets an article here. */
 const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
@@ -48,6 +50,8 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   barbershopArticle,
   ballparkArticle,
   managementArticle,
+  teamArticle,
+  seasonsArticle,
   concessionsArticle,
   battingArticle,
   fieldingArticle,

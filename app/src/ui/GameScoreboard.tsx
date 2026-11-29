@@ -18,14 +18,14 @@ function Row({ team }: { team: TeamLine }) {
 export function GameScoreboard({ hud }: GameScoreboardProps) {
   const half = `${hud.top ? 'Top' : 'Bot'} ${hud.inning}`;
   return (
-    <div className="pitching__board scoreboard">
+    <div className={`pitching__board scoreboard${hud.away.innings.length > 3 ? ' scoreboard--long' : ''}`}>
       <table className="scoreboard__line">
         <thead>
           <tr>
             <th scope="col" aria-label="Team" />
             {hud.away.innings.map((_, index) => (
               <th scope="col" key={index}>
-                {index + 1}
+                {hud.firstInning + index}
               </th>
             ))}
             <th scope="col">R</th>

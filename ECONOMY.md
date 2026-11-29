@@ -8,11 +8,13 @@ Prices live in `packages/shared/src/economy.ts` (stores in `storeEconomics.ts` a
 | Starting money, Standard | $15,000 | What a new Standard game begins with |
 | Super car | $400,000 in Standard, free in Sandbox | Sold only at the car dealership's main display; it waits in the bay to drive out. Sandbox also parks it east of the ballpark entrance, and the dealership hands it over again, repaired, for free |
 | Practice time | $50 | 10 more minutes, bought at the board with Purchase practice time, usable by any practice; purchases stack |
-| Buy the ballpark | $250,000 | You own the field and every practice is free from then on |
+| Buy the ballpark | $250,000 | You own the field and its team, and every practice is free from then on |
 
 Once the ballpark is owned, the board's Ballpark Management screen sells the
 upgrades below. Tiers go in order, each one after the last. The plots are
 bought on foot at their signs and must be owned before the tier that needs them.
+In Standard a tier also waits until your team has won the current tier's
+championship (see Team and seasons below); Sandbox buys tiers freely.
 
 | Ballpark tier | Cost | Needs |
 | --- | --- | --- |
@@ -71,6 +73,45 @@ to the job) in about three hours, and the bat and glove stores after that.
 Practice time is one clock shared by batting, ground ball and fly ball
 practice: buy it once at the board, then start or switch practices until it
 runs out. Owning the ballpark makes every practice free.
+
+## Team and seasons
+
+The ballpark comes with a team of nine level 1 players. The Team tab of
+Ballpark Management (or the executive offices' desk) recruits and trains them.
+Prices live in `RECRUIT_PRICES`, `TRAINING_PRICES`, `SEASON_WIN_PRIZES` and
+`CHAMPIONSHIP_PRIZES` in `packages/shared/src/economy.ts`.
+
+| Level | Recruit a player at this level | Train from this level to the next |
+| --- | --- | --- |
+| 1 | $400 | $300 |
+| 2 | $1,000 | $600 |
+| 3 | $2,000 | $1,000 |
+| 4 | $3,500 | $1,500 |
+| 5 | $5,500 | $2,200 |
+| 6 | $8,000 | $3,000 |
+| 7 | $11,000 | $4,000 |
+| 8 | $15,000 | $5,200 |
+| 9 | $20,000 | $6,500 |
+| 10 | $27,000 | Top level |
+
+A recruit replaces the player at that position, at the same level or higher.
+Training one player from level 1 to 10 costs $24,300 in all, so a full level 10
+team trained up costs $218,700; recruiting nine level 10 players costs $243,000.
+
+Starting a season is free. Each season game you win pays the tier's win prize,
+and winning the playoff pays the championship prize on top.
+
+| Tier | Each win | Championship |
+| --- | --- | --- |
+| Sandlot | $500 | $5,000 |
+| High School | $1,000 | $10,000 |
+| College | $2,000 | $20,000 |
+| Minor Leagues | $4,000 | $35,000 |
+| Major Leagues | $7,000 | $60,000 |
+| Space Leagues | $12,000 | $100,000 |
+
+A perfect season (six wins and the playoff) pays $8,500 at the Sandlot and
+$184,000 in the Space Leagues.
 
 ## Stores
 

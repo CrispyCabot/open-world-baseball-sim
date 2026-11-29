@@ -552,8 +552,11 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
     practice, 3 ground ball practice, 4 fly ball practice and 5 pitching
     practice (each starts or stops that practice, stopping any other, and is
     disabled while there is no time), 6 Difficulty, 7 buy the ballpark (until
-    owned), 8 Play a practice game (End practice game while one is on; see
-    Practice game) and, once owned, 9 Ballpark Management (see below). The Difficulty
+    owned; once owned, 7 is the next season game, opening the `season` screen
+    with the same position keys and Play entire game toggle as the game
+    screen), 8 Play a practice game (End practice game while one is on, End
+    season game during one, which simulates the rest; see Practice game) and,
+    once owned, 9 Ballpark Management (see below). The Difficulty
     screen keeps the board open: 1 Batting, 2 Ground balls, 3 Fly balls and 4
     Pitching pick which practice the steps change (the picked one is
     `BoardOption.selected`, drawn gold) and show each one's level of 100; 5 to
@@ -1107,6 +1110,25 @@ Nothing of it is saved, and it pays nothing.
   puts the game on hold: Use away from the board goes back, and End practice
   game at the board ends it. The end shows the final score (`ruling` FINAL)
   until Use or the board.
+- Season games (see Team and seasons) are the same `PracticeGame` started with
+  a `SeasonGameSetup`: two `GameLineup`s (a `LineupPlayer` per position:
+  `stats`, `range`, `batting`, `power`, `pitching`), the `GameScore`'s
+  `scheduled` innings and `lastInning` (extra innings), a title and `finish`.
+  `GameScore(scheduled, lastInning)` defaults to the practice game's three and
+  no extras. With lineups, `setUpPlay` gives every bot fielder its stats and
+  `range` (`FielderState.range`, scaling `Defence.chasePace` and dividing
+  `chaseReact`) and every bot runner its Speed; bot batters bat at their
+  `batting` with `BatterBot.strength` = `power`, and bot pitchers plan at
+  their `pitching`. The player still plays their position with their own
+  stats. `stop()` or `end()` on a season game hands the score to `finish`,
+  which simulates the rest. The HUD shows the last `SHOWN_INNINGS` (7)
+  innings from `firstInning`, and `paintGameScoreboard` has a long layout for
+  more than three.
+- `GameSim.ts` `simulateGame(score, lineups)` is a generator that plays a whole
+  game with bots only, yielding after every pitch; `simulate.ts` `playOut` is
+  `simulateHit` as a generator yielding every 20 play steps, and
+  `judgePitch.ts` calls a pitch not swung at or missed. `Defence` caches each
+  ball's in-play test per step (`inPlayAt`), which was half the cost of a play.
 - `PracticeGame.group` sits at `HOME` like every practice's group, so
   everything under it (`GameView`, the `PlayerAtBat` overlay, the mound's
   `TargetView`) is in field space. The player's at-bats run through the same
@@ -1164,6 +1186,12 @@ Nothing of it is saved, and it pays nothing.
   mode `managing` and shows `ui/ManagementPanel.tsx` from
   `Game.management()` (`ManagementView`). Buttons call `Game.manage(action)`
   (`ManagementAction`), which returns the note to show. Close or Esc returns to play.
+  The panel has a Ballpark tab and, once owned, a Team tab (`TeamPanel.tsx`,
+  `ManagementView.team`, `{ kind: 'team' }` actions routed to `Team.act`);
+  `BallparkHud.manageTab` picks the tab it opens on. In Standard
+  (`upgradeNeedsChampionship`) the next tier's `reason` is the current tier's
+  championship until `Team.hasChampionship` (passed in as `champion`), before
+  the plot and sell-first reasons.
 - `BallparkManagement.ts` owns the state and rebuilds the park on every
   change: it calls `setFieldShape` with the tier's `shape` (an exported
   `let` in `field.ts`, so `flight.ts` and fielding read the new fence and
@@ -1285,10 +1313,11 @@ Nothing of it is saved, and it pays nothing.
   end net and a batting station. `buildWeightRoom` and `buildBattingCages`
   return their `TrainingSpot`s, which `BallparkManagement.training` collects
   on every rebuild.
-- The executive offices hold one blank room you can walk into (a door gap,
-  walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
-  (staff, contracts and the like) go inside it; the prompt shown while
-  standing in `officeRoom.floor` is where to hook them in.
+- The executive offices hold one room you can walk into (a door gap,
+  walls, floor, ceiling and a light; `OfficeRoom`). Standing in
+  `officeRoom.floor` prompts E to run the team, which calls
+  `Ballpark.openManagement('team')` (the Team tab; `team.open(true)` marks the
+  visit as from the office). Future office mechanics go there too.
 - The bullpen (`bullpen.ts`, `buildBullpen`) is a 3.6 m wide walled lane past
   the outfield fence, out of the field of play: a regulation 60.5 ft mound and
   plate whatever the infield scale (`training/bullpenLayout.ts`), a backstop
@@ -1300,6 +1329,60 @@ Nothing of it is saved, and it pays nothing.
   dresses it: chain-link and a plank bench (High School, with a painted sign),
   padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
   sign (Major) and glass with glow rings and a hologram sign (Space).
+
+## Team and seasons (`app/src/game/team/`, `packages/shared/src/team.ts`)
+
+Buying the ballpark buys the team. `Team` (one per `Game`, built before the
+stadium) holds the roster, the season, championships won and the seasons
+count, saved as `Snapshot.team` (`teamStateSchema`). `Team.ensure` gives an
+owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
+
+- Players (`TeamPlayer`): name, position (`ROSTER_POSITIONS`, the practice
+  game's fielder ids), level 1 to 10 and five ratings 1 to 100
+  (`TEAM_RATINGS`: batting, fielding, arm, speed, pitching). `makePlayer`
+  rolls each rating within `RATING_SPREAD` (8) of `levelRating(level)` (5,
+  15, ... 95); `trained` adds a level and the gap between averages (10) to
+  every rating. Recruit replaces the player at a position at that level or
+  higher (`RECRUIT_PRICES`), Train is one level (`TRAINING_PRICES`).
+- `lineup.ts` `lineupPlayer` is the one map from ratings to engine knobs,
+  straight lines over 1 to 100: Strength 8 + 0.5 arm, Speed 12 + 0.3 speed,
+  `range` 0.55 + 0.006 fielding, batting difficulty 30 + 0.7 batting, power
+  20 + 0.3 batting, pitching level 1 + 0.9 pitching. It was tuned with whole
+  simulated seasons in node: equal teams score about 1.5 to 5 runs a game
+  from level 1 to 10, and a team a level better wins about two in three.
+- `season.ts`: `newSeason(tier, mine)` makes three `botRoster`s at
+  `OPPONENT_LEVELS[tier]` (each player within a level, names from `names.ts`
+  per tier) and a double round robin, `ROUNDS` twice: six games each, your
+  team (index `MY_TEAM`, 0) always home since every game is at your park, bot
+  pairs swapping home the second time. The user asked for "each team twice
+  (8 games total)"; with four teams that is six per team, so six it is.
+  `standings` sorts by win share, then run differential, then `coin` (a
+  shuffle made at the start). `seedPlayoff` pairs the top two after the last
+  regular game, your team home when in it. Games are `SEASON_INNINGS` (7)
+  with extras to `SEASON_LAST_INNING` (10, a tie after); the playoff runs to
+  20 and then the coin decides.
+- `Team.update(budget)` runs every frame (also while paused): it queues the
+  bots' games up to your next one, seeds the playoff, and steps
+  `SimRunner`, which drains `simulateGame` generators for at most the
+  budget (`PLAYING_SIM_MS` 2.5 ms on foot, `PAUSED_SIM_MS` 10 ms behind a
+  menu). A simulated game takes about half a second of compute in all.
+- Fans and concessions: `Game` calls `setGameOn('season', 'season')` while
+  the ballpark HUD shows a season game (`Ballpark.seasonGame`) and
+  `setGameOn('practice', ...)` only for a practice game, so the stands fill to
+  the season share.
+- Your game: Play on the Team tab queues it (`Team.queued`) and
+  `Game.startQueuedGame` starts it once the player is on foot inside the
+  park (`Ballpark.inPark`: past the backstop, on the ground, inside the
+  fence); board option 7 starts it at once. `Team.begin` builds the
+  `SeasonGameSetup`; its `finish` records the result or simulates the rest
+  first. Simulate on the Team tab runs it without you. `record` pays
+  `SEASON_WIN_PRIZES[tier]` per win, `CHAMPIONSHIP_PRIZES[tier]` for the
+  title, and announces each result. A game in progress is not saved: after a
+  load it is played again.
+- `Team.view()` (`TeamView`: roster rows, standings, schedule, the next game,
+  status and the Standard upgrade note) feeds `TeamPanel.tsx`; `App` polls
+  `game.management()` every `TEAM_REFRESH_MS` (300 ms) while the team is
+  busy so standings and the sim status update live.
 
 ## Concessions and the crowd (`app/src/game/ballpark/concessions/`, `ballpark/crowd/`)
 
@@ -1363,7 +1446,9 @@ Every game is Sandbox or Standard, picked on Home when a fresh game starts
 Features read the mode's rules, never the mode string: `gameModeRules(mode)`
 returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
 `canEditStats`, `specialCarsUnlocked`, `sandboxSettings` for the pause menu's
-Sandbox tab, `canStopClock` for switching off automatic day and night). A new rule goes on that interface.
+Sandbox tab, `canStopClock` for switching off automatic day and night,
+`upgradeNeedsChampionship` for gating ballpark tiers on the team's
+championship, Standard only). A new rule goes on that interface.
 
 - Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
   from sliders there, automatic day and night on or off, time speed, buy all plots), special
@@ -1719,7 +1804,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob`, `concessionStands` (spot, level, menu, cash, takings) and `appearance`.
+- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob`, `concessionStands` (spot, level, menu, cash, takings), `team` (name, each player's position and level, seasons started, championships, whether a season is on; null before the ballpark) and `appearance`.
 
 ## Homes (`app/src/game/homes/`)
 
@@ -1961,7 +2046,7 @@ same auth, validation and DynamoDB code as the game.
 | Tool | Route | Notes |
 |---|---|---|
 | `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job, crime (wanted stars, stolen items carried, gun, bail owed in jail) and the player's look |
+| `get_profile` | `GET /profiles/:id` | adds the city seed (null for the classic city), owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities, player stats, stores, bought cars, homes, the pizza job, the team and its championships, crime (wanted stars, stolen items carried, gun, bail owed in jail) and the player's look |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |

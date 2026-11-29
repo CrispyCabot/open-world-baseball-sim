@@ -62,6 +62,18 @@ sandlot to lattice and pylon towers with big lamp banks, catwalks and night
 light beams in the Major and Space Leagues, with a switch by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, executive offices you can walk into and, from
 High School, a bullpen past the outfield fence with a bot catcher.
+The ballpark comes with a team: nine level 1 players with batting, fielding,
+arm, speed and pitching ratings that the bots really play by. On Ballpark
+Management's Team tab (or at the executive offices' desk) you recruit new
+players at higher levels, pay to train the ones you have, and start a season:
+your team and three bot teams, each meeting the others twice (six games each),
+then one playoff between the two best records (run differential, then a coin,
+breaks ties). Season games are seven innings with extra innings; play them at
+the position of your choice, with the same Play entire game switch as the
+practice game, or simulate them. Wins and championships pay prizes, bot teams
+get stronger with every tier up to the Space Leagues championship, and in
+Standard each tier's championship must be won before the ballpark can be
+upgraded (Sandbox buys tiers freely).
 The food stands in the Major and Space Leagues parks are concession stands you
 run: walk up to a counter to set prices, add menu items and upgrade the stand,
 and they sell on game time, mostly to the crowd. Fans fill the stands (one
@@ -169,8 +181,8 @@ that, the screen dims with "Click to resume" and a click anywhere picks it back 
 The pause menu's Wiki tab explains every mechanic: controls (with your own key
 bindings), game modes, money, saving, the city and its map, driving and
 crashes, crime and the police, day and night, homes, stores and owning them, the dealership, the mechanic,
-pizza delivery, the barbershop, the ballpark and every practice, and stats and
-training. Search it, or pick a topic from the list (a picker on phones). Its
+pizza delivery, the barbershop, the ballpark and every practice, your team and
+its seasons, and stats and training. Search it, or pick a topic from the list (a picker on phones). Its
 articles live in `app/src/wiki/articles/` and read their numbers from the
 game's own constants.
 

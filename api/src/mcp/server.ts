@@ -110,6 +110,15 @@ function describeProfile(p: Profile) {
       ownsGun: snapshot.crime?.gun ?? false,
       inJailWithBail: snapshot.crime?.jail ? formatMoney(snapshot.crime.jail.bail) : null,
     },
+    team: snapshot.team
+      ? {
+          name: snapshot.team.roster.name,
+          players: snapshot.team.roster.players.map((player) => ({ name: player.name, position: player.position, level: player.level })),
+          seasonsStarted: snapshot.team.seasons,
+          championships: snapshot.team.championships.map((tier) => TIER_NAMES[tier]),
+          seasonInProgress: snapshot.team.season !== null && snapshot.team.season.champion === null,
+        }
+      : null,
     appearance: snapshot.appearance ?? null,
   };
 }
