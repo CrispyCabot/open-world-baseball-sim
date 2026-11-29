@@ -1976,8 +1976,12 @@ owned ballpark with no team (an old save, or the purchase) `starterRoster()`.
   the UI.
 - Booking: `Team.update` also runs `book()`, which drops season bookings of
   an old season or of a played game and books your next game
-  (`schedule.slotFrom(SCHEDULE.seasonLead)`) when none is; so old saves
-  mid-season get booked on load. `NextGameView.when` and `due` (open from its
+  (`schedule.seasonStart(seasons, key, first)`, `first` while none of your
+  games this season has a result) when none is; so old saves mid-season get
+  booked on load, and a booking an old save made under the old two-a-day rule
+  stays as it is. `record` calls `schedule.seasonPlayed(booking)` before
+  removing it, and `missed(slot)` calls it too since `takeMissed` has already
+  dropped the booking. `NextGameView.when` and `due` (open from its
   start), `Team.bookedSlot`. Play, Simulate, `begin` and board option 7 all
   refuse a game that is not due, and the Team tab disables its buttons with
   the start time. `Team.missed(slot)` simulates a game the schedule says was
@@ -2016,12 +2020,22 @@ schedule wiki article.
 - Save: `Snapshot.schedule` (`scheduleStateSchema`, prefaulted): `games`
   (`scheduledGameSchema`, a union of `scoutedGameSchema` with both rosters,
   pay and position, and `seasonSlotSchema` with the season `key` and the
-  team's season count), `nextId` and `nextScoutAt`. Starts are clock
-  `elapsed` game seconds. `Game.restore` restores it after the clock.
+  team's season count), `nextId`, `nextScoutAt` and `lastSeasonDay` (the
+  game day of the last season game's booking, null in older saves). Starts
+  are clock `elapsed` game seconds. `Game.restore` restores it after the clock.
 - `Schedule` (one per `Game`, built before `Team`): `slotFrom(lead, choices)`
   gives the first free start (`GAME_SLOTS.day`, plus `night` when
   `BallparkManagement.lit`) at least `lead` game hours away and `SCHEDULE.gap`
-  from every booking, or a random one of the first `choices`; `book`,
+  from every booking, or a random one of the first `choices` (scouted games);
+  `seasonStart(season, key, first)` books season games one a day at most:
+  from the day after `lastSeasonDay` (unknown: today for a season's first
+  game, else tomorrow), plus a rest day when the seeded roll
+  (`createRandom(hashString('season-<season>-<key>'))`) is under
+  `SCHEDULE.restChance` and it is not the season's first game, no earlier than
+  `seasonLead` hours from now, at `SEASON_HOURS.day` (16) unlit, else `night`
+  (19) or, on a `dayGameChance` roll, `dayGame` (13), falling back to the
+  nearest free hour that day (`gap` from every booking) and then the next
+  day; `book`,
   `remove`, `removeWhere`, `isOpen` (from its start), `settle` (a game just
   ended) and `takeMissed(gameOn)`: nothing while a game is on, else every game
   past `max(start, settledAt) + SCHEDULE.window`, where `settledAt` is the
