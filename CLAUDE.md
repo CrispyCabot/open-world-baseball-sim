@@ -38,14 +38,18 @@ and runs three modes: `home` (Play or Continue, New game, both of which open
 the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
+Save, Home, the Automatic day and night switch (`ui/DayNightSetting.tsx`)
+and, when signed in, Sign out, which autosaves first; Profiles;
 Controls; Stats, every player stat as a read-only bar with its note; and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
-`menu__section` per setting, the first being a slider per stat). Add a
+`menu__section` per setting: a slider per stat, then the Time accelerator,
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`). Add a
 Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
-and practice clock chips, a vehicle health chip while driving (a bar that goes
+and practice clock chips, the game time chip (`ui/GameClockChip.tsx`, a 12-hour
+time with an SVG sun or moon and the time scale when above 1x; it listens to
+`Game.clock` and rerenders itself at most ten times a second, never `App`), a vehicle health chip while driving (a bar that goes
 green, gold, then red and pulses on fire), the interaction prompt (with the bound use key), the
 board's options from `BallparkHud.options`, board notices, and swaps in
 `TouchControls` on coarse-pointer devices (with a Pause chip). `App.css` holds
@@ -122,8 +126,43 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   with SwiftShader, saves the download to `app/src/assets/city-overview.webp`
   (`--out`, `--width`, `--height`, `--quality`, default 0.82) and warns over
   600 KB. Re-run it and commit the image whenever the city's look changes.
-- `game/sky.ts` (sky dome, `DAY`, `NIGHT`, `SUN_OFFSET`) and `game/dispose.ts`
-  (`disposeTree`) are shared by `Game` and the capture.
+- `game/sky.ts` (sky dome, the `DAY`, `TWILIGHT` and `NIGHT` moods, each a
+  `SkyMood`, and `SUN_OFFSET`) and `game/dispose.ts` (`disposeTree`) are
+  shared by `Game` and the capture, which uses `DAY` only.
+
+## Day and night (`app/src/game/time/`, `game/Daylight.ts`)
+
+- `GameClock` (`Game.clock`) is the one game clock: `secondsOfDay`, `day`,
+  `elapsed` (game seconds across days), `automatic` and `scale` (1x to 100x,
+  `MIN_TIME_SCALE`, `MAX_TIME_SCALE`). A game day takes `REAL_SECONDS_PER_DAY`
+  (24 real minutes at 1x, so a game hour is a real minute). `Game.step` calls
+  `advance(dt)` only while unpaused; it returns the game seconds that passed
+  (0 while `automatic` is off) and calls every `listen` listener
+  (`ClockListener`, given that game dt). The scale speeds the clock only:
+  physics, practice time and play time stay real time. Mechanics that run on
+  game time should listen here or read `elapsed`.
+- Times: `SUNRISE` 6:00, `SUNSET` 18:00, `DAYBREAK` 6:30 and `NIGHTFALL` 19:00
+  (where the Day and Night toggle jumps with `jumpTo`, which only moves
+  forward, into the next day if needed), `START_TIME` 8:00 for a new game.
+  `Game.setNight` is the toggle (N, the Day or Night chip); with automatic on
+  the cycle carries on from there, with it off the time stays put.
+- `time/sun.ts`: `sunDirection` rises in the east (+x), peaks about 60 degrees
+  up towards +z at noon and sets in the west; the moon is always opposite.
+  `darkness(height)` runs 0 to 1 as the sun goes from 0.05 to -0.15.
+- `Daylight` owns the sky dome, hemisphere light, sun light and fog. It
+  recolours only when the time changed, blending `NIGHT`, `TWILIGHT` and
+  `DAY` by the sun's height into colours made once (no per-frame
+  allocation). The sky shader draws the gradient, a haze round the sun (the
+  mood's `glow`), the sun disc and the moon disc. The directional light
+  follows the sun by day and the moon by night (never flatter than 0.15 up,
+  intensity 0 at the swap), and `city.setDarkness` (windows, street lamps,
+  vehicle head and tail lights) and `crashes.setDarkness` (smoke shading) fade
+  with `darkness` in 0.01 steps. `Daylight.night` (darkness at least 0.5) is
+  `Game.night`, `GameStatus.night` and the toggle's label.
+- The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
+  `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
+  was set and `START_TIME` otherwise). `night` is still written. The time
+  scale is not saved; it starts at 1x.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
   `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID`; without all three
@@ -152,7 +191,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   the bat, the difficulty of each practice (`difficulty` for batting,
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
-  facilities, lights on), night, minimap, `playerStats` (Strength, Contact,
+  facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
   Speed, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
@@ -899,7 +938,13 @@ through the fielding controllers, so either can later be a bot or the player.
   shader's light count never changes; `applyLights` aims them from the two
   nearest and two farthest towers. Lamp heads use an emissive material and
   additive halo sprites so lights read as on in daylight. The switch box is
-  just past the backstop on the first base side (`LIGHTS_SWITCH`). The
+  just past the backstop on the first base side (`LIGHTS_SWITCH`). The Auto
+  lights facility (`autoLights`, which needs `lights` by `FACILITY_NEEDS` and
+  builds nothing) makes `BallparkManagement.setDark`, called every frame with
+  `Daylight.night`, switch the lights on as night falls and off as day breaks,
+  only on the change, so the switch box still works in between; buying it
+  matches the lights to the hour at once. The management screen says when it
+  is on. The
   offices' ceiling light is a fifth light that is always there (intensity 0
   without offices).
 - Plots (`game/plots/`): `PLOT_SPECS` puts a sign at the edge of each

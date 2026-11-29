@@ -2,6 +2,7 @@ import {
   FACILITIES,
   FACILITY_MIN_TIER,
   FACILITY_NAMES,
+  FACILITY_NEEDS,
   FACILITY_PRICES,
   PLOT_NAMES,
   PLOT_PRICES,
@@ -69,6 +70,8 @@ export class BallparkManagement {
   private readonly plots = new Set<Plot>();
   private readonly facilities = new Set<Facility>();
   private lightsOn = false;
+  /** Whether it was dark last frame, null until the first frame, so auto lights act only as dusk or dawn passes. */
+  private dark: boolean | null = null;
   private readonly grown = new Set<StadiumTier>();
   private readonly markers = new PlotMarkers();
   private readonly spots: THREE.SpotLight[] = [];
@@ -130,9 +133,7 @@ export class BallparkManagement {
     if (this.rig && Math.hypot(at.x - LIGHTS_SWITCH.x, at.z - LIGHTS_SWITCH.z) < SWITCH_REACH) {
       step.prompt = `E  Turn the lights ${this.lightsOn ? 'off' : 'on'}`;
       if (interact) {
-        this.lightsOn = !this.lightsOn;
-        this.applyLights();
-        this.ballpark.announce(this.lightsOn ? 'Lights on' : 'Lights off');
+        this.switchLights(!this.lightsOn);
         step.used = true;
       }
       return step;
@@ -165,6 +166,21 @@ export class BallparkManagement {
     return step;
   }
 
+  /** With auto lights, turns the lights on as night falls and off as day breaks; the switch still works in between. */
+  setDark(dark: boolean) {
+    const was = this.dark;
+    this.dark = dark;
+    if (was === null || was === dark || !this.facilities.has('autoLights')) return;
+    this.switchLights(dark, dark ? 'Ballpark lights on for the night' : 'Ballpark lights off for the day');
+  }
+
+  private switchLights(on: boolean, note = on ? 'Lights on' : 'Lights off') {
+    if (this.lightsOn === on) return;
+    this.lightsOn = on;
+    this.applyLights();
+    if (this.rig) this.ballpark.announce(note);
+  }
+
   view(): ManagementView {
     const current = tierIndex(this.tier);
     const money = this.economy.money;
@@ -191,10 +207,27 @@ export class BallparkManagement {
     const facilities = FACILITIES.map((id): FacilityRow => {
       const owned = this.facilities.has(id);
       const allowed = facilityAllowed(id, this.tier);
-      const reason = owned ? '' : !allowed ? `Needs the ${TIER_NAMES[FACILITY_MIN_TIER[id]]} park` : money < FACILITY_PRICES[id] ? 'Not enough money' : '';
+      const needs = FACILITY_NEEDS[id];
+      const reason = owned
+        ? ''
+        : !allowed
+          ? `Needs the ${TIER_NAMES[FACILITY_MIN_TIER[id]]} park`
+          : needs && !this.facilities.has(needs)
+            ? `Build the ${FACILITY_NAMES[needs].toLowerCase()} first`
+            : money < FACILITY_PRICES[id]
+              ? 'Not enough money'
+              : '';
       return { id, name: FACILITY_NAMES[id], blurb: FACILITY_BLURBS[id], price: FACILITY_PRICES[id], owned, canBuy: !owned && reason === '', reason };
     });
-    return { money, tierName: TIER_NAMES[this.tier], tiers, facilities, lightsOwned: this.facilities.has('lights'), lightsOn: this.lightsOn };
+    return {
+      money,
+      tierName: TIER_NAMES[this.tier],
+      tiers,
+      facilities,
+      lightsOwned: this.facilities.has('lights'),
+      lightsOn: this.lightsOn,
+      autoLights: this.facilities.has('autoLights'),
+    };
   }
 
   /** Makes a purchase from the management screen and says how it went. */
@@ -214,6 +247,10 @@ export class BallparkManagement {
     if (!row || row.owned) return `${FACILITY_NAMES[facility]} already built`;
     if (!row.canBuy || !this.economy.spend(FACILITY_PRICES[facility])) return row.reason || 'Not enough money';
     this.facilities.add(facility);
+    if (facility === 'autoLights') {
+      this.switchLights(!!this.dark);
+      return `Auto lights fitted. The lights are ${this.lightsOn ? 'on' : 'off'} and now follow dusk and dawn`;
+    }
     this.rebuild();
     return facility === 'lights' ? 'Lights built. The switch box is just past the backstop on the first base side' : `${FACILITY_NAMES[facility]} built`;
   }
