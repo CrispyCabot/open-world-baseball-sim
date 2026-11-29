@@ -1,6 +1,6 @@
 import type { Area } from '../Area.js';
 import type { CityBuilding } from '../CityBuilding.js';
-import { BALLPARK_LOT, PARK_BLOCK, blockCenter, isCoreBlock } from '../layout.js';
+import { BALLPARK_LOT, DEALERSHIP_BLOCK, MECHANIC_BLOCK, PARK_BLOCK, blockCenter, isCoreBlock } from '../layout.js';
 import { PLOT_SPECS, TIER_EXPANSIONS } from '../plots/plots.js';
 import { createRandom } from '../random.js';
 import type { BuildingRecord } from './BuildingRecord.js';
@@ -20,6 +20,12 @@ const GARAGE_DEPTH = 13;
 const GYM_SIZE = { width: 9, depth: 14 };
 const CAGES_SIZE = { width: 8, depth: 16 };
 
+function inBlock(record: BuildingRecord, block: { i: number; j: number }): boolean {
+  return record.building.block.i === block.i && record.building.block.j === block.j;
+}
+
+const byArea = (a: BuildingRecord, b: BuildingRecord) => b.building.w * b.building.d - a.building.w * a.building.d;
+
 function overlaps(building: CityBuilding, area: Area): boolean {
   return building.x + building.w / 2 > area.x0 && building.x - building.w / 2 < area.x1 && building.z + building.d / 2 > area.z0 && building.z - building.d / 2 < area.z1;
 }
@@ -34,9 +40,9 @@ export function maxFloors(building: CityBuilding): number {
 }
 
 /**
- * Every city building with a stable id and a role. A seeded few become store buildings; the biggest core building
- * becomes the car dealership, the usable building nearest the spawn becomes Misters Pizza and the nearest one wide enough
- * for a car becomes the mechanic, its whole ground floor a garage; the nearest deep enough ones become the gym and the batting cages.
+ * Every city building with a stable id and a role. A seeded few become store buildings; the whole-block building in
+ * the dealership block becomes the car dealership, the usable building nearest the spawn becomes Misters Pizza and the
+ * big lot in the mechanic block becomes the mechanic, its whole ground floor a garage; the nearest deep enough ones become the gym and the batting cages.
  */
 export class BuildingRegistry {
   readonly all: BuildingRecord[];
@@ -61,7 +67,7 @@ export class BuildingRegistry {
       const frame = frameOf(record.building);
       return frame.width >= SHOWROOM_SIZE && frame.depth >= SHOWROOM_SIZE;
     });
-    const dealership = [...(showrooms.length ? showrooms : core)].sort((a, b) => b.building.w * b.building.d - a.building.w * a.building.d)[0];
+    const dealership = core.filter((record) => inBlock(record, DEALERSHIP_BLOCK)).sort(byArea)[0] ?? [...(showrooms.length ? showrooms : core)].sort(byArea)[0];
     if (dealership) {
       dealership.role = 'carStore';
       dealership.floors = 1;
@@ -78,8 +84,9 @@ export class BuildingRegistry {
         return record.role === 'plain' && frame.width >= GARAGE_WIDTH && frame.depth >= GARAGE_DEPTH;
       })
       .sort((a, b) => distance(a) - distance(b))[0];
-    const roomiest = core.filter((record) => record.role === 'plain').sort((a, b) => b.building.w * b.building.d - a.building.w * a.building.d)[0];
-    const mechanic = garage ?? roomiest;
+    const roomiest = core.filter((record) => record.role === 'plain').sort(byArea)[0];
+    const big = core.filter((record) => record.role === 'plain' && inBlock(record, MECHANIC_BLOCK)).sort(byArea)[0];
+    const mechanic = big ?? garage ?? roomiest;
     if (mechanic) mechanic.role = 'mechanic';
     for (const [role, size] of [['gym', GYM_SIZE], ['cages', CAGES_SIZE]] as const) {
       const fits = (record: BuildingRecord) => {

@@ -58,16 +58,16 @@ fastballs, a bat twice the size and a sprint two and a half times as fast. The
 mini games get harder as the stat they train rises, so the last few levels
 take real skill.
 Some city buildings can be walked into: each has 1 to as many floors as fit
-its height (an elevator by the lobby), corridors with plants and benches, and
-store fronts selling gloves, bats, groceries or jewelry off the wall, with
-new stock every so often. Buy a store with E at its counter to get its
+its height (an elevator at the back), and every floor is one whole store
+selling gloves, bats, groceries or jewelry off its walls, with new stock every
+so often. Buy a store with E at its counter to get its
 management screen: sell it back for everything you put in, upgrade it to a
 better look that earns more, restock it (a semi drives to the curb, unloads
 and drives off the map) and run a marketing campaign to sell faster; what is
 on the wall sells over time, even while the game is closed (up to 8 hours).
-A car dealership fills a whole building with cars to buy and drive straight
-out the door, with the super car spinning on a spotlit turntable by the door;
-a mechanic restores a damaged vehicle parked in its bay to full health and
+A car dealership fills a whole city block with 28 cars to buy and drive
+straight out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health and
 tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
 you take, with a bonus per pizza once you own the shop. Barbershops change

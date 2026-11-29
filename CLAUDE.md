@@ -229,6 +229,11 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   built first from their own seed in their original order, so their buildings
   never change when rings are added, then the outer blocks and the boundary
   wall and forest (one tree per 8 m of edge) from a second seed.
+  `BIG_LOTS` in `layout.ts` (the dealership block 4,0 as one building, the
+  mechanic block 3,0 as two half-depth ones) are built as even lots:
+  `buildBigLots` builds and takes down the usual buildings first so the shared
+  random stream, and every block after it, stays as it was, then builds the
+  big lots from their own seed.
   Each block's meshes, colliders, trees and lamps carry a `blockTag(i, j)`;
   `bake` returns the index ranges (`BakedRange`) per tag, and
   `City.clearArea(area, blocks)` collapses those ranges, hides the block's
@@ -1140,18 +1145,24 @@ Sandbox tab). A new rule goes on that interface.
   height, `role`, `floors`, `usable`, `seed`). `usable` is false for any
   building overlapping a buyable area, worked out at runtime from
   `PLOT_SPECS` and every `TIER_EXPANSIONS` area, so new plots are excluded
-  without edits. From the usable core blocks it picks the dealership (largest
-  building at least 14 m square, `carStore`, one tall floor), Misters Pizza and
-  the mechanic (nearest the park, the mechanic needing an 11 by 13 m
-  footprint), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
+  without edits. From the usable core blocks it picks the dealership (the
+  biggest building in `DEALERSHIP_BLOCK`, else the largest at least 14 m
+  square; `carStore`, one tall floor), Misters Pizza (nearest the park), the
+  mechanic (the biggest plain building in `MECHANIC_BLOCK`, else the nearest
+  11 by 13 m one), the gym (9 by 14 m) and batting cages (8 by 16 m), then marks plain buildings as `store` by chance (18% next to the
   park, 10% elsewhere in the core, 5% outside). Floors are random from 1 to
   `maxFloors` (height over `INTERIOR_FLOOR`, 4 m). Future homes add a role
   here and reuse the rest.
 - `buildings/frame.ts`: a `BuildingFrame` puts the door face on `s`, depth on
   `v`, the door at the origin and a heading that is a multiple of a quarter
-  turn. `planning.ts` (`planBuilding`) lays out each floor: lobby, corridor,
-  elevator, store fronts with their wall `SlotPlan`s (two rows, at most 24),
-  a ground-floor garage for the mechanic and showroom bays for cars.
+  turn. `planning.ts` (`planBuilding`) makes every floor one store filling the
+  whole room, the elevator at the back and wall `SlotPlan`s along both sides
+  and the back (two rows, up to 40; `roomSlots`). `legacyStore` replays the old
+  shop-per-cell picks so each floor keeps the id, kind and name of the store
+  the old layout put first, and `StoreLedger.restore` moves a saved store
+  whose front is gone to the one front of its kind (the singletons) or refunds
+  what was spent on it. The mechanic's garage and the dealership's showroom bays
+  (28 in the whole-block building) are planned here too.
   The mechanic's, gym's and cages' ground floors are one `hall` room
   (`planHall`). `cityPlan.ts` plans every enterable building and then makes sure each
   `SHOP_KINDS` kind has a front, swapping one in if the seed missed it, so
@@ -1166,9 +1177,9 @@ Sandbox tab). A new rule goes on that interface.
   boxes and panels in the frame, collects colliders and `bake`s, converting
   `interiorPaint`/`interiorGlow` materials into shared vertex-coloured finishes
   (`paintedFinish`, quantised roughness, metalness and glow), so a loaded floor
-  is 9 to 11 draw calls and builds in about 25 ms. `floorStructure.ts`
-  (floor, ceiling and its collider, slabs, front walls and doorways, the
-  elevator, lights, plants) is shared by every floor; `decor.ts`, `SignAtlas.ts`
+  is 6 to 10 draw calls and builds in about 25 ms. `floorStructure.ts`
+  (floor, ceiling and its collider, slabs, the elevator) is shared by every
+  floor; `decor.ts`, `SignAtlas.ts`
   and `stores/dressStore.ts`, `garage.ts`, `showroom.ts` dress them by tier.
   Interior meshes cast no shadows.
 - `packages/shared/src/stores.ts` holds the kinds, names, `STORE_ITEMS` and

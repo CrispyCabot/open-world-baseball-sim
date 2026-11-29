@@ -11,9 +11,7 @@ export interface FloorPlan {
   /** Where to stand to call the elevator. */
   call: { s: number; v: number };
   stores: StoreFrontPlan[];
-  /** Store-sized spaces left empty on this floor, with the side their front faces. */
-  blanks: { rect: LocalRect; facing: 1 | -1 }[];
-  /** Set when the whole floor is one room: the mechanic's garage, the gym or the batting cages. */
+  /** Set when the floor is a special room: the mechanic's garage, the gym or the batting cages. */
   hall: 'mechanic' | 'gym' | 'cages' | null;
   /** A floor that is one big garage (the mechanic's ground floor), with the bay a car drives into, facing the door. */
   garage: { s: number; v: number; heading: number } | null;
