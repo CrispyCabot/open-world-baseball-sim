@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { audio } from '../audio/audio.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { nextSwingId } from '../batting/swingId.js';
 import { difficultyLabel, trainingKnob, type TrainingKnob } from './difficulty.js';
@@ -105,7 +104,6 @@ export class CageSwing implements MiniGame {
     if (press && this.swungAt === null) {
       this.swungAt = this.clock;
       this.decide(Math.abs(t - this.travel));
-      this.hear(Math.max(0, this.travel - t));
       this.snap(t - this.travel);
     }
     if (!this.resolved && t > this.travel + LATE) this.decide(Infinity);
@@ -124,14 +122,6 @@ export class CageSwing implements MiniGame {
     this.total += quality;
     this.feedback =
       this.swungAt === null ? 'Taken' : quality > 0.75 ? 'Barrelled!' : quality > 0.4 ? 'Solid contact' : quality > 0.1 ? 'Foul tip' : 'Swing and a miss';
-  }
-
-  /** The swing now and, as the ball gets there, the bat meeting it by how well it was barrelled. */
-  private hear(arrives: number) {
-    audio.play('baseball.swing');
-    const quality = this.quality ?? 0;
-    const sound = quality > 0.75 ? 'baseball.bat.barrel' : quality > 0.4 ? 'baseball.bat.crack' : quality > 0.1 ? 'baseball.bat.tip' : null;
-    if (sound) audio.play(sound, { delay: arrives + 0.02, volume: 0.8 });
   }
 
   private snap(timing: number) {
