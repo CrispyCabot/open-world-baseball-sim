@@ -8,9 +8,9 @@ export const PLAYER_TEAM = 1;
 export type PitchResult = 'ball' | 'strike' | 'foul' | 'hitByPitch';
 
 /**
- * The state of a practice game: inning, count, outs, who is on base and the line score. Three innings and no
- * extras, so a game level after the bottom of the third ends tied; the home team skips the bottom of the third when
- * it leads, and wins as soon as it goes ahead there.
+ * The state of a game: inning, count, outs, who is on base and the line score. A game level after the last inning
+ * goes on into extra innings up to `lastInning`, then ends tied; the home team skips the bottom of the last inning
+ * when it leads, and wins as soon as it goes ahead there.
  */
 export class GameScore {
   inning = 1;
@@ -25,6 +25,11 @@ export class GameScore {
   /** Each team's next slot in its batting order. */
   readonly up = [0, 0];
   over = false;
+
+  constructor(
+    readonly scheduled = INNINGS,
+    readonly lastInning = scheduled,
+  ) {}
 
   get batting(): number {
     return this.top ? 0 : 1;
@@ -106,7 +111,7 @@ export class GameScore {
     this.runs[team] = (this.runs[team] ?? 0) + runs;
     const line = this.innings[team];
     if (line) line[this.inning - 1] = (line[this.inning - 1] ?? 0) + runs;
-    if (!this.top && this.inning >= INNINGS && (this.runs[1] ?? 0) > (this.runs[0] ?? 0)) this.over = true;
+    if (!this.top && this.inning >= this.scheduled && (this.runs[1] ?? 0) > (this.runs[0] ?? 0)) this.over = true;
   }
 
   private nextBatter() {
@@ -124,7 +129,7 @@ export class GameScore {
     this.strikes = 0;
     this.bases.fill(null);
     if (this.top) {
-      if (this.inning >= INNINGS && (this.runs[1] ?? 0) > (this.runs[0] ?? 0)) {
+      if (this.inning >= this.scheduled && (this.runs[1] ?? 0) > (this.runs[0] ?? 0)) {
         this.over = true;
         return;
       }
@@ -132,7 +137,7 @@ export class GameScore {
       this.innings[1]?.push(0);
       return;
     }
-    if (this.inning >= INNINGS) {
+    if (this.inning >= this.lastInning || (this.inning >= this.scheduled && this.runs[0] !== this.runs[1])) {
       this.over = true;
       return;
     }

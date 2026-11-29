@@ -17,15 +17,17 @@ const RULES: Record<GameMode, GameModeRules> = {
     specialCarsUnlocked: true,
     sandboxSettings: true,
     canStopClock: true,
+    upgradeNeedsChampionship: false,
   },
   standard: {
     name: 'Standard',
-    blurb: `Start with ${formatMoney(STANDARD_STARTING_MONEY)} and earn the rest, raise your stats by training, and buy the super car to drive it.`,
+    blurb: `Start with ${formatMoney(STANDARD_STARTING_MONEY)} and earn the rest, raise your stats by training, win each ballpark's championship before upgrading it, and buy the super car to drive it.`,
     startingMoney: STANDARD_STARTING_MONEY,
     canEditStats: false,
     specialCarsUnlocked: false,
     sandboxSettings: false,
     canStopClock: false,
+    upgradeNeedsChampionship: true,
   },
 };
 

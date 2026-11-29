@@ -1,4 +1,4 @@
-import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, type PlayerStats } from '@owbs/shared';
+import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, DEFAULT_STAT, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../Avatar.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
@@ -36,15 +36,18 @@ import type { BaseRunner } from './BaseRunner.js';
 import { Defence } from './Defence.js';
 import type { GamePosition } from './GamePosition.js';
 import { GameScore, PLAYER_TEAM, type PitchResult } from './GameScore.js';
+import { batterOf } from './GameSim.js';
 import { GameView } from './GameView.js';
 import { BATTING_ORDER, POSITION_NAMES, SHORT_NAMES } from './lineup.js';
 import { MoundFielder } from './MoundFielder.js';
+import { judgePitch } from './judgePitch.js';
 import { readOutcome } from './outcome.js';
 import { PlayerRunner } from './PlayerRunner.js';
 import type { PlayOutcome } from './PlayOutcome.js';
 import type { PracticeGameHud } from './PracticeGameHud.js';
 import { runningPrompt } from './runningPrompt.js';
-import { castOf, playOver, setUpPlay, simulateHit } from './simulate.js';
+import type { SeasonGameSetup } from './SeasonGameSetup.js';
+import { castOf, playOver, setUpPlay, simulateHit, type Lineups } from './simulate.js';
 import { gameSpot, moundLift } from './spots.js';
 import type { TeamLine } from './TeamLine.js';
 
@@ -64,10 +67,11 @@ const AFTER_PITCH = 0.9;
 const SIM_PACE = 0.5;
 const MAX_PITCHES = 40;
 const MPH = 2.23694;
-const HIT_BY_PITCH_X = 0.62;
 const ORDINALS = ['1st', '2nd', '3rd', '4th'];
 /** Bot batters facing a bot pitcher hit at this level, so simulated innings have some offence. */
 const BOT_BATTING = 75;
+/** The scoreboards show this many innings at most, the latest ones in extra innings. */
+const SHOWN_INNINGS = 7;
 
 /** The orbit's yaw that looks from behind the player at `from` (field space) toward first base. */
 export function towardFirst(from: THREE.Vector3): number {
@@ -76,9 +80,10 @@ export function towardFirst(from: THREE.Vector3): number {
 }
 
 /**
- * Three innings at the ballpark: the player's team bats second with bots around them, against nine bots. Their own
- * at-bats, pitches and time on base are always played; the rest is played too with the entire game on, else simulated
- * until a ball in play would come to them, which is replayed for them to field. Every play waits for Use.
+ * A game at the ballpark: the player's team bats second with bots around them, against nine bots. Their own at-bats,
+ * pitches and time on base are always played; the rest is played too with the entire game on, else simulated until a
+ * ball in play would come to them, which is replayed for them to field. Every play waits for Use. A practice game is
+ * three innings of standard bots; a season game is two rated teams over seven, handed back to the season at the end.
  */
 export class PracticeGame {
   readonly group = new THREE.Group();
@@ -103,6 +108,7 @@ export class PracticeGame {
   private fielder: PlayerFielder | null = null;
   private readonly runner = new PlayerRunner();
   private score = new GameScore();
+  private season: SeasonGameSetup | null = null;
   private position: GamePosition = 'shortstop';
   private me: BaseRunner = { team: PLAYER_TEAM, slot: BATTING_ORDER.indexOf('shortstop') };
   private phase: Phase = 'off';
@@ -154,6 +160,15 @@ export class PracticeGame {
 
   get over(): boolean {
     return this.phase === 'over';
+  }
+
+  /** True while the game on is a season game. */
+  get seasonal(): boolean {
+    return this.season !== null;
+  }
+
+  private get lineups(): Lineups {
+    return this.season ? this.season.lineups : null;
   }
 
   private get contact(): boolean {
@@ -239,7 +254,8 @@ export class PracticeGame {
    * batLevel sets the bot pitchers and the player's bat; pitchLevel the bot batters and the player's pitching;
    * fieldLevel the catch circle round a fly's landing, as in fly ball practice.
    */
-  start(position: GamePosition, batLevel: number, pitchLevel: number, fieldLevel: number, bat: BatShape) {
+  start(position: GamePosition, batLevel: number, pitchLevel: number, fieldLevel: number, bat: BatShape, season: SeasonGameSetup | null = null) {
+    this.season = season;
     this.position = position;
     this.me = { team: PLAYER_TEAM, slot: BATTING_ORDER.indexOf(position) };
     this.view.player = this.me;
@@ -250,7 +266,7 @@ export class PracticeGame {
     this.pitcher.stats = this.stats;
     reshapeBat(this.playerBat, bat);
     this.atBat.setBat(bat);
-    this.score = new GameScore();
+    this.score = season ? new GameScore(season.scheduled, season.lastInning) : new GameScore();
     this.lastPlay = '';
     this.batterUp = '';
     this.queued = null;
@@ -258,16 +274,23 @@ export class PracticeGame {
     this.benched = false;
     this.view.setVisible(true);
     this.pitcher.reset(true);
-    this.say(`Play ball! You are playing ${POSITION_NAMES[position].toLowerCase()}${this.entire ? ', every pitch' : ''}`);
+    const playing = `You are playing ${POSITION_NAMES[position].toLowerCase()}${this.entire ? ', every pitch' : ''}`;
+    const [away, home] = season?.lineups ?? [];
+    this.say(season && away && home ? `${season.title}: ${away.name} at ${home.name}. Play ball! ${playing}` : `Play ball! ${playing}`);
     this.next();
   }
 
-  /** Ends the game where it stands and shows the final score. */
+  /** Ends the game where it stands and shows the final score; a season game is simulated to the end instead. */
   end() {
-    if (this.active && !this.over) this.finish();
+    if (this.season) this.stop();
+    else if (this.active && !this.over) this.finish();
   }
 
+  /** Leaves the game; a season game not yet over goes back to the season, which simulates the rest. */
   stop() {
+    const season = this.season;
+    this.season = null;
+    if (season && this.phase !== 'off') season.finish(this.score);
     this.phase = 'off';
     this.play = null;
     this.benched = false;
@@ -338,7 +361,7 @@ export class PracticeGame {
     mine?.reset();
     const controller = mine && this.role === 'pitcher' ? new MoundFielder(mine) : mine;
     const running = this.onTheBases ? this.runner : null;
-    this.play = setUpPlay(this.score, new Defence(controller ? this.position : null), { position: this.position, controller, stats: this.stats, runner: this.me, running });
+    this.play = setUpPlay(this.score, new Defence(controller ? this.position : null), { position: this.position, controller, stats: this.stats, runner: this.me, running }, this.lineups);
     this.cast = castOf(this.score);
     this.side = this.score.fielding;
     this.pitch = null;
@@ -355,18 +378,30 @@ export class PracticeGame {
     this.enter('ready');
   }
 
-  /** A new batter comes up not knowing the pitcher yet, and bats at the level of whoever pitches to them. */
+  /**
+   * A new batter comes up not knowing the pitcher yet. In a practice game they bat at the level of whoever pitches to
+   * them; in a season game, at their own Batting.
+   */
   private meetBatter() {
-    this.bots.difficulty = this.roleNow() === 'pitcher' ? this.pitchLevel : BOT_BATTING;
+    const lineup = this.lineups?.[this.score.batting];
+    const rated = lineup ? batterOf(lineup, this.score.batter.slot) : null;
+    this.bots.difficulty = rated ? rated.batting : this.roleNow() === 'pitcher' ? this.pitchLevel : BOT_BATTING;
+    this.bots.strength = rated ? rated.power : DEFAULT_STAT;
     const up = `${this.score.inning}${this.score.batting}${this.score.batter.slot}`;
     if (up === this.batterUp) return;
     this.batterUp = up;
     this.bots.meet();
   }
 
+  /** The level a bot pitcher throws at: the batting difficulty in a practice game, their own Pitching in a season game. */
+  private get botPitching(): number {
+    return this.lineups?.[this.score.fielding]?.players.pitcher.pitching ?? this.batLevel;
+  }
+
   private finish() {
     this.play = null;
     this.queued = null;
+    this.season?.finish(this.score);
     this.enter('over');
     const line = `Final: ${this.score.finalLine}`;
     this.lastPlay = line;
@@ -423,7 +458,7 @@ export class PracticeGame {
         const t = since / WINDUP_TIME;
         this.view.pitcherPose(Math.min(1, t));
         if (t >= RELEASE_AT) {
-          const plan = planPitch(this.batLevel);
+          const plan = planPitch(this.botPitching);
           this.throwPitch(this.queued?.pitch ?? pitchFromMound(plan.kind, plan.fastball, plan.target, plan.spin), (t - RELEASE_AT) * WINDUP_TIME);
         }
         break;
@@ -569,7 +604,7 @@ export class PracticeGame {
     this.hit = result;
     this.playAt.copy(ball);
     if (this.role === 'pitcher' && !this.entire) {
-      const sim = simulateHit(this.score, result, this.stats, this.me, 'pitcher');
+      const sim = simulateHit(this.score, result, this.stats, this.me, 'pitcher', this.lineups);
       if (!sim.involved) {
         this.settle(sim.outcome);
         return;
@@ -583,19 +618,9 @@ export class PracticeGame {
   private callPitch(pitch: Pitch, swung: boolean): { text: string; result: PitchResult; ended: 'none' | 'walk' | 'strikeout' } {
     const label = PITCH_MENU.find((entry) => entry.kind === pitch.kind)?.label.toLowerCase() ?? pitch.kind;
     const thrown = `${Math.round(pitch.speed * MPH)} mph ${label}`;
-    const { marker } = pitch;
-    let result: PitchResult = 'ball';
-    let text = `${pitch.inDirt ? 'Ball in the dirt' : 'Ball'}, ${thrown}`;
-    if (swung) {
-      result = 'strike';
-      text = `Swing and a miss, ${thrown}`;
-    } else if (marker.x > HIT_BY_PITCH_X && marker.y > 0.2 && marker.y < 1.75 && !pitch.inDirt) {
-      result = 'hitByPitch';
-      text = `Hit by pitch, ${thrown}`;
-    } else if (pitch.call.strike) {
-      result = 'strike';
-      text = `Called strike, ${thrown}`;
-    }
+    const result = judgePitch(pitch, swung);
+    const called = swung ? 'Swing and a miss' : result === 'hitByPitch' ? 'Hit by pitch' : result === 'strike' ? 'Called strike' : pitch.inDirt ? 'Ball in the dirt' : 'Ball';
+    let text = `${called}, ${thrown}`;
     const team = this.score.batting;
     const runs = this.score.runs[team] ?? 0;
     const ended = this.withInning(() => this.score.pitch(result));
@@ -652,12 +677,12 @@ export class PracticeGame {
         return;
       }
       this.meetBatter();
-      const plan = planPitch(this.batLevel);
+      const plan = planPitch(this.botPitching);
       const pitch = pitchFromMound(plan.kind, plan.fastball, plan.target, plan.spin);
       const decision = this.bots.swing(this.score, pitch);
       if (decision.batted) {
         const result = flyBall(crossing(pitch).ball, decision.batted.velocity, decision.batted.spin);
-        const sim = simulateHit(this.score, result, this.stats, this.me, role === 'fielder' ? this.position : null);
+        const sim = simulateHit(this.score, result, this.stats, this.me, role === 'fielder' ? this.position : null, this.lineups);
         if (sim.involved) {
           this.queued = { pitch, decision };
           this.setUp();
@@ -773,9 +798,11 @@ export class PracticeGame {
   hud(): PracticeGameHud | null {
     if (!this.active) return null;
     const { score } = this;
+    const shown = Math.min(SHOWN_INNINGS, Math.max(score.scheduled, score.inning));
+    const firstInning = Math.max(score.scheduled, score.inning) - shown + 1;
     const line = (team: number, name: string): TeamLine => ({
       name,
-      innings: [0, 1, 2].map((inning) => score.innings[team]?.[inning] ?? null),
+      innings: Array.from({ length: shown }, (_, n) => score.innings[team]?.[firstInning - 1 + n] ?? null),
       runs: score.runs[team] ?? 0,
       hits: score.hits[team] ?? 0,
       batting: !score.over && score.batting === team,
@@ -783,9 +810,11 @@ export class PracticeGame {
     const up = score.batter;
     const mine = up.team === this.me.team && up.slot === this.me.slot;
     const where = BATTING_ORDER[up.slot];
+    const [away, home] = this.season?.lineups ?? [];
     return {
-      away: line(0, 'VIS'),
-      home: line(1, 'YOU'),
+      away: line(0, away?.short ?? 'VIS'),
+      home: line(1, home?.short ?? 'YOU'),
+      firstInning,
       inning: score.inning,
       top: score.top,
       balls: score.balls,
@@ -793,7 +822,7 @@ export class PracticeGame {
       outs: score.outs,
       bases: score.bases.map((runner) => runner !== null),
       position: SHORT_NAMES[this.position],
-      batter: mine ? 'You' : `${up.team === PLAYER_TEAM ? 'Your' : 'Visitors'} #${up.slot + 1}${where ? ` ${SHORT_NAMES[where]}` : ''}`,
+      batter: mine ? 'You' : `${up.team === PLAYER_TEAM ? 'Your' : (away?.short ?? 'Visitors')} #${up.slot + 1}${where ? ` ${SHORT_NAMES[where]}` : ''}`,
       entire: this.entire,
       lastPlay: this.lastPlay,
       final: this.over ? score.finalLine : null,

@@ -16,6 +16,8 @@ export interface FielderState extends LeapState {
   reach: number;
   /** Strength sets throw speed and Speed sets running speed and how far a dive carries. */
   stats: Readonly<PlayerStats>;
+  /** How fast a bot reads and runs down a batted ball against the standard defence, 1; a season player's Fielding sets it. */
+  range: number;
   /** Play clock when a throw started, until the motion ends; the throw itself waits until the release. */
   throwAt: number | null;
   throwing: ThrowIntent | null;

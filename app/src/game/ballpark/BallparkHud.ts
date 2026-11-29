@@ -1,3 +1,4 @@
+import type { ManageTab } from './management/ManageTab.js';
 import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import type { BoardOption } from './BoardOption.js';
 import type { PracticeGameHud } from '../practiceGame/PracticeGameHud.js';
@@ -36,6 +37,8 @@ export interface BallparkHud {
   pitching: PitchingHud | null;
   /** The practice game's scoreboard while one is on or showing its final score, else null. */
   game: PracticeGameHud | null;
-  /** Goes up each time the board's Ballpark management option is picked, which opens the management screen. */
+  /** Goes up each time the management screen is opened, from the board's option or the executive offices' desk. */
   manageId: number;
+  /** The tab it opens on: the ballpark from the board, the team from the offices. */
+  manageTab: ManageTab;
 }
