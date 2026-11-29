@@ -22,8 +22,8 @@ and `noUncheckedIndexedAccess`, zod v4.
   `controls.ts` (`controlsSchema`, `DEFAULT_CONTROLS`), `snapshot.ts`
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
   request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
-  (wanted levels, police numbers, bail and fixer shares, Sketchy Shop prices,
-  `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
+  (wanted levels, police numbers, bail shares, `cooledHeat`, Sketchy Shop and
+  getaway prices, `crimeStateSchema`; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -2031,8 +2031,15 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   car's value (`STOLEN_VEHICLE_VALUES` for traffic, the sticker price for a
   showroom car) and `SHOT_HEAT` per hit on the police. `wantedLevel` maps it
   through `WANTED_THRESHOLDS` to 0 to 5 stars and `officersFor` to the force
-  size (`OFFICERS_BY_LEVEL`). Crimes stack; heat only clears at the phone or on
-  arrest. Every crime starts a witness tip (`POLICE.tipSeconds`).
+  size (`OFFICERS_BY_LEVEL`). Crimes stack. Every crime starts a witness tip
+  (`POLICE.tipSeconds`).
+- Cooling off: once lost (`Crime.lost`), `Crime.coolOff` counts `cooling` up to
+  `POLICE.coolOff[level - 1]` and then sets heat to `cooledHeat` (the start of
+  the level below, or 0); the last star clears heat and stands the police down.
+  Being seen, a tip or a new crime (`commit`) resets `cooling`, never the
+  stars already gone. `Police.call(count, x, z)` also sends the farthest
+  surplus officers home when the level drops. Cooling is not saved: a load
+  starts a tip, so the police have to lose the player again.
 - Theft: `Downtown.walk(..., steal)` adds `{steal}  Steal it` to wall item and
   showroom prompts in stores the player does not own; `StoreLedger.stealItem`
   refuses owned stores and marks car and jewelry slots taken. Showroom thefts
@@ -2047,8 +2054,13 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   every `POLICE.dispatchGap` and walks to a car parked back along the curb.
   Every 0.25 s each officer `sees` the player within `POLICE.sight` when
   `lineOfSight.clearLine` (2D slab test at eye height over the collider grid)
-  is clear. While `live` (seen or tip running) they go at the player; once
-  not, at the last known spot and then random points 20 to 90 m round it.
+  is clear (`PoliceWorld.sight`: `POLICE.sight`, or `POLICE.nightSight` while
+  `Crime.night`, which `Game` sets from `Daylight.night`). While `live` (seen
+  or tip running) they go at the player; once not, at the last known spot and
+  then random points in the `SearchArea` round it, whose radius grows from
+  `POLICE.searchStart` by `searchGrowth` a second to `searchMax` with
+  `Crime.sinceKnown`. `Crime.searchArea()` gives it to `Minimap.search`,
+  drawn as a dashed red circle under the pins.
   `standDown` sends them off (far ones vanish), `clear` removes all.
 - `Officer.ts`: a `Player` body (speed stat 38) and an `Avatar` in navy, its
   own `POLICE_CAR` (`policeCar.ts`: 40 m/s, toughness 2.6, mass 1900, a
@@ -2065,11 +2077,27 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   what rams. Stuck for 1.1 s it reverses for 1 s. Its `Drive` goes into
   `Crashes.simulate` through `pilots` (`crash/Pilot.ts`), so police cars move
   and collide like the player's.
-- Undetected: `Crime.update` tracks `sinceSeen`, the tip and `watched` (a home
-  entered while seen or within `POLICE.seenGoingIn`, kept until the player is
-  outside it and lost). The phone (`Homes.atPhone`, on the living room coffee
-  table) only connects when lost (no tip, `POLICE.loseAfter` unseen) and not
-  watched; `phoneReason` says why not. `fixerFee` is the shared rule.
+- Undetected: `Crime.update` tracks `sinceSeen`, `sinceKnown` (reset while seen
+  or a tip runs), the tip and `watched` (a home entered while seen or within
+  `POLICE.seenGoingIn`, kept until the player is outside it and lost). Lost is
+  no tip and `POLICE.loseAfter` of `sinceKnown`. The phone (`Homes.atPhone`, on
+  the living room coffee table) only connects when lost and not watched;
+  `phoneReason` says why not. The call is free.
+- Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
+  pavement spots beside plain, usable, off-plot buildings, at least 25 m from
+  every `blockedAreas()` area, by farthest-point sampling from the station door
+  (candidates at least 120 m from it, sorted by id), so it uses no random
+  stream and every city, classic or seeded, gets the same spots on every load
+  (in practice the city's outer corners). While lost, wanted and
+  `ownsHome()` (`Homes.ownsAny`) is false, `showGetaway` opens the spot nearest
+  the player at that moment, shows the contact (an `Avatar`), announces it and
+  calls `onPins` (`Game.refreshPins`); `getaway` is a `PointOfInterest` kind.
+  It closes when seen, on a new crime, when heat clears or once a home is
+  owned. `Crime.offer` serves it before the Sketchy Shop: on foot within 2.2 m,
+  or driving within 9 m under `SELL_SPEED`. Interacting clears heat
+  (`vanish`); in a stolen car the offer returns `sold` and `sellCar` pays
+  `GETAWAY_CAR_SHARE` instead of the shop's share when the car is at the
+  getaway. Nothing about it is saved.
 - Arrest: a tase freezes the player `POLICE.taseFreeze`, then `arrest()` sets
   `jail` (`bailFor` at the level), clears heat and loot and every officer and
   puts the player at the station door; `Game.stepHeld` keeps them there and
@@ -2084,12 +2112,14 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Screens: `Crime.view()` is a `StoreView` with `crime` set (`CrimeView`,
   screens `sketchy`, `phone`, `jail`), drawn by `ui/CrimeSection.tsx` in the
   store panel; `Game.storeAct` routes `CRIME_ACTIONS` to `Crime.act`.
-- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching, Watched, Lost,
-  Tased or In jail), police cars flashing and officers as dots on the minimap
+- HUD: `ui/WantedStars.tsx` (stars and Spotted, Searching or Watched with the
+  `lieLow` countdown, cooling with the `coolIn` countdown, dimmed stars and the
+  top one fading, Tased or In jail), police cars flashing and officers as dots on the minimap
   (`Minimap.officers`), and `policeStation` and `sketchyShop` pins
   (`poiKinds.ts`) on the minimap and city map. Touch has Steal and Shoot.
 - Save: `snapshot.crime` (`crimeStateSchema`: heat, loot, gun, jail) with a
-  zod prefault, so older saves start clean. Officers are not saved; a saved
+  zod prefault, so older saves start clean. Cooled stars are saved as the lower
+  heat; cooling progress, the search area and the getaway are not. Officers are not saved; a saved
   wanted level calls them out again on load, and a jailed save loads in the
   cell.
 - Tuning: app-side numbers are `POLICE` in `crime/tuning.ts`; the wiki's

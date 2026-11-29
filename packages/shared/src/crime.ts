@@ -3,7 +3,7 @@ import { SPECIAL_CAR_PRICES } from './economy.js';
 
 const finite = z.number().finite();
 
-/** Heat is the dollar value of everything stolen plus every shot that hit the police; it only clears at the phone or in jail. */
+/** Heat is the dollar value of everything stolen plus every shot that hit the police; it cools off a star at a time once the police lose you. */
 export const WANTED_LEVELS = 5;
 
 /** The heat each wanted level starts at, from one star up: any theft is one star, a street car two, the dearest jewelry or a showroom car three or more. */
@@ -15,11 +15,6 @@ export const OFFICERS_BY_LEVEL = [0, 1, 2, 3, 4, 6] as const;
 /** Bail as a share of the money in hand (store cash not counted) at each wanted level, from no stars up. */
 export const BAIL_SHARES = [0, 0.2, 0.3, 0.4, 0.5, 0.6] as const;
 
-/** The fixer's fee on the home phone as a share of the money in hand at each wanted level, reaching all of it at five stars. */
-export const FIXER_SHARES = [0, 0.1, 0.25, 0.45, 0.7, 1] as const;
-/** The least the fixer takes per star, though never more than the money in hand. */
-export const FIXER_MINIMUM_PER_STAR = 500;
-
 export const SKETCHY_SHOP = {
   /** What the shop pays for a stolen item, as a share of its shelf price. */
   itemShare: 0.4,
@@ -27,6 +22,9 @@ export const SKETCHY_SHOP = {
   carShare: 0.3,
   gunPrice: 7_500,
 } as const;
+
+/** What the contact at a getaway spot pays for a stolen car handed over there, as a share of its value: half the Sketchy Shop's. */
+export const GETAWAY_CAR_SHARE = SKETCHY_SHOP.carShare / 2;
 
 /** Heat added by every shot that hits an officer or a police car. */
 export const SHOT_HEAT = 4_000;
@@ -65,10 +63,10 @@ export function bailFor(level: number, money: number): number {
   return Math.round(Math.max(0, money) * atLevel(BAIL_SHARES, level));
 }
 
-export function fixerFee(level: number, money: number): number {
-  if (level <= 0) return 0;
-  const cash = Math.max(0, money);
-  return Math.round(Math.min(cash, Math.max(cash * atLevel(FIXER_SHARES, level), FIXER_MINIMUM_PER_STAR * level)));
+/** The heat left once a star cools off: the start of the level below, or nothing from one star. */
+export function cooledHeat(heat: number): number {
+  const level = wantedLevel(heat);
+  return level <= 1 ? 0 : (WANTED_THRESHOLDS[level - 2] ?? 0);
 }
 
 /** One stolen item carried in the player's pockets, with its shelf price. */

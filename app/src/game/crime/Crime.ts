@@ -1,10 +1,11 @@
 import {
+  GETAWAY_CAR_SHARE,
   SHOT_HEAT,
   SKETCHY_SHOP,
   STOLEN_VEHICLE_VALUES,
   STREET_VEHICLES,
   bailFor,
-  fixerFee,
+  cooledHeat,
   formatMoney,
   officersFor,
   wantedLevel,
@@ -37,11 +38,13 @@ import type { Vehicle } from '../vehicles/Vehicle.js';
 import type { PointOfInterest } from '../worldmap/PointOfInterest.js';
 import type { CrimeAction } from './CrimeAction.js';
 import type { CrimeScreen, CrimeView } from './CrimeView.js';
+import { Getaway, getawaySpots } from './Getaway.js';
 import { Gun } from './Gun.js';
 import { clearLine } from './lineOfSight.js';
 import { Police } from './Police.js';
 import type { PoliceTarget } from './PoliceTarget.js';
 import type { PoliceWorld } from './PoliceWorld.js';
+import type { SearchArea } from './SearchArea.js';
 import type { StationSpot } from './StationSpot.js';
 import type { WantedStatus } from './WantedStatus.js';
 import { POLICE } from './tuning.js';
@@ -53,6 +56,7 @@ const SELL_SPEED = 3;
 const TOW_DISTANCE = 140;
 const STATION_PIN = '#3b6fe0';
 const SHOP_PIN = '#8e5bc8';
+const GETAWAY_PIN = '#5fb83f';
 
 function stars(level: number): string {
   return `${level} star${level === 1 ? '' : 's'}`;
@@ -70,14 +74,19 @@ interface Whereabouts {
 }
 
 /**
- * Crime and the law: heat from what the player steals and from shooting at the police, the wanted level it sets,
- * the police force that answers it, the Sketchy Shop, the fixer on the home phone and the cell at the station.
+ * Crime and the law: heat from what the player steals and from shooting at the police, the wanted level it sets and
+ * how it cools off, the police force that answers it, the Sketchy Shop, the fixer on the home phone, the getaway
+ * contact for players with no home, and the cell at the station.
  */
 export class Crime {
   readonly group = new THREE.Group();
   readonly gun = new Gun();
   /** Called when a crime screen should open. */
   onOpen: () => void = () => {};
+  /** Called when the getaway pin comes or goes. */
+  onPins: () => void = () => {};
+  /** Set each frame: officers see less far at night. */
+  night = false;
   heat = 0;
   loot: LootItem[] = [];
   ownsGun = false;
@@ -92,6 +101,11 @@ export class Crime {
   private screen: CrimeScreen | null = null;
   private tip = 0;
   private sinceSeen = Infinity;
+  /** Seconds since the police last knew where the player was, by sight or a tip; they lose the player and widen the search with it. */
+  private sinceKnown = 0;
+  /** Seconds lying low towards the next star coming off. */
+  private cooling = 0;
+  private readonly getaway: Getaway;
   private readonly known: GroundPoint = { x: 0, z: 0 };
   private watched: string | null = null;
   private wasHome: string | null = null;
@@ -107,6 +121,7 @@ export class Crime {
     colliders: (x: number, z: number, reach: number) => THREE.Box3[],
     traffic: () => readonly Vehicle[],
     private readonly city: City,
+    private readonly ownsHome: () => boolean,
   ) {
     this.station = registry.all.find((record) => record.role === 'police') ?? null;
     this.shop = registry.all.find((record) => record.role === 'sketchy') ?? null;
@@ -118,6 +133,9 @@ export class Crime {
     this.world = {
       colliders,
       clear: (ax, az, bx, bz) => clearLine(grid, ax, az, bx, bz),
+      get sight() {
+        return self.night ? POLICE.nightSight : POLICE.sight;
+      },
       get graph() {
         return self.graph;
       },
@@ -125,9 +143,10 @@ export class Crime {
         return traffic();
       },
     };
+    this.getaway = new Getaway(getawaySpots(registry.all, this.spot?.door ?? null));
     this.dress();
     if (this.police) this.group.add(this.police.group);
-    this.group.add(this.gun.group);
+    this.group.add(this.gun.group, this.getaway.group);
   }
 
   /** Closes the roads the ballpark has grown over, as the city map does. */
@@ -179,6 +198,7 @@ export class Crime {
     const before = this.level;
     this.heat += heat;
     this.tip = POLICE.tipSeconds;
+    this.cooling = 0;
     if (this.level > before) this.announce(`Wanted: ${stars(this.level)}. ${officersFor(this.level) === 1 ? 'An officer is' : `${officersFor(this.level)} officers are`} on the way`);
   }
 
@@ -215,6 +235,7 @@ export class Crime {
     this.tip = Math.max(0, this.tip - dt);
     this.sinceSeen = police.seeing ? 0 : this.sinceSeen + dt;
     const live = police.seeing || this.tip > 0;
+    this.sinceKnown = live ? 0 : this.sinceKnown + dt;
     if (live) {
       this.known.x = me.x;
       this.known.z = me.z;
@@ -222,10 +243,12 @@ export class Crime {
     if (me.home && me.home !== this.wasHome && this.level > 0 && (this.sinceSeen < POLICE.seenGoingIn || this.tip > 0)) this.watched = me.home;
     if (this.watched && me.home !== this.watched && this.lost) this.watched = null;
     this.wasHome = me.home;
-    if (this.level > 0) police.call(officersFor(this.level));
+    this.coolOff(dt, me.x, me.z);
+    this.showGetaway(me.x, me.z);
+    if (this.level > 0) police.call(officersFor(this.level), me.x, me.z);
     if (police.active) {
       const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live };
-      if (police.update(dt, target, this.known, this.world) && !me.vehicle) {
+      if (police.update(dt, target, this.search(), this.world) && !me.vehicle) {
         this.tasing = 0;
         this.announce('Tased!');
       }
@@ -235,21 +258,69 @@ export class Crime {
       this.loose.delete(vehicle);
       vehicle.dispose();
     }
+    this.getaway.update(dt);
     return false;
   }
 
   private get lost(): boolean {
-    return this.tip <= 0 && this.sinceSeen >= POLICE.loseAfter;
+    return this.tip <= 0 && this.sinceKnown >= POLICE.loseAfter;
+  }
+
+  private get coolSeconds(): number {
+    const steps = POLICE.coolOff;
+    return steps[Math.min(steps.length, this.level) - 1] ?? steps[steps.length - 1] ?? 60;
+  }
+
+  /** While lost, a star comes off every coolSeconds; the last one sends the police home. */
+  private coolOff(dt: number, x: number, z: number) {
+    if (this.level === 0 || !this.lost) {
+      this.cooling = 0;
+      return;
+    }
+    this.cooling += dt;
+    if (this.cooling < this.coolSeconds) return;
+    this.cooling = 0;
+    this.heat = cooledHeat(this.heat);
+    if (this.level > 0) {
+      this.announce(`The heat is cooling off: down to ${stars(this.level)}`);
+      return;
+    }
+    this.clearHeat();
+    this.police?.standDown(x, z);
+    this.announce('The heat is off. Nobody is looking for you now');
+  }
+
+  /** Opens the getaway spot nearest the player once a player with no home has lost the police, and closes it otherwise. */
+  private showGetaway(x: number, z: number) {
+    const wanted = this.level > 0 && this.lost && !this.ownsHome();
+    if (wanted && this.getaway.open(x, z)) {
+      this.onPins();
+      this.announce('You lost them. A contact can make this go away: the getaway spot is on your map');
+    } else if (!wanted && this.getaway.close()) this.onPins();
+  }
+
+  /** Where the police look: round the last known spot, wider the longer they have not known where the player is. */
+  private search(): SearchArea {
+    const radius = Math.min(POLICE.searchMax, POLICE.searchStart + POLICE.searchGrowth * this.sinceKnown);
+    return { x: this.known.x, z: this.known.z, radius };
+  }
+
+  /** The search area for the minimap, only while officers are out looking for a player they have lost sight of. */
+  searchArea(): SearchArea | null {
+    const police = this.police;
+    if (!police?.active || this.jail || this.level === 0 || police.seeing || this.tip > 0) return null;
+    return this.search();
   }
 
   status(): WantedStatus | null {
-    if (this.jail) return { level: this.jail.level, state: 'jail', lieLow: 0 };
+    if (this.jail) return { level: this.jail.level, state: 'jail', lieLow: 0, coolIn: 0 };
     const level = this.level;
     if (level === 0) return null;
-    if (this.tasing >= 0) return { level, state: 'tased', lieLow: 0 };
+    if (this.tasing >= 0) return { level, state: 'tased', lieLow: 0, coolIn: 0 };
     const seen = this.police?.seeing || this.tip > 0;
-    const state = seen ? 'spotted' : this.watched ? 'watched' : this.lost ? 'lost' : 'searching';
-    return { level, state, lieLow: seen || this.lost ? 0 : Math.ceil(POLICE.loseAfter - this.sinceSeen) };
+    if (seen) return { level, state: 'spotted', lieLow: 0, coolIn: 0 };
+    if (this.lost) return { level, state: 'cooling', lieLow: 0, coolIn: Math.max(1, Math.ceil(this.coolSeconds - this.cooling)) };
+    return { level, state: this.watched ? 'watched' : 'searching', lieLow: Math.ceil(POLICE.loseAfter - this.sinceKnown), coolIn: 0 };
   }
 
   /** Fires the gun from the player along a ground direction; a hit knocks an officer down or damages their car. */
@@ -292,7 +363,16 @@ export class Crime {
     this.heat = 0;
     this.tip = 0;
     this.sinceSeen = Infinity;
+    this.cooling = 0;
     this.watched = null;
+    if (this.getaway.close()) this.onPins();
+  }
+
+  /** The heat is gone for good: the officers still out drive off. */
+  private vanish(x: number, z: number, text: string) {
+    this.clearHeat();
+    this.police?.standDown(x, z);
+    this.announce(text);
   }
 
   /** Drops every officer and stolen car, for a load. */
@@ -303,7 +383,10 @@ export class Crime {
     this.tasing = -1;
   }
 
-  /** The Sketchy Shop's door on foot, selling a stolen car at it, and paying bail in jail. Returns the prompt and any car sold. */
+  /**
+   * The getaway contact, the Sketchy Shop's door on foot, selling a stolen car at it, and paying bail in jail.
+   * Returns the prompt and any stolen car handed over, which the caller gets the player out of and passes to sellCar.
+   */
   offer(position: THREE.Vector3, driving: Vehicle | null, interact: boolean): { prompt: string; used: boolean; sold: Vehicle | null } {
     const result = { prompt: '', used: false, sold: null as Vehicle | null };
     if (this.jail) {
@@ -312,6 +395,18 @@ export class Crime {
         result.used = true;
         this.open('jail');
       }
+      return result;
+    }
+    if (this.getaway.reaches(position.x, position.z, !!driving) && (!driving || Math.abs(driving.speed) <= SELL_SPEED)) {
+      const value = driving ? this.loose.get(driving) : undefined;
+      result.prompt =
+        driving && value !== undefined
+          ? `E  Hand the stolen ${driving.spec.name} to the contact for ${formatMoney(Math.round(value * GETAWAY_CAR_SHARE))} and lose the heat`
+          : `E  Have the contact make the police forget you (${stars(this.level)})`;
+      if (!interact) return result;
+      result.used = true;
+      if (driving && value !== undefined) result.sold = driving;
+      else this.vanish(position.x, position.z, 'The contact made a few calls. Nobody is looking for you now');
       return result;
     }
     const door = this.shopDoor;
@@ -336,15 +431,17 @@ export class Crime {
     return result;
   }
 
-  /** Pays out for a stolen car the player has just stepped out of, and takes it away. */
+  /** Pays out for a stolen car the player has just stepped out of and takes it away; the getaway contact also clears the heat. */
   sellCar(vehicle: Vehicle) {
     const value = this.loose.get(vehicle);
     if (value === undefined) return;
-    const pay = Math.round(value * SKETCHY_SHOP.carShare);
+    const getaway = this.getaway.reaches(vehicle.x, vehicle.z, true);
+    const pay = Math.round(value * (getaway ? GETAWAY_CAR_SHARE : SKETCHY_SHOP.carShare));
     this.economy.money += pay;
     this.loose.delete(vehicle);
     vehicle.dispose();
-    this.announce(`Sold the ${vehicle.spec.name} for ${formatMoney(pay)}. No questions asked`);
+    if (getaway) this.vanish(vehicle.x, vehicle.z, `The contact took the ${vehicle.spec.name} off your hands for ${formatMoney(pay)} and made a few calls. Nobody is looking for you now`);
+    else this.announce(`Sold the ${vehicle.spec.name} for ${formatMoney(pay)}. No questions asked`);
   }
 
   openPhone() {
@@ -365,7 +462,7 @@ export class Crime {
     if (this.watched) return 'The police saw you come in here. Get out and lose them before you call';
     if (this.police?.seeing) return 'An officer can see you. Lose them first';
     if (this.tip > 0) return 'Witnesses are still telling the police where you are. Lie low first';
-    if (!this.lost) return `Lie low a little longer: ${Math.ceil(POLICE.loseAfter - this.sinceSeen)} more seconds out of sight`;
+    if (!this.lost) return `Lie low a little longer: ${Math.ceil(POLICE.loseAfter - this.sinceKnown)} more seconds out of sight`;
     return '';
   }
 
@@ -391,13 +488,12 @@ export class Crime {
       carShare: SKETCHY_SHOP.carShare,
       gun: this.ownsGun,
       gunPrice: SKETCHY_SHOP.gunPrice,
-      fee: fixerFee(this.level, money),
       reason: this.phoneReason(),
       bail: this.jail?.bail ?? 0,
     };
     const titles: Record<CrimeScreen, [string, string]> = {
       sketchy: ['Sketchy Shop', 'Stolen goods bought, no questions asked'],
-      phone: ['Your phone', 'Call the fixer to make the police forget about you'],
+      phone: ['Your phone', 'Call the fixer to make the police forget about you, free'],
       jail: ['Police station', 'You are in a cell until bail is paid'],
     };
     const [title, subtitle] = titles[screen];
@@ -435,11 +531,7 @@ export class Crime {
       case 'callFixer': {
         const reason = this.phoneReason();
         if (reason) return note(reason);
-        const fee = fixerFee(this.level, this.economy.money);
-        this.economy.money -= fee;
-        this.clearHeat();
-        this.police?.standDown(position.x, position.z);
-        this.announce(`The fixer made a few calls for ${formatMoney(fee)}. Nobody is looking for you now`);
+        this.vanish(position.x, position.z, 'The fixer made a few calls. Nobody is looking for you now');
         return note('', true);
       }
       case 'payBail': {
@@ -466,11 +558,13 @@ export class Crime {
     if (this.jail) this.screen = 'jail';
   }
 
-  /** Dots on the minimap at the station and the shop doors. */
+  /** Dots on the minimap at the station and the shop doors, and at the getaway spot while it is open. */
   pins(): { x: number; z: number; color: string }[] {
     const pins: { x: number; z: number; color: string }[] = [];
     if (this.spot) pins.push({ x: this.spot.door.x, z: this.spot.door.z, color: STATION_PIN });
     if (this.shopDoor) pins.push({ x: this.shopDoor.x, z: this.shopDoor.z, color: SHOP_PIN });
+    const getaway = this.getaway.active;
+    if (getaway) pins.push({ x: getaway.x, z: getaway.z, color: GETAWAY_PIN });
     return pins;
   }
 
@@ -478,6 +572,8 @@ export class Crime {
     const points: PointOfInterest[] = [];
     if (this.spot) points.push({ id: 'policeStation', kind: 'policeStation', label: 'Police station', detail: 'Officers come out of here, and so do you after bail', x: this.spot.door.x, z: this.spot.door.z });
     if (this.shopDoor) points.push({ id: 'sketchyShop', kind: 'sketchyShop', label: 'Sketchy Shop', detail: 'Sells a gun, buys stolen goods and stolen cars', x: this.shopDoor.x, z: this.shopDoor.z });
+    const getaway = this.getaway.active;
+    if (getaway) points.push({ id: 'getaway', kind: 'getaway', label: 'Getaway spot', detail: 'A contact here makes the police forget you, free', x: getaway.x, z: getaway.z });
     return points;
   }
 

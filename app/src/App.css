@@ -2220,8 +2220,23 @@ body {
   animation: wanted-flash 0.6s steps(2, jump-none) infinite;
 }
 
-.game__wanted--lost .game__wanted-label {
+.game__wanted--cooling .game__star--lit {
+  fill: #c9a650;
+  opacity: 0.7;
+}
+
+.game__wanted--cooling .game__star--fading {
+  animation: wanted-fade 1.4s ease-in-out infinite;
+}
+
+.game__wanted--cooling .game__wanted-label {
   color: #8fe3a5;
+}
+
+@keyframes wanted-fade {
+  50% {
+    opacity: 0.15;
+  }
 }
 
 @keyframes wanted-flash {

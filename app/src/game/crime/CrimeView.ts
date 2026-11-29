@@ -11,7 +11,6 @@ export interface CrimeView {
   carShare: number;
   gun: boolean;
   gunPrice: number;
-  fee: number;
   reason: string;
   bail: number;
 }

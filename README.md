@@ -136,9 +136,10 @@ you don't own, and stopping a car in traffic and pressing E steals it. The stole
 value is heat, crimes stack, and up to five stars send more officers out of the
 city's one police station in tough police cars that drive fast and ram. On foot,
 an officer's touch tases you and you post bail (a share of your money) at the
-station. To get away, get home unseen and call the fixer from the living room
-phone, for a fee that grows to all your cash (store cash not counted) at five
-stars. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
+station. Lose them and the stars cool off one at a time, with the search area a
+red circle on the minimap; to clear them at once for free, call the fixer from
+your living room phone or, with no home, meet the contact at the getaway spot
+that appears on the map. The Sketchy Shop buys stolen goods and cars at a discount and sells a gun
 that knocks officers down and shoots out police cars, for more heat. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
 Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
