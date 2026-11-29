@@ -6,6 +6,7 @@ import { flyBallTo, flyOverWall, groundBall, lineDriveThrough } from './battedBa
 import type { FieldingDrill } from './FieldingDrill.js';
 import { CATCH_HEIGHT, gloveOverWall } from './FieldingPlay.js';
 import { FLY_BALL_TUNING, GROUND_BALL_TUNING, tune, tuneGeometric } from './tuning.js';
+import type { ZoneSpec } from './ZoneSpec.js';
 
 /** Who is on base for attempt n, in a fixed cycle; its length differs from the hit lists so pairings keep changing. */
 const BASE_STATES: number[][] = [[], [1], [1, 2], [2], [1, 3], [1, 2, 3], [3], [2, 3]];
@@ -129,6 +130,15 @@ export const GROUND_BALL_DRILL: FieldingDrill = {
   zone: () => null,
 };
 
+/** The catch circle round a fly's landing at a fly ball difficulty, used by the drill and the practice game alike. */
+export function flyBallZone(difficulty: number): ZoneSpec {
+  return {
+    radius: tuneGeometric(FLY_BALL_TUNING.circle, difficulty),
+    delay: tune(FLY_BALL_TUNING.circleDelay, difficulty),
+    reach: tune(FLY_BALL_TUNING.bodyReach, difficulty),
+  };
+}
+
 export const FLY_BALL_DRILL: FieldingDrill = {
   kind: 'flyBalls',
   ball: 'fly ball',
@@ -151,10 +161,6 @@ export const FLY_BALL_DRILL: FieldingDrill = {
   },
   zone(n, difficulty) {
     if (special(n, tune(FLY_BALL_TUNING.robberies, difficulty)) !== null || pick(FLIES, n).kind !== 'fly') return null;
-    return {
-      radius: tuneGeometric(FLY_BALL_TUNING.circle, difficulty),
-      delay: tune(FLY_BALL_TUNING.circleDelay, difficulty),
-      reach: tune(FLY_BALL_TUNING.bodyReach, difficulty),
-    };
+    return flyBallZone(difficulty);
   },
 };
