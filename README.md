@@ -45,13 +45,15 @@ fence distances on the outfield wall; the infield grows too, from 60 ft bases
 at the sandlot through 70 and 80 to 90 ft in the Minor and Major Leagues and
 110 ft in the Space Leagues, with the mound, the fielders and every practice
 moving with it), and adds lights (with a switch
-by the backstop), walk-in dugouts with a bat in each (fancier at every level), a weight room and
+by the backstop, and an Auto lights upgrade that turns them on at dusk and off at dawn), walk-in dugouts with a bat in each (fancier at every level), a weight room and
 batting cages inside the walls, and executive offices you can walk into.
 Your player has Strength, Contact and Speed stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill and in the batting cages, and see them in the pause menu's Stats tab.
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
-fastballs, a bat twice the size and a sprint two and a half times as fast.
+fastballs, a bat twice the size and a sprint two and a half times as fast. The
+mini games get harder as the stat they train rises, so the last few levels
+take real skill.
 Some city buildings can be walked into: each has 1 to as many floors as fit
 its height (an elevator by the lobby), corridors with plants and benches, and
 store fronts selling gloves, bats, groceries or jewelry off the wall, with
@@ -78,6 +80,14 @@ by training and sells the super car for $400,000 only at the dealership. Older s
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
+
+Day turns to night on its own: a game day lasts 24 real minutes, with the sun
+rising in the east, a sunset glow, the moon by night and the city's windows,
+street lamps and headlights fading on at dusk. A clock chip in the top bar
+shows the game time. The Day or Night chip (or N) jumps to just after sunrise
+or to nightfall, and the pause menu's Automatic day and night switch stops or
+starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
+runs the clock up to 100 times faster without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in

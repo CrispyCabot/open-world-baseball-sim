@@ -108,8 +108,8 @@ export class Effects {
     this.smoke.setScale(scale);
   }
 
-  setNight(night: boolean) {
-    this.smoke.setLight(night ? 0.28 : 1);
+  setDarkness(darkness: number) {
+    this.smoke.setLight(1 - 0.72 * darkness);
   }
 
   puff(look: ParticleLook, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale = 1) {

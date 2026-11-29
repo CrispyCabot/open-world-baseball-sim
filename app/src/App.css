@@ -1005,6 +1005,12 @@ body {
   font-size: 0.85rem;
 }
 
+.training__level {
+  color: var(--cw-gold);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 .training__feedback {
   font-weight: 700;
 }
@@ -1419,4 +1425,84 @@ body {
 
 .worldmap__info strong {
   color: #d7b8ff;
+}
+
+.game__clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.game__clock-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.game__clock-icon--sun {
+  fill: var(--cw-gold);
+  stroke: var(--cw-gold);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.game__clock-icon--moon {
+  fill: #c9d4ff;
+}
+
+@media (max-width: 600px) {
+  .game__clock {
+    padding: 6px 8px;
+    font-size: 0.78rem;
+  }
+}
+
+.menu__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.menu__presets .menu__button {
+  flex: 1;
+  min-width: 56px;
+  padding: 8px 10px;
+}
+
+.menu__presets .menu__button[aria-pressed='true'] {
+  border-color: var(--cw-accent);
+  color: var(--cw-accent-hover);
+}
+
+.menu__setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 10px 18px;
+  border-radius: var(--cw-radius);
+  text-align: left;
+}
+
+.menu__setting-state {
+  color: var(--cw-accent-hover);
+}
+
+.menu__setting[aria-checked='false'] .menu__setting-state {
+  color: var(--cw-text-soft);
+}
+
+.menu__setting-note {
+  grid-column: 1 / -1;
+  color: var(--cw-text-soft);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
