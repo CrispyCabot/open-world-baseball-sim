@@ -27,6 +27,7 @@ import type { BallparkHud } from './ballpark/BallparkHud.js';
 import { BallparkManagement } from './ballpark/management/BallparkManagement.js';
 import type { ManagementAction } from './ballpark/management/ManagementAction.js';
 import type { ManagementView } from './ballpark/management/ManagementView.js';
+import type { PlotSale } from './ballpark/management/PlotSale.js';
 import { CameraRig } from './CameraRig.js';
 import { City } from './City.js';
 import { ColliderGrid } from './ColliderGrid.js';
@@ -469,6 +470,16 @@ export class Game {
   /** Makes a purchase from the management screen; returns what to tell the player. */
   manage(action: ManagementAction): string {
     return this.stadium.act(action);
+  }
+
+  /** The ballpark plots still for sale, for the Sandbox tab. */
+  plotSale(): PlotSale {
+    return this.stadium.plotSale();
+  }
+
+  /** Buys every plot left from the Sandbox tab, without walking to each sale sign. */
+  buyAllPlots(): string {
+    return this.rules.sandboxSettings ? this.stadium.buyAllPlots() : 'Only in Sandbox';
   }
 
   /** The player's stats as they stand, for the pause menu's Stats tab. */

@@ -49,6 +49,7 @@ import type { FacilityRow } from './FacilityRow.js';
 import type { LightRig } from './LightRig.js';
 import type { ManagementAction } from './ManagementAction.js';
 import type { ManagementStep } from './ManagementStep.js';
+import type { PlotSale } from './PlotSale.js';
 import type { ManagementView } from './ManagementView.js';
 import { ParkBuilder } from './ParkBuilder.js';
 import type { ScoreboardFace } from './ScoreboardFace.js';
@@ -279,6 +280,21 @@ export class BallparkManagement {
     }
     this.rebuild();
     return facility === 'lights' ? 'Lights built. The switch box is just past the backstop on the first base side' : `${FACILITY_NAMES[facility]} built`;
+  }
+
+  plotSale(): PlotSale {
+    const left = PLOTS.filter((plot) => !this.plots.has(plot));
+    const total = left.reduce((sum, plot) => sum + PLOT_PRICES[plot], 0);
+    const reason = left.length === 0 ? 'Every plot is yours' : !this.owned ? 'Buy the ballpark first' : this.economy.money < total ? 'Not enough money' : '';
+    return { count: left.length, total, reason };
+  }
+
+  buyAllPlots(): string {
+    const sale = this.plotSale();
+    if (sale.reason || !this.economy.spend(sale.total)) return sale.reason || 'Not enough money';
+    for (const plot of PLOTS) this.plots.add(plot);
+    this.refreshMarkers();
+    return `Bought ${sale.count === 1 ? 'the last plot' : `all ${sale.count} plots`} for ${formatMoney(sale.total)}`;
   }
 
   /** The plots still to grow into, the facilities built and where they stand in the world, for the city map. */

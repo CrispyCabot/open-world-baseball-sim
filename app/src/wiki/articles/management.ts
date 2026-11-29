@@ -72,7 +72,7 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
       {
         title: 'Plots',
         blocks: [
-          text(`The bigger tiers grow over the city blocks next to the ballpark, so their plots have to be bought first. Each plot has a sale sign at the edge of its block: walk up to it and press ${use} (once you own the ballpark). A plot's outline is gold while it is needed for the next tier and green once you own it, and plots show on the city map. When the tier is built, the buildings, trees and parked vehicles on its plots are cleared and the stadium grows into them.`),
+          text(`The bigger tiers grow over the city blocks next to the ballpark, so their plots have to be bought first. Each plot has a sale sign at the edge of its block: walk up to it and press ${use} (once you own the ballpark). A plot's outline is gold while it is needed for the next tier and green once you own it, and plots show on the city map. In Sandbox, Buy all plots in the pause menu's Sandbox tab buys every plot left at once. When the tier is built, the buildings, trees and parked vehicles on its plots are cleared and the stadium grows into them.`),
           table(
             ['Plot', 'Cost', 'Needed for'],
             PLOTS.map((plot) => [PLOT_NAMES[plot], formatMoney(PLOT_PRICES[plot]), TIER_NAMES[plotTier(plot)]]),
