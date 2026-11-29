@@ -42,7 +42,7 @@ export function savingArticle(): WikiArticle {
         title: 'What a save keeps',
         blocks: [
           list(
-            'Your money, game mode, stats, look and controls.',
+            'Your money, game mode, stats, look and controls, and your career home runs and longest home run.',
             'Everything you own: the ballpark with its tier, plots and facilities, stores with their stock and upgrades, the cars you bought and how they look, the super car, and the pizza job.',
             'Your practice time, each practice\'s difficulty and the throwing mode.',
             'Where you are, the vehicle you are in, and the vehicles you have driven or hit, damage included.',

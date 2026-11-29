@@ -23,7 +23,7 @@ import type { WikiArticle } from '../WikiArticle.js';
 import type { WikiContext } from '../WikiContext.js';
 
 const FACILITY_TEXT: Record<Facility, string> = {
-  lights: 'Light towers round the field, with a switch box just past the backstop on the first base side.',
+  lights: 'Light towers round the field that grow with every tier, from wooden poles at the sandlot to lattice and pylon towers with night beams at the top, and a switch box just past the backstop on the first base side.',
   dugouts: 'A walk-in dugout on each side of the infield, each with a bat in its rack.',
   weightRoom: 'A walk-in building in foul ground down the third base line with a bench press (Strength) and a treadmill (Speed). Free to use.',
   battingCages: 'Netted cages in foul ground down the first base line for training Contact. Free to use.',
@@ -34,12 +34,14 @@ const FACILITY_TEXT: Record<Facility, string> = {
 
 export function managementArticle({ controls, touch }: WikiContext): WikiArticle {
   const use = touch ? 'Use' : keyFor(controls, 'use');
+  const hallTiers = STADIUM_TIERS.filter((tier) => TIER_LOOKS[tier].pieces.some((piece) => piece.kind === 'hall'));
+  const firstHall = hallTiers[0];
   return {
     id: 'management',
     title: 'Ballpark management',
     group: 'Ballpark',
     summary: 'Stadium tiers, the plots the park grows into, and its facilities.',
-    keywords: ['stadium', 'tier', 'upgrade', 'sandlot', 'high school', 'college', 'minor leagues', 'major leagues', 'space leagues', 'plot', 'facility', 'lights', 'dugout', 'bullpen', 'offices'],
+    keywords: ['stadium', 'tier', 'upgrade', 'sandlot', 'high school', 'college', 'minor leagues', 'major leagues', 'space leagues', 'plot', 'facility', 'lights', 'dugout', 'bullpen', 'offices', 'hall of fame', 'career'],
     sections: [
       {
         title: 'Opening it',
@@ -96,6 +98,16 @@ export function managementArticle({ controls, touch }: WikiContext): WikiArticle
           ),
         ],
       },
+      ...(firstHall
+        ? [
+            {
+              title: 'Hall of Fame',
+              blocks: [
+                text(`From the ${TIER_NAMES[firstHall]} the stadium has a walk-in Hall of Fame facing the north road, with its door in the middle of the north side. Inside are legends' plaques, a trophy case, retired jerseys, a giant bat and ball, and a career board with your home runs, your longest home run and each of your stats. Stand by an exhibit to read its caption, and walk back out of the door to leave. It comes with the tier and costs nothing more.`),
+              ],
+            },
+          ]
+        : []),
     ],
     related: ['ballpark', 'stats', 'day-night'],
   };

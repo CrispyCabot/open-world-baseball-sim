@@ -28,7 +28,7 @@ export function mapArticle({ controls, touch }: WikiContext): WikiArticle {
             touch ? 'Drag to pan and pinch to zoom.' : 'Drag to pan; the wheel zooms about the pointer.',
             'The + and - buttons zoom about the centre, and Recenter goes back to you.',
             'The legend turns each kind of place on and off while the map is open.',
-            'Icons and labels appear as you zoom in.',
+            'Icons and labels appear as you zoom in. Places on different floors of one building stack in a column, top floor first.',
           ),
           text(`Places marked: ${legend.join(', ')}. Places you own carry a green badge, and the ballpark shows its price until you buy it.`),
         ],
