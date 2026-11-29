@@ -71,7 +71,11 @@ so often. Buy a store with E at its counter to get its
 management screen: sell it back for everything you put in, upgrade it to a
 better look that earns more, restock it (a semi drives to the curb, unloads
 and drives off the map) and run a marketing campaign to sell faster; what is
-on the wall sells over time, even while the game is closed (up to 8 hours).
+on the wall sells over time, faster with the time accelerator, even while the
+game is closed (up to 8 hours). Each item in stock is one model on the shelf
+and disappears when it sells, each sale pops up in a feed in the bottom-left
+corner, and the takings stay in the store's cash until you Take profits on its
+screen, next to its books (cash, today's takings, all-time takings and profit).
 A car dealership fills a whole city block with 28 cars to buy and drive
 straight out the door, with the super car spinning on a spotlit turntable by the door;
 a mechanic, in a wide building of its own, restores a damaged vehicle parked in its bay to full health,

@@ -37,8 +37,8 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
   const range = store.itemRange[0] === store.itemRange[1] ? formatMoney(store.itemRange[0]) : `${formatMoney(store.itemRange[0])} to ${formatMoney(store.itemRange[1])}`;
   const stats: [string, ReactNode][] = [
     ['Items sell for', range],
-    ['Sells one about every', `${store.saleSeconds} s`],
-    ['Takings while stocked', `${formatMoney(store.hourly)} an hour`],
+    ['Sells one about every', `${store.saleSeconds} s at 1x time`],
+    ['Takings while stocked', `${formatMoney(store.hourly)} an hour at 1x`],
     ['On the walls', `${store.stocked} of ${store.capacity}`],
     ['Restock per item', formatMoney(store.unitCost)],
   ];
@@ -62,9 +62,28 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
       </section>
     );
   }
+  const books = store.books;
+  const cash = books?.cash ?? 0;
+  const restockShort = Math.max(0, store.restockPrice - cash);
   return (
     <section className="manage__section">
       <h3>Manage your store</h3>
+      {books && (
+        <>
+          <Stats
+            rows={[
+              ['Cash in the store', formatMoney(books.cash)],
+              ['Takings today', `${formatMoney(books.todayRevenue)}, ${books.todaySold} sold`],
+              ['Takings all time', formatMoney(books.revenue)],
+              ['Spent on restocks', formatMoney(books.restockSpent)],
+              ['Profit all time', formatMoney(books.profit)],
+              ['Items sold', `${books.sold}`],
+            ]}
+          />
+          <Button label={cash > 0 ? `Take ${formatMoney(cash)} in profits` : 'No profits to take yet'} disabled={cash <= 0} onPress={() => act({ kind: 'takeProfits' })} />
+          <p className="manage__hint">Sales go into the store's cash. Restocks are paid from it first, then from your money.</p>
+        </>
+      )}
       <Stats rows={[['Look', store.tierName], ...stats, ['Campaign', store.marketingLeft > 0 ? `${minutes(store.marketingLeft)} left` : 'None running']]} />
       <ol className="manage__ladder">
         {store.tiers.map((tier, index) => (
@@ -79,12 +98,12 @@ function StoreSection({ view, act }: { view: StoreView; act: (action: StoreActio
       {store.upgradePrice !== null && <Button label={`Upgrade for ${formatMoney(store.upgradePrice)}`} disabled={money < store.upgradePrice} onPress={() => act({ kind: 'upgrade' })} />}
       <Button
         label={store.restocking ? 'Restock truck on its way' : store.restockPrice > 0 ? `Restock for ${formatMoney(store.restockPrice)}` : 'Shelves are full'}
-        disabled={store.restocking || store.restockPrice <= 0 || money < store.restockPrice}
+        disabled={store.restocking || store.restockPrice <= 0 || money < restockShort}
         onPress={() => act({ kind: 'restock' })}
       />
       <Button label={`Marketing campaign, ${formatMoney(store.marketingPrice)}: sells faster for 10 min`} disabled={money < store.marketingPrice} onPress={() => act({ kind: 'marketing' })} />
       <Button label={`Sell the store for ${formatMoney(store.refund)}`} disabled={store.restocking} onPress={() => act({ kind: 'sellStore' })} />
-      <p className="manage__hint">Selling gives back what you paid for the store and its upgrades.</p>
+      <p className="manage__hint">Selling gives back what you paid for the store and its upgrades, plus its cash.</p>
     </section>
   );
 }

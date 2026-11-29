@@ -23,6 +23,7 @@ import {
   carLookSchema,
   DEFAULT_CAR_LOOK,
   type OwnedCar,
+  type OwnedStore,
   type SpecialCar,
   type StoresState,
   type HomesState,
@@ -82,7 +83,8 @@ const DELIVERY = 'delivery';
 const NO_SPOTS: readonly TrainingSpot[] = [];
 const DOOR_REACH = 0.9;
 const WALK_LIMIT = 8;
-const INCOME_NOTICE = 120;
+/** Real seconds between shelf rebuilds while sales empty them, so sped-up time cannot rebuild every frame. */
+const SHELF_REFRESH = 0.25;
 const DISPLAY_SPIN = 0.35;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', gym: '#c0563f', cages: '#c58a2b', plain: '#9aa3ab' } as const;
 
@@ -143,7 +145,7 @@ export class Downtown {
   private loaded: Loaded | null = null;
   private screen: Screen | null = null;
   private pending = step();
-  private incomeTimer = 0;
+  private shelfWait = 0;
 
   constructor(
     private readonly city: City,
@@ -262,8 +264,12 @@ export class Downtown {
     return this.plans.find(within) ?? this.homes.buildings.find(within) ?? null;
   }
 
+  /** Owned stores sell on store time: real seconds times the clock's scale, from the game clock. */
+  trade(seconds: number, day: number) {
+    this.ledger.tick(seconds, day);
+  }
+
   update(dt: number, position: THREE.Vector3, obstacles: readonly THREE.Vector2[]) {
-    this.ledger.tick(dt);
     for (const owned of this.ledger.owned.values()) {
       if (!owned.restocking || this.trucks.busy(owned.id)) continue;
       const front = this.fronts.get(owned.id);
@@ -275,12 +281,7 @@ export class Downtown {
     if (this.job.active) this.job.active.elapsed += dt;
     this.pizzaBox.visible = !!this.job.active;
     if (this.loaded?.display) this.loaded.display.spin.rotation.y += dt * DISPLAY_SPIN;
-    this.incomeTimer += dt;
-    if (this.incomeTimer > INCOME_NOTICE) {
-      this.incomeTimer = 0;
-      if (this.ledger.earned > 0) this.announce(`Your stores took ${formatMoney(this.ledger.earned)}`);
-      this.ledger.earned = 0;
-    }
+    this.shelfWait = Math.max(0, this.shelfWait - dt);
     this.stream(position);
   }
 
@@ -307,7 +308,10 @@ export class Downtown {
       return;
     }
     if (!loaded || loaded.plan !== plan || loaded.floor !== floor || loaded.look !== this.look(plan, floor)) this.load(plan, floor);
-    else if (loaded.stock !== this.stock(plan, floor)) this.restockShelves(loaded);
+    else if (this.shelfWait <= 0 && loaded.stock !== this.stock(plan, floor)) {
+      this.restockShelves(loaded);
+      this.shelfWait = SHELF_REFRESH;
+    }
   }
 
   private storesOn(plan: BuildingPlan, floor: number): StoreFrontPlan[] {
@@ -405,7 +409,7 @@ export class Downtown {
     for (const store of this.storesOn(plan, floor)) {
       store.slots.forEach((slot, index) => {
         const item = this.ledger.itemAt(store.id, index);
-        if (item !== null) entries.push({ kind: store.kind, index: item, slot, y });
+        if (item !== null) entries.push({ kind: store.kind, index: item, slot, y, units: this.ledger.units(store.id, index) });
       });
     }
     loaded.shelves.set(entries);
@@ -792,6 +796,7 @@ export class Downtown {
         itemRange: [Math.min(...prices), Math.max(...prices)],
         hourly: this.ledger.hourly(store.id, tier),
         unitCost: unitCost(store.kind),
+        books: owned ? this.books(owned) : null,
       },
       items: store.kind === 'car' ? [] : [...rows.values()],
       rebuild: store.kind === 'mechanic' ? this.wrecks(store.id) : [],
@@ -800,6 +805,11 @@ export class Downtown {
         ? { hired: this.job.hired, deliveries: this.job.deliveries, active: !!this.job.active, payout: this.job.payout, ownerBonus: PIZZA_JOB.ownerBonus, owned: !!owned }
         : null,
     };
+  }
+
+  private books(owned: OwnedStore): NonNullable<StoreView['store']>['books'] {
+    const today = this.ledger.today(owned);
+    return { cash: owned.cash, revenue: owned.revenue, restockSpent: owned.restockSpent, profit: owned.revenue - owned.restockSpent, sold: owned.sold, todayRevenue: today.revenue, todaySold: today.sold };
   }
 
   /** Does what the screen asked; close is true when the screen should shut, after a teleport or a new car. */
@@ -822,6 +832,8 @@ export class Downtown {
         return note(this.ledger.marketing(id));
       case 'restock':
         return note(this.ledger.orderRestock(id));
+      case 'takeProfits':
+        return note(this.ledger.takeProfits(id));
       case 'buyItem':
         return note(this.ledger.buyItem(id, action.slot).note);
       case 'floor':
@@ -997,6 +1009,6 @@ export class Downtown {
     if (saved.savedAt === null) return;
     const away = THREE.MathUtils.clamp(Date.now() / 1000 - saved.savedAt, 0, OFFLINE_CAP_SECONDS);
     const made = this.ledger.catchUp(away);
-    if (made > 0) this.announce(`While you were away your stores made ${formatMoney(made)}`);
+    if (made > 0) this.announce(`While you were away your stores took ${formatMoney(made)}. Take the profits at each store`);
   }
 }

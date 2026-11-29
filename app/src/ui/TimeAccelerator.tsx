@@ -14,8 +14,8 @@ export function TimeAccelerator({ clock, automatic }: TimeAcceleratorProps) {
   return (
     <div className="menu__controls">
       <p className="menu__hint">
-        Runs the game clock faster so days pass quickly. Only the time of day speeds up; driving, fielding and practice
-        time keep their normal pace. {automatic ? '' : 'Automatic day and night is off, so the clock is stopped.'}
+        Runs the game clock faster so days pass quickly. The time of day and your stores' sales speed up; driving, fielding
+        and practice time keep their normal pace. {automatic ? '' : 'Automatic day and night is off, so the clock and the stores are stopped.'}
       </p>
       <label className="menu__field menu__stat">
         <span className="menu__stat-head">

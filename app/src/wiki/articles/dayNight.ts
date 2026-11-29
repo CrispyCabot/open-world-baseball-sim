@@ -40,7 +40,7 @@ export function dayNightArticle({ controls, touch, mode }: WikiContext): WikiArt
           text(`Only ${stoppable.join(' and ')} games have these, on the pause menu's Sandbox tab. ${rules.canStopClock ? `This ${rules.name} game has them.` : `In this ${rules.name} game the cycle always runs at normal speed.`}`),
           list(
             'The Automatic day and night switch stops the clock where it is, or starts it again. With it off, the Day or Night toggle still jumps the time, which then stays put.',
-            `The Time accelerator runs the clock from ${MIN_TIME_SCALE}x up to ${MAX_TIME_SCALE}x. It only speeds up the time of day: driving, physics, practice time and stores carry on at normal speed. The speed shows on the clock chip and goes back to ${MIN_TIME_SCALE}x when the game is loaded again.`,
+            `The Time accelerator runs the clock from ${MIN_TIME_SCALE}x up to ${MAX_TIME_SCALE}x. It speeds up the time of day and the stores you own, which sell that many times as fast; driving, physics and practice time carry on at normal speed. With day and night switched off the clock stands still and so do the stores. The speed shows on the clock chip and goes back to ${MIN_TIME_SCALE}x when the game is loaded again.`,
           ),
         ],
       },

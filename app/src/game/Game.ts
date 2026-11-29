@@ -47,7 +47,7 @@ import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Player } from './Player.js';
 import { Ride } from './Ride.js';
 import { Daylight } from './Daylight.js';
-import { DAYBREAK, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
+import { DAYBREAK, GAME_SECONDS_PER_SECOND, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
 import { Traffic } from './Traffic.js';
 import { Training } from './training/Training.js';
 import type { TrainingHud } from './training/TrainingHud.js';
@@ -57,6 +57,7 @@ import { rearReach } from './vehicles/kinds.js';
 import { SkidMarks } from './vehicles/SkidMarks.js';
 import { Downtown } from './stores/Downtown.js';
 import type { PlaceOfInterest } from './stores/PlaceOfInterest.js';
+import type { SaleListener } from './stores/SaleListener.js';
 import { STORE_POI_KINDS } from './stores/storePoiKinds.js';
 import type { TrainingSpot } from './training/TrainingSpot.js';
 import type { StoreAction } from './stores/StoreAction.js';
@@ -87,6 +88,7 @@ export class Game {
   onPrompt: (text: string) => void = () => {};
   onBallpark: (hud: BallparkHud) => void = () => {};
   onStatus: (status: GameStatus) => void = () => {};
+  private readonly saleListeners: SaleListener[] = [];
   onTraining: (hud: TrainingHud) => void = () => {};
   /** A store, elevator, car or repair screen wants to open. */
   onStore: () => void = () => {};
@@ -168,6 +170,10 @@ export class Game {
     this.input.onToggleNight = () => this.setNight(!this.night);
     this.crashes.onExplosion = (vehicle, x, z, radius) => this.blast(vehicle, x, z, radius);
     this.downtown.onOpen = () => this.onStore();
+    this.clock.listen((gameDt, clock) => this.downtown.trade(gameDt / GAME_SECONDS_PER_SECOND, clock.day));
+    this.downtown.ledger.onSale = (sale) => {
+      for (const listener of this.saleListeners) listener(sale);
+    };
     this.downtown.canSleep = () => this.clock.automatic;
     this.downtown.sleep = () => this.setNight(false);
     this.training.pay = (amount) => this.economy.spend(amount);
@@ -208,6 +214,15 @@ export class Game {
     };
     tick();
   }
+
+  /** Every sale an owned store makes on its own, for the HUD's sale feed. */
+  readonly listenSales = (listener: SaleListener): (() => void) => {
+    this.saleListeners.push(listener);
+    return () => {
+      const index = this.saleListeners.indexOf(listener);
+      if (index >= 0) this.saleListeners.splice(index, 1);
+    };
+  };
 
   setPaused(paused: boolean) {
     this.paused = paused;
