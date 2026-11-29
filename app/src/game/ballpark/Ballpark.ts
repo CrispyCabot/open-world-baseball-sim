@@ -584,6 +584,11 @@ export class Ballpark {
     else this.showSpares();
   }
 
+  /** Where the player waits in a practice game while their team bats: the home dugout's spot, in field space. */
+  setBench(bench: { at: THREE.Vector3; heading: number }) {
+    this.game.bench = bench;
+  }
+
   private nearestRack(world: THREE.Vector3): number {
     let best = 0;
     let bestDistance = Infinity;
@@ -641,7 +646,7 @@ export class Ballpark {
 
   update(dt: number, player: Player, avatar: Avatar, interact: boolean, moving: boolean, swinging: boolean): BallparkStep {
     const at = toField(player.position, this.local);
-    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null };
+    const step: BallparkStep = { prompt: '', used: false, stance: null, body: null, view: null, cameraYaw: null, teleport: null };
     if (this.fielding.active && !this.practice.practicing && !this.economy.tickPractice(dt)) {
       this.fielding.stop();
       this.say('Practice time is up. Purchase more at the board');
@@ -657,6 +662,7 @@ export class Ballpark {
     const nearBoard = this.boardOpen || Math.hypot(at.x - BOARD.x, at.z - BOARD.z) < BOARD_REACH;
     const gamed = this.game.update(dt, avatar, interact && (this.game.drivesBody || !nearBoard), moving, swinging);
     if (this.game.drivesBody || gamed.used) return gamed;
+    step.teleport = gamed.teleport;
     const pitched = this.pitching.update(dt, avatar, interact, moving, swinging);
     if (this.pitching.drivesBody) return pitched;
     const fielded = this.fielding.update(dt, avatar, interact, moving);

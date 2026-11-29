@@ -1024,9 +1024,37 @@ Nothing of it is saved, and it pays nothing.
   until Use or the board.
 - `GameView` draws both teams (away red, home blue, by slot), the batter's
   bat, runners and the ball; the player's slot is the game's own avatar.
+  `catcherHidden` (set from `PracticeGame.batting`, so only while the player
+  is in the stance before contact) skips drawing the fielding catcher; the
+  catcher still exists in the play, so it receives pitches and fields as before.
   `PracticeGameHud` (with `TeamLine`) feeds `ui/GameScoreboard.tsx`, the line
   score, count, bases, who is up and the last call, shown through
   `PitchingBoard`'s `board` slot with the pitch picker under it on the mound.
+- The in-park scoreboards show the same `PracticeGameHud`: `stadium.ts`
+  `buildStadium` returns a `ScoreboardFace` per scoreboard piece (its own
+  512x256 canvas texture, which `bake` keeps as the material's map), and
+  `BallparkManagement.showGame` repaints them with `paintGameScoreboard`
+  (`canvases.ts`: line score with R and H, a dot by the batting team, B/S/O
+  lights, TOP or BOT and the inning, FINAL at the end) only when a board value
+  changes (a key of those values). `Game` calls it whenever the ballpark HUD
+  changes; with no game the faces go back to `paintScoreboard`, the tier's own
+  decorative look. A rebuild paints new faces with the last game shown. The
+  Sandlot has no scoreboard piece, so only the HUD shows the game there.
+- Bench: whenever the player's role changes to `watcher` (their team bats and
+  they are neither up nor on base: at the side switch, and after their own
+  at-bat or time on the bases ends), the next frame's `BallparkStep.teleport`
+  moves them to `PracticeGame.bench`, and they then walk freely. `Game`
+  applies a teleport with `Player.placeAt` (zeroing velocity and leaps),
+  turns the orbit behind them (`yaw = heading + PI`) and clears any ride.
+  `Ballpark` passes the game's teleport through its own step. The bench is
+  `homeBench(tier, built)` in `dugouts.ts`, set by `BallparkManagement` on every
+  rebuild through `Ballpark.setBench` (default: Sandlot, not built): the middle
+  of the first base (HOME) dugout's front rail, 0.55 m in from it on the
+  dugout floor, facing the field, clear of the bench, rail and cooler
+  colliders; before dugouts are built, the same spot on the ground.
+  `dugoutPlace` is the one placement both it and `buildDugouts` use. The game
+  only updates while on foot, so a teleport never happens while driving or at a
+  training station; when their turn to bat comes the stance takes them to the plate.
 
 ## Ballpark management (`app/src/game/ballpark/management/`)
 

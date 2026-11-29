@@ -46,6 +46,8 @@ export class GameView {
   private pitcherT: number | null = null;
   /** The player's slot on the home team, whose figure is the game's avatar. */
   player: BaseRunner | null = null;
+  /** Kept out of sight while the player bats, so the catcher does not block their view of the pitch. */
+  catcherHidden = false;
 
   constructor() {
     this.group.position.copy(HOME);
@@ -79,7 +81,7 @@ export class GameView {
     for (const team of this.teams) for (const avatar of team) avatar.root.visible = false;
     for (const position of GAME_POSITIONS) {
       const avatar = this.avatar({ team: fielding, slot: slotOf(position) });
-      if (!avatar) continue;
+      if (!avatar || (position === 'catcher' && this.catcherHidden)) continue;
       const fielder = play?.fielders.find((candidate) => candidate.id === position);
       const spot = fielder ? fielder.position : gameSpot(position, this.at);
       const heading = fielder ? fielder.heading : position === 'catcher' ? 0 : Math.atan2(-spot.x, -spot.z);

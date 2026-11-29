@@ -632,6 +632,7 @@ export class Game {
     if (key !== this.ballparkHud) {
       this.ballparkHud = key;
       this.onBallpark(hud);
+      this.stadium.showGame(hud.game);
     }
     if (hud.homeRunId !== this.lastHomeRun) {
       this.lastHomeRun = hud.homeRunId;
@@ -726,6 +727,11 @@ export class Game {
     }
 
     const park = this.ballpark.update(dt, this.player, this.avatar, interact, moving, this.input.swinging());
+    if (park.teleport) {
+      this.player.placeAt(park.teleport.spot, park.teleport.heading);
+      this.rig.yaw = park.teleport.heading + Math.PI;
+      this.ride.clear();
+    }
     if (park.stance) this.player.placeAt(park.stance.spot, park.stance.heading);
     if (park.body) {
       position.copy(park.body.position);

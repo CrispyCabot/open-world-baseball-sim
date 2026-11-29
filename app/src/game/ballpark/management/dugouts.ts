@@ -19,6 +19,10 @@ const BAT_LENGTH = 0.86;
 const CANOPY_SLOPE = 0.12;
 const CANOPY_BASE = 0.05;
 const SPARE_SLOTS = [-0.4, 0.4, -0.27, 0.27, -0.14, 0.14];
+/** The first base dugout, which carries the HOME sign. */
+const HOME_SIDE = -1;
+const RAIL_GAP = 0.55;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Everything one dugout is built from, shared by both sides. */
 class DugoutKit {
@@ -318,26 +322,42 @@ function sign(kit: DugoutKit, frame: THREE.Group, text: string, depth: number, s
   kit.b.face(signTexture(text, look.facilities.trim, ink, font), 0, y, z, width, width / 4, frame, style.sign === 'painted');
 }
 
+/** Where one side's dugout stands in field space, read from the infield in use: its centre, the turn that faces it onto the field, its half length and depth. */
+function dugoutPlace(tier: StadiumTier, side: number): { x: number; z: number; turn: number; half: number; depth: number } {
+  const { dugout } = TIER_LOOKS[tier];
+  const along = ((dugout.from + dugout.to) / 2) * INFIELD_SCALE;
+  const out = dugout.out * INFIELD_SCALE + dugout.depth / 2;
+  return {
+    x: side * Math.SQRT1_2 * (along + out),
+    z: Math.SQRT1_2 * (along - out),
+    turn: -side * (Math.PI / 4),
+    half: (dugout.to - dugout.from) / 2,
+    depth: dugout.depth,
+  };
+}
+
+/** Where the home side waits to bat, in field space: at the middle of the first base dugout's front rail, facing the field, on its floor once built. */
+export function homeBench(tier: StadiumTier, built: boolean): { at: THREE.Vector3; heading: number } {
+  const { x, z, turn, depth } = dugoutPlace(tier, HOME_SIDE);
+  const at = new THREE.Vector3(0, built ? FLOOR : 0, depth / 2 - RAIL_GAP).applyAxisAngle(UP, turn);
+  return { at: at.add(new THREE.Vector3(x, 0, z)), heading: turn };
+}
+
 /** Walk-in dugouts with an open front onto the field, a raised floor, a bench, a roof and a bat rack, dressed for the tier; returns the racks. */
 export function buildDugouts(b: ParkBuilder, tier: StadiumTier): BatRack[] {
-  const { dugout, dugoutStyle: style } = TIER_LOOKS[tier];
+  const { dugoutStyle: style } = TIER_LOOKS[tier];
   const kit = new DugoutKit(b, tier);
-  const length = dugout.to - dugout.from;
-  const depth = dugout.depth;
-  const along = ((dugout.from + dugout.to) / 2) * INFIELD_SCALE;
-  const out = dugout.out * INFIELD_SCALE + depth / 2;
-  const half = length / 2;
-  const back = -depth / 2;
-  const railHalf = length / 4;
-  const openings: [number, number][] = [
-    [-half + WALL, -railHalf],
-    [railHalf, half - WALL],
-  ];
   const racks: BatRack[] = [];
-  for (const side of [-1, 1]) {
-    const x = side * Math.SQRT1_2 * (along + out);
-    const z = Math.SQRT1_2 * (along - out);
-    const frame = b.frame(x, z, -side * (Math.PI / 4));
+  for (const side of [HOME_SIDE, -HOME_SIDE]) {
+    const { x, z, turn, half, depth } = dugoutPlace(tier, side);
+    const length = half * 2;
+    const back = -depth / 2;
+    const railHalf = length / 4;
+    const openings: [number, number][] = [
+      [-half + WALL, -railHalf],
+      [railHalf, half - WALL],
+    ];
+    const frame = b.frame(x, z, turn);
     b.box(kit.floor, 0, FLOOR / 2, 0, length, FLOOR, depth, 0, frame);
     b.solidIn(frame, -half + WALL, half - WALL, 0, FLOOR, back + WALL, -back);
     b.solidIn(frame, -half, half, 0, HEIGHT, back, back + WALL);
@@ -356,7 +376,7 @@ export function buildDugouts(b: ParkBuilder, tier: StadiumTier): BatRack[] {
     if (style.cubbies) cubbies(kit, frame, half, depth);
     if (style.cooler) cooler(kit, frame, half, depth);
     if (style.steps) steps(kit, frame, openings, depth);
-    sign(kit, frame, side < 0 ? 'HOME' : 'VISITORS', depth, style);
+    sign(kit, frame, side === HOME_SIDE ? 'HOME' : 'VISITORS', depth, style);
 
     const rackX = -half + 1.2;
     const rackZ = back + 0.55;
