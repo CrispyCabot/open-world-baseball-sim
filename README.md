@@ -146,7 +146,11 @@ more parking spots, or sells it back for everything spent on it. Owned homes sho
 for a while: T shoplifts a wall item or drives off a showroom car in any store
 you don't own, and stopping a car in traffic and pressing E steals it. The stolen
 value is heat, crimes stack, and up to five stars send more officers out of the
-city's one police station in tough police cars that drive fast and ram. On foot,
+city's one police station in tough police cars that drive fast and ram. They
+work together: the nearest cars chase while the rest cut you off at crossings
+ahead, and from three stars patrols join from nearby, roadblocks with spike
+strips go up on the road ahead, and at five a helicopter follows with a
+spotlight. Jewelry stores are alarmed, so robbing one is three stars at once. On foot,
 an officer's touch tases you and you post bail (a share of your money) at the
 station. Lose them and the stars cool off one at a time, with the search area a
 red circle on the minimap; to clear them at once for free, call the fixer from

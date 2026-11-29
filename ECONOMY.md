@@ -226,11 +226,13 @@ How it compares, per real hour at 1x:
   $2,500,000 at level 10 at steady form (up to $3,125,000 on the hottest form).
 - Robbing a jewelry store: a whole floor holds 40 slots, $7,637 a slot on
   average over the eight pieces, about $305,000 on the shelves; the Sketchy Shop
-  pays 40%, about $122,000 a store. Taking it all is 5 stars (6 officers, bail
-  60% of the money in hand if caught). Clearing a store, losing the police and
-  selling takes about 6 to 8 minutes, so about $900,000 to $1,200,000 an hour
-  before the risk, and unowned stores restock each slot only every 10 real
-  minutes.
+  pays 40%, about $122,000 a store. The alarm counts jewelry twice over and the
+  first piece is already 3 stars with two patrols answering at once, so taking
+  about a quarter of a floor is 5 stars (8 officers, two roadblocks with spike
+  strips, a helicopter, bail 60% of the money in hand if caught). Clearing a
+  store, losing the police and selling takes about 6 to 8 minutes when it goes
+  well, so about $900,000 to $1,200,000 an hour before the risk, and unowned
+  stores restock each slot only every 10 real minutes.
 - Pizza delivery pays about $6,000 to $9,000 an hour.
 - Season games at your own ballpark: a played win pays $40,000 at the Sandlot
   up to $400,000 in the Space Leagues, about a scouted game at the tier's
@@ -468,13 +470,22 @@ for every shot that hits an officer or a police car. Once the police lose
 you it cools off a star at a time, each star taking the time below lying low
 (`POLICE.coolOff` in `app/src/game/crime/tuning.ts`).
 
-| Stars | Heat from | Officers | Bail (share of money in hand) | Cools off in |
-| --- | --- | --- | --- | --- |
-| 1 | $1 | 1 | 20% | 45 s |
-| 2 | $2,500 | 2 | 30% | 45 s |
-| 3 | $15,000 | 3 | 40% | 50 s |
-| 4 | $50,000 | 4 | 50% | 55 s |
-| 5 | $150,000 | 6 | 60% | 60 s |
+| Stars | Heat from | Officers | Roadblocks | Lost after | Bail (share of money in hand) | Cools off in |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | $1 | 1 | 0 | 30 s | 20% | 45 s |
+| 2 | $2,500 | 2 | 0 | 30 s | 30% | 45 s |
+| 3 | $15,000 | 4 | 1 | 35 s | 40% | 50 s |
+| 4 | $50,000 | 6 | 1 | 40 s | 50% | 55 s |
+| 5 | $150,000 | 8 | 2 | 45 s | 60% | 60 s |
+
+Officers are `OFFICERS_BY_LEVEL`; roadblocks (two cruisers each, on top of the
+officers) and the time out of sight before the police lose you are
+`POLICE.roadblock.byLevel` and `POLICE.loseAfter`. At 5 stars a helicopter
+joins in.
+
+Jewelry stores are alarmed (`JEWELRY_ALARM`): a stolen piece adds twice its
+shelf price to the heat and the first one sets the heat to at least the
+3-star threshold ($15,000), so even a $900 ring is 3 stars.
 
 Bail is never more than the money in hand, and store cash never counts.
 Clearing the stars early is free: the fixer on an owned home's phone, or the
