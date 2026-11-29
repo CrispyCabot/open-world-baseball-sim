@@ -87,12 +87,14 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   is visible and focused counts as an Esc press. Other unlocks pause as before.
 - Calls within `ESCAPE_PRESS_MS` of the last are the same press (a browser
   that sends both the key and the unlock), so one press never closes a screen
-  and then pauses; the unlock after a board close only re-requests the lock.
+  and then pauses. Closing a screen with Esc can relock during that same press
+  and the browser then drops the lock, so an unlock right after a press that
+  went back to play (`backToPlay`) shows the Click to resume layer.
 - `enter` sets mode `playing` at once and requests the lock. Chrome refuses a
   request without a user gesture after the user pressed Esc to unlock (and for
   about 1.25 s after), and Esc keydown is not a gesture; it allows one after
-  the page's own `exitPointerLock`, so closing Ballpark Management relocks
-  directly. On a refusal (`lockRefused`) the game keeps running with the
+  the page's own `exitPointerLock`, so closing Ballpark Management with its
+  Close button relocks directly. On a refusal (`lockRefused`) the game keeps running with the
   `game__relock` "Click to resume" layer, a full-screen button over everything
   whose pointerdown asks again (as does any other key press). Touch never locks, so none of this applies there.
 
