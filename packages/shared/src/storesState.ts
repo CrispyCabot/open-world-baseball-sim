@@ -5,7 +5,7 @@ import { CAR_MODELS, STORE_KINDS, STORE_TIER_COUNT } from './stores.js';
 
 const finite = z.number().finite();
 
-/** A store the player owns: its tier, what has been spent buying and improving it, the units left in each wall slot and any campaign. */
+/** A store the player owns: its tier, what has been spent on it, the units left in each wall slot, any campaign, its cash and its takings. */
 export const ownedStoreSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.enum(STORE_KINDS),
@@ -18,6 +18,15 @@ export const ownedStoreSchema = z.object({
   restocks: z.number().int().min(0).default(0),
   marketingLeft: finite.min(0).default(0),
   restocking: z.boolean().default(false),
+  /** Takings held in the store until the owner takes them. */
+  cash: finite.min(0).default(0),
+  revenue: finite.min(0).default(0),
+  restockSpent: finite.min(0).default(0),
+  sold: z.number().int().min(0).default(0),
+  /** The game day that dayRevenue and daySold count. */
+  day: z.number().int().min(0).default(0),
+  dayRevenue: finite.min(0).default(0),
+  daySold: z.number().int().min(0).default(0),
 });
 export type OwnedStore = z.infer<typeof ownedStoreSchema>;
 

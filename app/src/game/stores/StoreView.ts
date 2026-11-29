@@ -26,6 +26,8 @@ export interface StoreView {
     itemRange: [number, number];
     hourly: number;
     unitCost: number;
+    /** An owned store's cash and takings; profit is takings less what restocks cost. */
+    books: { cash: number; revenue: number; restockSpent: number; profit: number; sold: number; todayRevenue: number; todaySold: number } | null;
   } | null;
   home: HomeView | null;
   items: { slot: number; name: string; price: number; count: number; carried: number }[];

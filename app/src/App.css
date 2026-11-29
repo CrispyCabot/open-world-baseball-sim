@@ -943,6 +943,75 @@ body {
   pointer-events: none;
 }
 
+.sale-feed {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: min(300px, 60vw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.sale-feed__item {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  animation: sale-feed-in 0.25s ease-out both;
+}
+
+.sale-feed__store {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sale-feed__what {
+  color: var(--cw-text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sale-feed__amount {
+  color: var(--cw-gold);
+  font-weight: 700;
+}
+
+@keyframes sale-feed-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+@media (pointer: coarse) {
+  .sale-feed {
+    bottom: 160px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sale-feed {
+    max-width: 52vw;
+  }
+
+  .sale-feed__item:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+
 .menu__stat-head {
   display: flex;
   justify-content: space-between;

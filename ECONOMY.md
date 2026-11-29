@@ -60,7 +60,8 @@ stores and the Misters Pizza delivery job below.
 
 Standard's early game: the grocery ($12,000) is the one store the starting
 money buys, leaving $3,000 for restocks (an emptied grocery wall, a whole
-floor of 40 slots, refills for about $2,900, so restock before it runs dry).
+floor of 40 slots of two items each, refills for about $240 and sells out in
+under seven minutes at 1x, so restock often; the store's own cash pays for it).
 It nets about $3,200 an hour after restocks, so it pays for itself in about
 four hours. The pizza job needs no money and pays $130 to $400 a delivery
 (one to three minutes each), roughly $6,000 to $9,000 an hour, so delivering
@@ -74,18 +75,24 @@ runs out. Owning the ballpark makes every practice free.
 ## Stores
 
 A store's price is paid once; selling it refunds everything spent on it (the
-price plus every upgrade). Restocking costs the wholesale share of the kind's
-average item price for every empty unit on the wall. Owners buy their own
-stock at wholesale; everyone else pays the listed price. The hourly figure is
-a full wall selling nonstop at the base tier, before restock costs.
+price plus every upgrade) and hands over the cash it holds. Sales go into the
+store's cash, not the player's money, until Take profits on its management
+screen moves them across. Restocking costs the wholesale share of the kind's
+average item price for every missing unit on the wall, paid from the store's
+cash first and the rest from the player's money. Owners buy their own stock at
+wholesale; everyone else pays the listed price. Every unit is one model on the
+shelf, so a wall slot shows exactly its stock. Sale times are at 1x: the time
+accelerator divides them, so at 10x a store sells ten times as fast. The
+hourly figure is a full wall selling nonstop at the base tier at 1x, before
+restock costs.
 
 | Store | Price | Units per wall slot | Item prices | One sale every | Wholesale | Earns about |
 | --- | --- | --- | --- | --- | --- | --- |
-| Grocery | $12,000 | 24 | $3 to $18 | 5 s | 40% | $5,800 an hour |
-| Misters Pizza | $35,000 | 12 | $11 to $22 | 7 s | 35% | $8,200 an hour |
-| Bat store | $40,000 | 4 | $30 to $520 | 38 s | 50% | $19,700 an hour |
-| Glove store | $45,000 | 4 | $40 to $650 | 40 s | 50% | $24,700 an hour |
-| Mechanic | $90,000 | 6 | $18 to $1,400 | 30 s | 50% | $35,600 an hour |
+| Grocery | $12,000 | 2 | $3 to $18 | 5 s | 40% | $5,800 an hour |
+| Misters Pizza | $35,000 | 2 | $11 to $22 | 7 s | 35% | $8,200 an hour |
+| Bat store | $40,000 | 3 | $30 to $520 | 38 s | 50% | $19,700 an hour |
+| Glove store | $45,000 | 3 | $40 to $650 | 40 s | 50% | $24,700 an hour |
+| Mechanic | $90,000 | 2 | $18 to $1,400 | 30 s | 50% | $35,600 an hour |
 | Jewelry store | $240,000 | 1 | $900 to $22,000 | 140 s | 55% | $196,400 an hour |
 | Car dealership | $550,000 | 1 | $18,000 to $340,000 | 720 s | 82% | $500,000 an hour |
 
@@ -99,7 +106,7 @@ a full wall selling nonstop at the base tier, before restock costs.
 | Other | Cost | What you get |
 | --- | --- | --- |
 | Marketing campaign | 3% of the store's price | 10 minutes of sales 2.5 times as fast |
-| Time away | Free | Owned stores keep selling while the game is closed, for up to 8 hours |
+| Time away | Free | Owned stores keep selling while the game is closed, for up to 8 real hours at the 1x pace |
 | Mechanic repair | $60 a point of missing health, half for the mechanic's owner | The vehicle in the bay back to 100 |
 | Tow and rebuild | $8,000 ($5,000 for the mechanic's owner): a full repair plus a $2,000 tow | An owned super car's wreck, from anywhere in the city, rebuilt in the bay |
 

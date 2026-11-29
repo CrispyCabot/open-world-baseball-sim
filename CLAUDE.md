@@ -176,9 +176,12 @@ type error until it is described. Build blocks with `blocks.ts` (`text`,
   (24 real minutes at 1x, so a game hour is a real minute). `Game.step` calls
   `advance(dt)` only while unpaused; it returns the game seconds that passed
   (0 while `automatic` is off) and calls every `listen` listener
-  (`ClockListener`, given that game dt). The scale speeds the clock only:
-  physics, practice time and play time stay real time. Mechanics that run on
-  game time should listen here or read `elapsed`.
+  (`ClockListener`, given that game dt). The scale speeds the clock and the
+  owned stores (`Game` listens and calls `Downtown.trade` with store seconds,
+  game dt over `GAME_SECONDS_PER_SECOND`, so real seconds times the scale);
+  physics, practice time, restock trucks and play time stay real time.
+  `jumpTo` (the Day and Night toggle, sleeping at home) sells nothing.
+  Mechanics that run on game time should listen here or read `elapsed`.
 - Times: `SUNRISE` 6:00, `SUNSET` 18:00, `DAYBREAK` 6:30 and `NIGHTFALL` 19:00
   (where the Day and Night toggle jumps with `jumpTo`, which only moves
   forward, into the next day if needed), `START_TIME` 8:00 for a new game.
@@ -1369,15 +1372,40 @@ Sandbox tab, `canStopClock` for switching off automatic day and night). A new ru
 - `packages/shared/src/stores.ts` holds the kinds, names, `STORE_ITEMS` and
   `CAR_STATS`; `storeEconomics.ts` the prices and formulas (see ECONOMY.md);
   `storesState.ts` the saved state (`snapshot.stores`: owned stores with
-  tier, spent, stock and items per slot, restocks, marketing, the pizza job and
-  `savedAt`).
+  tier, spent, stock and items per slot, restocks, marketing, and the books:
+  `cash`, `revenue`, `restockSpent`, `sold`, and `day`, `dayRevenue` and
+  `daySold` for the game day they count, all defaulted so older saves load;
+  the pizza job and `savedAt`).
 - `stores/StoreLedger.ts` keeps every front's stock and money. Unowned
   stores are always full and rotate each slot every 600 s on its own clock
   (a car or jewel bought there stays gone until it rotates). Owned stores
-  sell one unit every `saleInterval` seconds, refill only by restock (paid per
-  empty unit at wholesale) and catch up for up to 8 h of time away.
-  `ItemShelves` merges the wall items into one mesh per material, rebuilt when
-  the ledger's version moves; `items.ts` holds the procedural models.
+  sell one unit every `saleInterval` store seconds (`tick(seconds, day)` from
+  `Downtown.trade`; `saleSeconds` is the 1x pace), into the store's `cash`
+  rather than the player's money, and fire `onSale` (a `StoreSale`) for each.
+  `takeProfits` moves the cash to the player; `orderRestock` pays from the
+  cash first, then the player; `sellStore` and a restore refund add the cash.
+  Restock tops every slot up to full (paid per missing unit at wholesale).
+  `catchUp` trades real seconds away (`OFFLINE_CAP_SECONDS`, 8 h, at the 1x
+  pace, since the clock does not run while the game is closed) with no feed.
+  `today(owned)` gives the current game day's takings; while the ledger has
+  no day yet (a restore runs before the clock ticks) sales keep the store's
+  saved day. Stock is 1:1 with the shelves: `slotUnits` units per slot, and
+  `stores/shelfLayout.ts` (`shelfSpots`) gives one `ShelfSpot` (offset across
+  or up the slot and a scale) per unit, so `ItemShelves` draws one model per
+  unit in stock and a sale removes one. `restore` clamps saved stock to
+  `slotUnits`. `ItemShelves` merges the wall items into one mesh per
+  material, rebuilt when the ledger's version moves (every sale), at most
+  every `SHELF_REFRESH` (0.25 s) so sped-up time cannot rebuild every frame;
+  `items.ts` holds the procedural models.
+- Sale feed: `Game.listenSales` (a stable bound function) relays the
+  ledger's sales to `ui/SaleFeed.tsx`, mounted while playing. It buffers
+  sales and flushes every 400 ms, merging a store's new sales into its line
+  while that line is under 1.5 s old (an item name, `x3`, or `N items` when
+  they differ), keeps at most four lines (three under 600 px wide) and drops
+  each after 4 s. It sits bottom left (`.sale-feed`), raised to 160 px on
+  coarse pointers to clear the touch stick, and draws under notices. The
+  store panel's Manage section shows the books (cash, today, all-time
+  takings, restock spend, profit, items sold) and Take profits.
 - `streets/RoadGraph.ts`: road nodes and edges (skipping `BALLPARK_LOT` and
   the expansions), BFS `route`, `curb` stops for north or south doors and
   right-hand `lane` paths. `RestockTrucks` drives a scripted semi (a
