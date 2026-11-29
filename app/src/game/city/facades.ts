@@ -233,3 +233,9 @@ export function facadeMaterials(): { material: THREE.MeshStandardMaterial; style
     }));
   });
 }
+
+/** Where a window's frame sits in its bay (x across from the bay's left, y up from the storey's floor), if the kind has one. */
+export function windowFrame(kind: FacadeKind, row: number): readonly [x0: number, x1: number, y0: number, y1: number] | null {
+  const frame = windowsOf(kind, row).find(([part]) => part === 'frame');
+  return frame ? [frame[1], frame[2], frame[3], frame[4]] : null;
+}

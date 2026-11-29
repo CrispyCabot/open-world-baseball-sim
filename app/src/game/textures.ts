@@ -27,50 +27,6 @@ function speckle(ctx: CanvasRenderingContext2D, size: number, count: number, see
   }
 }
 
-export function facadeTextures(wall: string, frame: string, seed: number) {
-  const bay = 64;
-  const size = bay * FACADE_BAYS;
-  const random = createRandom(seed);
-  const lit = Array.from({ length: FACADE_BAYS * FACADE_BAYS }, () => random() < 0.45);
-
-  const map = canvasTexture(size, (ctx) => {
-    ctx.fillStyle = wall;
-    ctx.fillRect(0, 0, size, size);
-    speckle(ctx, size, 1800, seed, 0.06);
-    for (let row = 0; row < FACADE_BAYS; row++) {
-      for (let col = 0; col < FACADE_BAYS; col++) {
-        const x = col * bay;
-        const y = row * bay;
-        ctx.fillStyle = frame;
-        ctx.fillRect(x + 10, y + 12, 44, 40);
-        const glass = ctx.createLinearGradient(x, y + 14, x + 40, y + 50);
-        glass.addColorStop(0, '#5d7487');
-        glass.addColorStop(1, '#25313d');
-        ctx.fillStyle = glass;
-        ctx.fillRect(x + 13, y + 15, 38, 34);
-        ctx.fillStyle = frame;
-        ctx.fillRect(x + 31, y + 15, 2, 34);
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        ctx.fillRect(x + 6, y + 52, 52, 3);
-      }
-    }
-  });
-
-  const emissive = canvasTexture(size, (ctx) => {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, size, size);
-    lit.forEach((on, i) => {
-      if (!on) return;
-      const x = (i % FACADE_BAYS) * bay;
-      const y = Math.floor(i / FACADE_BAYS) * bay;
-      ctx.fillStyle = i % 3 === 0 ? '#ffd9a0' : '#ffeccc';
-      ctx.fillRect(x + 13, y + 15, 38, 34);
-    });
-  });
-
-  return { map, emissive };
-}
-
 export function asphaltTexture(): THREE.CanvasTexture {
   return canvasTexture(256, (ctx) => {
     ctx.fillStyle = '#3d4044';
