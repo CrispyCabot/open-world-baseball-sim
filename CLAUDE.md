@@ -1045,25 +1045,38 @@ Sandbox tab). A new rule goes on that interface.
   camera on the spot's `view` and runs a `MiniGame` driven by Swing presses:
   `BenchPress` (Strength, 8 reps stopping a needle in a narrowing band),
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
-  `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
+  `CageSwing` (Contact, 8 pitches: the bat starts off to one side of where
+  the ball will arrive, and the player moves it onto the ball and clicks as
+  the closing ring meets it; the bat is locked in the 0.9 s between pitches).
   E, or moving after 0.5 s, steps off at the exit. After a set ends, Swing
   waits 1.5 s (`REST`) before starting the next, so fast clicking can't run
   straight into another set.
 - Each game takes the current value of the stat it trains, and
   `training/difficulty.ts` sets how hard the set is from it, on one curve
   every game reads (so any station that builds these games inherits it).
-  `trainingDifficulty` is 0 at 1, 1 at 30 (the original feel) and 2 at 100,
-  rising as a 2.5 power past 30, so it barely moves until the 70s and climbs
-  steeply in the last levels. Each knob is a `TrainingKnob` [easiest, normal,
-  hardest] read with `trainingKnob`. Bench: needle sweep 1.2 to 0.85 to
-  0.6 s, band 0.28 to 0.2 to 0.1 wide, slack past it 0.25 to 0.17 to 0.1.
-  Treadmill: band half width 0.13 to 0.08 to 0.045, slack 0.18 to 0.12 to
-  0.05, the belt's top pace 0.65 to 0.8 to 0.95. Cage: pitch travel 1.4 to
-  1.15 to 0.65 s (first) and 1 to 0.8 to 0.4 s (last), timing window 0.28 to
-  0.2 to 0.045 s, ball radius 0.13 to 0.11 to 0.05. Nothing new is random.
+  `trainingDifficulty` is 0 at 1, 1 at 30 and 2 at 100, rising as a 1.6
+  power past 30 (`STEEPNESS`), so the middle levels already feel it and the
+  last levels climb hardest. Each knob is a `TrainingKnob` [easiest, normal,
+  hardest] read with `trainingKnob`. Bench: needle sweep 1.1 to 0.75 to
+  0.5 s, band 0.24 to 0.16 to 0.1 wide, the score of a press at the band's
+  edge (`EDGE`, dead centre is always 1) 0.8 to 0.65 to 0.45, slack past it
+  0.2 to 0.13 to 0.06 (a press just outside scores half the edge score).
+  Treadmill: band half width 0.1 to 0.055 to 0.03, slack 0.13 to 0.07 to
+  0.03, the belt's start pace 0.25 to 0.35 to 0.5 and top pace 0.6 to 0.85 to
+  0.97, and a surge of 0 to 0.05 to 0.1 above and below that climb on a 4 s
+  sine once the warm-up ends (the belt never passes 0.97). Cage: the ball is
+  always 0.11 of the zone's half width (`BALL`); the bat starts 0.35 to 0.7
+  to 1.5 half widths from the ball (`START_OFF`, never less than clear of
+  it, and shortened only when the zone has no room in any direction), pitch
+  travel 1.5 to 1.2 to 0.75 s (first) and 1.1 to 0.9 to 0.5 s (last), and
+  the timing window only narrows a little, 0.24 to 0.2 to 0.15 s. The only
+  random parts are the bench band's spot, the ball's spot and the side the
+  bat starts on. Labels: easy to 0.6, normal to 1.05 (about level 40), hard
+  to 1.25 (59), very hard to 1.5 (75), brutal to 1.8 (90), then elite.
   The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
-  not tapered further: at 98, `gains.ts` gives only its 0.1 floor, and only
-  for a set scoring 0.5 or more, which the harder set makes rare.
+  not tapered further: at 98, `gains.ts` gives little more than its 0.1
+  floor, and the floor only for a set scoring 0.5 or more, which the harder
+  set makes rare.
 - `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
   0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.

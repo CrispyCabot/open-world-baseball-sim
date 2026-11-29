@@ -6,8 +6,8 @@ export type TrainingKnob = readonly [easiest: number, normal: number, hardest: n
 
 /** The stat level where a set feels as it always did; lower is easier. The trained stat sets every station's difficulty. */
 const NORMAL_LEVEL = 30;
-/** How sharply sets get harder past NORMAL_LEVEL: slowly at first, brutally in the last few levels. */
-const STEEPNESS = 2.5;
+/** How sharply sets get harder past NORMAL_LEVEL: steadily through the middle, hardest in the last levels. */
+const STEEPNESS = 1.6;
 
 /** How hard a set is at this stat level: 0 at the bottom, 1 at NORMAL_LEVEL and 2 at the top. */
 export function trainingDifficulty(level: number): number {
@@ -25,9 +25,9 @@ export function trainingKnob([easiest, normal, hardest]: TrainingKnob, level: nu
 const NAMES: [number, string][] = [
   [0.6, 'easy'],
   [1.05, 'normal'],
-  [1.2, 'hard'],
-  [1.45, 'very hard'],
-  [1.75, 'brutal'],
+  [1.25, 'hard'],
+  [1.5, 'very hard'],
+  [1.8, 'brutal'],
 ];
 
 /** The HUD's line for a set's difficulty, as "Level 98: elite". */
