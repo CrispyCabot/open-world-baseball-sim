@@ -36,7 +36,7 @@ const WALL_PLANT = 1.2;
 const GLOVE_OVER = 1.2;
 /** Metres past the wall where the batted ball is beyond every fielder's reach. */
 const GONE = 1;
-const TAG_REACH = 1;
+export const TAG_REACH = 1;
 const ON_BAG = 0.05;
 /** A free runner slower than this, in m/s, is standing; a jump faster than TELEPORT is a move, not running. */
 const STILL = 0.6;
@@ -44,15 +44,15 @@ const TELEPORT = 30;
 /** How squarely a free runner must head at a bag, as the cosine of the angle off it, to count as running to it. */
 const HEADING = 0.3;
 /** A fielder with the ball this close to a free runner off their bag sets the baseline they may not leave by LANE_WIDTH (3 ft). */
-const TAG_ATTEMPT = 3;
+export const TAG_ATTEMPT = 3;
 const LANE_RELEASE = 2;
-const LANE_WIDTH = 0.91;
+export const LANE_WIDTH = 0.91;
 /** A batter past first stays protected until this far into fair territory, which counts as making for second. */
-const OVERRUN_LANE = 1.5;
+export const OVERRUN_LANE = 1.5;
 /** Metres a free runner may get ahead of the runner in front of them before they have passed them. */
-const PASS = 0.5;
+export const PASS = 0.5;
 /** On a home run trot a bot keeps this far behind the runner ahead of them. */
-const TROT_GAP = 3;
+export const TROT_GAP = 3;
 const OWN_THROW = 0.6;
 const SAMPLES = 6;
 const ACCEL = 14;

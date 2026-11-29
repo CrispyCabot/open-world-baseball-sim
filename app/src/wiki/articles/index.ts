@@ -2,6 +2,7 @@ import type { WikiArticle } from '../WikiArticle.js';
 import type { WikiContext } from '../WikiContext.js';
 import { ballparkArticle } from './ballpark.js';
 import { barbershopArticle } from './barbershop.js';
+import { baserunningArticle } from './baserunning.js';
 import { battingArticle } from './batting.js';
 import { cityArticle } from './city.js';
 import { concessionsArticle } from './concessions.js';
@@ -57,6 +58,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   fieldingArticle,
   pitchingArticle,
   practiceGameArticle,
+  baserunningArticle,
   onFootArticle,
   statsArticle,
 ];

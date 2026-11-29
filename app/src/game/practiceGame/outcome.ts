@@ -83,7 +83,7 @@ export function readOutcome(state: PlayState, hit: HitResult | null, outsBefore:
   } else if (batterOut && !stretched) {
     const holder = state.events.filter((event) => event.kind === 'catch' && event.at <= batterOut.at).pop();
     const by = fielded?.fielder === holder?.fielder ? `to ${name(fielded?.fielder)}, unassisted` : `${name(fielded?.fielder)} to ${name(holder?.fielder)}`;
-    lines.push(`Ground out, ${by}`);
+    lines.push(`${hit && hit.kind !== 'ground' ? 'Thrown out at first' : 'Ground out'}, ${by}`);
   } else if (batter) {
     const bases = batter.scored ? 4 : Math.max(1, batter.touched);
     lines.push(choice ? "Fielder's choice" : `${HITS[bases] ?? 'Single'}${fielded ? ` to ${name(fielded.fielder)}` : ''}`);

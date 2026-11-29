@@ -1,4 +1,3 @@
-import { RUNNER_SPEED } from '../../game/ballpark/fielding/FieldingPlay.js';
 import { RUN_MARGIN } from '../../game/practiceGame/GameRunnerBot.js';
 import { SEASON_INNINGS } from '@owbs/shared';
 import { INNINGS } from '../../game/practiceGame/GameScore.js';
@@ -11,8 +10,6 @@ import type { WikiContext } from '../WikiContext.js';
 export function practiceGameArticle({ controls, touch }: WikiContext): WikiArticle {
   const use = touch ? 'Use' : keyFor(controls, 'use');
   const entireKey = PLAYABLE.length + 1;
-  const advance = touch ? 'Advance' : keyFor(controls, 'forward');
-  const back = touch ? 'Back' : keyFor(controls, 'back');
   return {
     id: 'practice-game',
     title: 'The practice game',
@@ -48,20 +45,8 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
       {
         title: 'Baserunning',
         blocks: [
-          text(`Runners run the bag-to-bag base paths at about ${RUNNER_SPEED.toFixed(1)} m/s at an average Speed stat, faster or slower with Speed, and round each bag without stopping when they go on. A play is only over once the ball is back in the infield in a fielder's hand and every runner is standing on a bag, so a ball to the wall is chased down and thrown in before anyone stops.`),
-          table(
-            ['Control', 'On the bases'],
-            [
-              [advance, 'Take the next base; press again while running for one more'],
-              [back, 'Stop at the next base instead of going on, or go back to the last base you touched (and retouch it after a catch)'],
-            ],
-          ),
-          list(
-            'As the batter you run to first by yourself. A forced runner goes as soon as the ball is on the ground, and a runner still at their lead steps back when a fly is caught. Every other base is your call.',
-            'On a fly ball, stay on the bag to tag up: once it is caught you may run, and a run that beats the throw home with fewer than two outs is a sacrifice fly. Leave early or stray too far and a throw to your base doubles you off. A run never counts if you have not retouched.',
-            'Stop between bases and the fielder with the ball comes at you to tag you; run to a bag to get out of it.',
-            `Bot runners decide the same way, by timing alone: they take a base only when they would reach it ${RUN_MARGIN} s before the ball could, counting where the ball is, who can get to it and how long the throws take, including a relay. On a fly they wait on the bag when a catch there would still let them tag up and advance, and stray off it otherwise.`,
-          ),
+          text('After contact you run the bases on your own feet, anywhere you like, and a bag counts once you step on it (see Baserunning). The bots field, cover and tag against where you really are. On a home run you round all four bases to finish the at-bat while the fielders stand down.'),
+          text(`${use} does nothing while a play is on, so every play is run out, home run trots included. Bot runners take a base only when they would reach it ${RUN_MARGIN} s before the ball could, counting where the ball is, who can get to it and how long the throws take, including a relay. On a fly they wait on the bag when a catch there would still let them tag up and advance, and stray off it otherwise.`),
         ],
       },
       {
@@ -80,7 +65,7 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
         blocks: [
           list(
             'Force outs, tag outs, doubled-off runners, double and triple plays, and extra-base hits all come from where the runners and the ball actually were.',
-            'A hit counts when the batter reaches safely on a ball nobody caught and no runner was forced out; a batter thrown out stretching a hit still gets the hit for the bases reached. Over the fence is a home run and everyone scores.',
+            'A hit counts when the batter reaches safely on a ball nobody caught and no runner was forced out; a batter thrown out stretching a hit still gets the hit for the bases reached. Over the fence is a home run: everyone on base scores as they touch home, you included once you have rounded the bases.',
             'On the play that makes the third out, runs count only if they scored before it, and none count when the third out is a force or the batter out before reaching first.',
           ),
         ],
@@ -99,6 +84,6 @@ export function practiceGameArticle({ controls, touch }: WikiContext): WikiArtic
         ],
       },
     ],
-    related: ['ballpark', 'seasons', 'batting', 'pitching', 'fielding'],
+    related: ['ballpark', 'seasons', 'baserunning', 'batting', 'pitching', 'fielding'],
   };
 }
