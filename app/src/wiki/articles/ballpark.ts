@@ -1,6 +1,6 @@
-import { BALLPARK_PRICE, DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY, PRACTICE_MINUTES, PRACTICE_PRICE, formatMoney } from '@owbs/shared';
+import { BALLPARK_PRICE, GAME_ATTENDANCE, DEFAULT_DIFFICULTY, MAX_DIFFICULTY, MIN_DIFFICULTY, PRACTICE_MINUTES, PRACTICE_PRICE, formatMoney } from '@owbs/shared';
 import { list, table, text } from '../blocks.js';
-import { keyFor } from '../format.js';
+import { keyFor, percent } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
 import type { WikiContext } from '../WikiContext.js';
 
@@ -11,7 +11,7 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
     title: 'The ballpark',
     group: 'Ballpark',
     summary: 'The field, the board, practice time, difficulty and buying the park.',
-    keywords: ['ballpark', 'field', 'board', 'practice time', 'buy ballpark', 'difficulty', 'bat', 'rack', 'throw mode', 'manual', 'automatic'],
+    keywords: ['ballpark', 'field', 'board', 'fans', 'crowd', 'practice time', 'buy ballpark', 'difficulty', 'bat', 'rack', 'throw mode', 'manual', 'automatic'],
     sections: [
       {
         title: 'The field',
@@ -42,6 +42,14 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         ],
       },
       {
+        title: 'Fans',
+        blocks: [
+          text(
+            `Whenever a game is on, practice or season, fans fill the stands: ${percent(GAME_ATTENDANCE.practice)} of the seats for a practice game and ${percent(GAME_ATTENDANCE.season)} for a season game, more of them as the park grows its stands. A sandlot with no seats gets a few fans standing behind the backstop. They bob in their seats and cheer on every hit and run, and in the Major and Space Leagues they buy from the concession stands.`,
+          ),
+        ],
+      },
+      {
         title: 'Practice time',
         blocks: [
           text(`Until you own the ballpark, practice runs on one clock shared by every practice and the practice game: ${formatMoney(PRACTICE_PRICE)} buys ${PRACTICE_MINUTES} more minutes, and purchases stack. The clock shows in the top bar while you practice and only runs while a practice is on.`),
@@ -59,6 +67,6 @@ export function ballparkArticle({ controls, touch }: WikiContext): WikiArticle {
         ],
       },
     ],
-    related: ['management', 'batting', 'fielding', 'pitching', 'practice-game'],
+    related: ['management', 'concessions', 'batting', 'fielding', 'pitching', 'practice-game'],
   };
 }

@@ -1182,7 +1182,7 @@ Nothing of it is saved, and it pays nothing.
   concourse slab with rails. Major and Space share `LINE_BOWL`, which is all
   walkable with risers of `STEP` (0.42 m, under the player's 0.45 m step):
   the lower deck steps up from the wall openings to the concourse, whose
-  `stall`s (concession stands, signs from one `signAtlas` material) face the
+  `stall`s (concession stands, signs from one `signAtlas` material, run as businesses; see Concessions below) face the
   field, the roofed upper deck is one step above it, and `stairs` (solid steps,
   parapets, a landing) climb from the plaza through gates A to D to each end of
   the concourse. Every `arch` stands at the foot of stairs or opens a road
@@ -1299,6 +1299,61 @@ Nothing of it is saved, and it pays nothing.
   dresses it: chain-link and a plank bench (High School, with a painted sign),
   padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
   sign (Major) and glass with glow rings and a hologram sign (Space).
+
+## Concessions and the crowd (`app/src/game/ballpark/concessions/`, `ballpark/crowd/`)
+
+- Data in `packages/shared/src/concessions.ts`: `CONCESSION_ITEMS` and
+  `CONCESSION_MENU` (`ConcessionItem`: base price, appeal, stand level and
+  tier needed, kit cost, signature), `CONCESSION_SIGNS` (every stall sign;
+  `StadiumPiece` `stall.text` is typed as one, so a new sign is a type error
+  until `CONCESSION_SIGNATURES` names its dish), `CONCESSION_LEVELS`,
+  `CONCESSIONS` (food cost, walk-up trade, fan appetite, game markup,
+  elasticity), `CONCESSION_TIER_MARKUP`, `GAME_ATTENDANCE` (`GameKind`
+  practice and season) and the price helpers (`concessionFairPrice`,
+  `concessionDemand`). The save is `snapshot.concessions`
+  (`concessionsState.ts`: a `ConcessionStand` per stall spot with level,
+  menu, prices, cash and books, and `savedAt`), defaulted so old saves start
+  every stand at the base level. Numbers are in ECONOMY.md.
+- Every `stall` piece in `tiers.ts` carries a `spot` id (`first-concourse-1`,
+  `right-court-2` and so on), so a stand keeps its state when the park grows;
+  Space's food courts reuse Major's spots with new signs, and `settle` swaps
+  the old signature on the menu for the new one and drops items the tier
+  cannot sell.
+- `ConcessionStands` (owned by `Game`) reads the stalls from
+  `TIER_LOOKS[tier]` on `setTier`, which `BallparkManagement.onRebuild` calls
+  after every rebuild (and `Game` calls with sandlot at start). `trade` runs on
+  the store clock beside `Downtown.trade`: each item wants
+  `footfall x appeal x concessionDemand(price, fair)`, where footfall is the
+  walk-up trade plus, during a game, the crowd's attendance times appetite
+  over the number of stands; a stand sells `min(wanted, service)` a minute,
+  fractional sales carried in `progress`. Each sale pays its food cost and
+  fires a `StoreSale` with storeId `concessions`, so the sale feed shows the
+  whole park as one line. `walk` gives the prompt in front of a counter
+  (within 2.2 m across, 0.9 to 3.2 m out, 1.3 m in height) and opens
+  `ui/ConcessionPanel.tsx` (App mode `concession`, through
+  `Game.onConcession`, `concessionView`, `concessionAct` and
+  `closeConcession`). `catchUp` trades the time away, walk-up only. Stands
+  are on the city map as `concession` points.
+- `standDressing.ts`: `dressStand` adds each level's look over the baked stall
+  (menu board and till, then lit trim, pendant lamps and a drinks cooler, then
+  a lit sign frame and a warmer cabinet), no colliders or shadows, all stands
+  baked together (about 7 draw calls); `standVendors` puts 1, 2, 2 or 3
+  vendors behind the counter by level.
+- `crowd/Crowd.ts`: two `InstancedMesh`es sharing one `MeshLambertMaterial`
+  (`fanMaterial.ts`, colours from per-instance `fanShirt`, `fanSkin` and
+  `fanMood` attributes and a per-vertex `fanPart`, bob and sway in the vertex
+  shader, arms lifted and a bounce on `fanCheer`), no shadows: seated fans
+  (`MAX_FANS` 3,600 drawn, 46 triangles each, about 166k triangles in one draw
+  call) and standing figures (vendors in the tier's trim colour, then fans at
+  the backstop rail in a park with no seats). `crowdSpots.ts` puts one seat
+  every `SEAT_SPACING` along every `seats` and `stand` row (Major 7,048 seats,
+  Space 7,488, Minor 1,762, leaving out seats under a press box), shuffled per tier so any share spreads over the
+  park. `Game.setGameOn(source, kind)` stacks sources (the practice game sets
+  `practice` from the HUD; season games should call it with `season` and
+  null when over); the fullest kind sets `GAME_ATTENDANCE`'s share and
+  `attendance` counts everyone even past what is drawn. `Crowd.follow` cheers
+  when the practice game's runs or hits go up; `Game.cheer(strength)` is
+  there for other games.
 
 ## Game modes (`packages/shared/src/gameModes.ts`)
 
@@ -1663,7 +1718,7 @@ building, store id, home, tree, lamp and parked car exactly where it was.
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
-- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob` and `appearance`.
+- The connector's `get_profile` returns `citySeed` and `city` (classic or random), `stores` (each with its `manager`'s name or null), `cars`, `homes`, `pizzaJob`, `concessionStands` (spot, level, menu, cash, takings) and `appearance`.
 
 ## Homes (`app/src/game/homes/`)
 

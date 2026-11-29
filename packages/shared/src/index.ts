@@ -1,5 +1,8 @@
 export * from './appearance.js';
 export * from './carLook.js';
+export * from './concessions.js';
+export * from './concessionsState.js';
+export type * from './ConcessionItem.js';
 export * from './controls.js';
 export * from './crime.js';
 export * from './economy.js';

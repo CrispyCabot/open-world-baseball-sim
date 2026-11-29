@@ -9,6 +9,7 @@ export const POI_KINDS = {
   bullpen: { name: 'Bullpen', colour: '#3a8f8f', icon: 'M2 17h20v2H2Z M8 13h8l2 4H6Z M11 5.5a1.5 1.5 0 1 1 0 .01Z M10.5 8h2v5h-2Z', iconScale: 1.8, labelScale: 3.5 },
   offices: { name: 'Executive offices', colour: '#5b6bb5', icon: 'M3 8h18v12H3Z M8.5 4h7v4h-2V6h-3v2h-2Z M3 12.5h18v1.5H3Z', iconScale: 1.8, labelScale: 3.5 },
   hallOfFame: { name: 'Hall of Fame', colour: '#b8892f', icon: 'M6 3h12v4a6 6 0 0 1-12 0Z M3 4h3v2H3Z M18 4h3v2h-3Z M11 12.5h2v4h-2Z M7 17h10v2H7Z M5 19.5h14v1.5H5Z', iconScale: 1.8, labelScale: 3.5 },
+  concession: { name: 'Concession stand', colour: '#d9534f', icon: 'M6 7h12l-1.6 14H7.6Z M5 4h14v2H5Z M12.5 1h1.6l-1 3h-1.6Z', iconScale: 2.2, labelScale: 4.5 },
   plotForSale: { name: 'Plot for sale', colour: '#e07b39', icon: 'M4 3h16v10H4Z M11 13h2v8h-2Z M7 6.5h10v1.5H7Z M7 9h7v1.5H7Z', iconScale: 0.8, labelScale: 3 },
   plotOwned: { name: 'Plot you own', colour: '#2f9e6a', icon: 'M6 3h2v18H6Z M8 4h11l-3 4l3 4H8Z', iconScale: 0.8, labelScale: 3 },
   park: { name: 'Park', colour: '#4f8a3a', icon: 'M12 2l7.5 11.5h-5V21h-5v-7.5h-5Z', iconScale: 0, labelScale: 1.4 },
