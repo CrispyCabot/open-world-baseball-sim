@@ -175,7 +175,7 @@ money. All three upgrades for all 12 stands cost $636,000.
 | --- | --- |
 | Passers-by at each stand with no game on | 0.6 a minute |
 | What a fan at a game buys | 0.02 items a minute (1.2 an hour), spread over every stand |
-| Seats filled | 55% for a practice game, 90% for a season game (Major 7,108 seats, Space 7,548) |
+| Seats filled | 55% for a practice game, 90% for a season game (Major 7,048 seats, Space 7,488) |
 | Fair price | Base price x level x1.2 during a game x1.25 in the Space Leagues |
 | Under the fair price | Demand x(1 + 0.6 x the discount), so half price sells 1.3 times as many |
 | Over the fair price | Demand x exp(-1.8 x the overshoot), so twice the price sells about a sixth |
@@ -209,7 +209,7 @@ counter, so raising prices costs no sales until the queue is gone.
 | Galaxy sundae | $16 | $4,000 | Premium, Space Leagues |
 
 What the 12 Major Leagues stands net an hour at 1x, after food, at the fair
-price (a practice game fills 3,909 seats): at the base level with the starting
+price (a practice game fills 3,876 seats): at the base level with the starting
 menu about $2,000 with no game on and $9,600 during a practice game (about
 $13,400 priced at 1.5 times, since the counter is the limit); fully upgraded
 with six items about $10,800 with no game and $83,000 during a game. That sits

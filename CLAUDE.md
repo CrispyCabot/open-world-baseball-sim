@@ -1344,8 +1344,8 @@ Nothing of it is saved, and it pays nothing.
   (`MAX_FANS` 3,600 drawn, 46 triangles each, about 166k triangles in one draw
   call) and standing figures (vendors in the tier's trim colour, then fans at
   the backstop rail in a park with no seats). `crowdSpots.ts` puts one seat
-  every `SEAT_SPACING` along every `seats` and `stand` row (Major 7,108 seats,
-  Space 7,548, Minor 1,816), shuffled per tier so any share spreads over the
+  every `SEAT_SPACING` along every `seats` and `stand` row (Major 7,048 seats,
+  Space 7,488, Minor 1,762, leaving out seats under a press box), shuffled per tier so any share spreads over the
   park. `Game.setGameOn(source, kind)` stacks sources (the practice game sets
   `practice` from the HUD; season games should call it with `season` and
   null when over); the fullest kind sets `GAME_ATTENDANCE`'s share and

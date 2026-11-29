@@ -48,14 +48,18 @@ function standRows(piece: Piece<'stand'>, into: CrowdSpot[]) {
   }
 }
 
-/** Every seat in a tier's stands and bleachers, one fan to a seat, facing the field. */
+/** A seated fan's height from the seat to the top of the head, with a little room over it. */
+const HEADROOM = 0.95;
+
+/** Every seat in a tier's stands and bleachers, one fan to a seat, facing the field, leaving out seats a press box sits over. */
 export function seatSpots(pieces: readonly StadiumPiece[]): CrowdSpot[] {
   const spots: CrowdSpot[] = [];
   for (const piece of pieces) {
     if (piece.kind === 'seats') seatRows(piece, spots);
     else if (piece.kind === 'stand') standRows(piece, spots);
   }
-  return spots;
+  const overhead = pieces.filter((piece): piece is Piece<'building'> => piece.kind === 'building');
+  return spots.filter((spot) => !overhead.some((box) => spot.x > box.x0 - 0.3 && spot.x < box.x1 + 0.3 && spot.z > box.z0 - 0.3 && spot.z < box.z1 + 0.3 && spot.y + HEADROOM > (box.raise ?? 0)));
 }
 
 /** A park with no seats gets a few fans standing behind the backstop, clear of the entrance gap. */
