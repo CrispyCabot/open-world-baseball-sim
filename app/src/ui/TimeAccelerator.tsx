@@ -5,7 +5,7 @@ import type { TimeAcceleratorProps } from './TimeAcceleratorProps.js';
 const PRESETS = [1, 10, 50, 100];
 
 /** Speeds up the game clock only, for testing anything that runs on game time; physics and timers stay real time. */
-export function TimeAccelerator({ clock }: TimeAcceleratorProps) {
+export function TimeAccelerator({ clock, automatic }: TimeAcceleratorProps) {
   const [scale, setScale] = useState(clock.scale);
   const change = (value: number) => {
     clock.scale = value;
@@ -15,7 +15,7 @@ export function TimeAccelerator({ clock }: TimeAcceleratorProps) {
     <div className="menu__controls">
       <p className="menu__hint">
         Runs the game clock faster so days pass quickly. Only the time of day speeds up; driving, fielding and practice
-        time keep their normal pace. {clock.automatic ? '' : 'Automatic day and night is off, so the clock is stopped.'}
+        time keep their normal pace. {automatic ? '' : 'Automatic day and night is off, so the clock is stopped.'}
       </p>
       <label className="menu__field menu__stat">
         <span className="menu__stat-head">

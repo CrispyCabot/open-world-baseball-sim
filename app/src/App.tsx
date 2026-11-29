@@ -16,7 +16,6 @@ import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { pressHandlers } from './ui/pressHandlers.js';
 import { ControlsPanel } from './ui/ControlsPanel.js';
-import { DayNightSetting } from './ui/DayNightSetting.js';
 import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
@@ -807,7 +806,6 @@ export function App() {
                 <button type="button" className="menu__button" onClick={goHome}>
                   Home
                 </button>
-                <DayNightSetting clock={game.clock} />
                 {signedIn && (
                   <button type="button" className="menu__link" onClick={() => void signOut()} disabled={busy}>
                     Sign out{account.email ? ` of ${account.email}` : ''}
@@ -833,7 +831,9 @@ export function App() {
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}
             {tab === 'stats' && statValues && <StatsPanel stats={statValues} editable={false} hint={statsHint} onChange={changeStat} />}
-            {tab === 'sandbox' && rules.sandboxSettings && statValues && <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} />}
+            {tab === 'sandbox' && rules.sandboxSettings && statValues && (
+              <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)} />
+            )}
           </div>
         </div>
       )}

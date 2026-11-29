@@ -88,9 +88,10 @@ Day turns to night on its own: a game day lasts 24 real minutes, with the sun
 rising in the east, a sunset glow, the moon by night and the city's windows,
 street lamps and headlights fading on at dusk. A clock chip in the top bar
 shows the game time. The Day or Night chip (or N) jumps to just after sunrise
-or to nightfall, and the pause menu's Automatic day and night switch stops or
-starts the clock. Sandbox games get a Time accelerator in the Sandbox tab that
-runs the clock up to 100 times faster without speeding up anything else.
+or to nightfall. In Standard the cycle always runs. Sandbox games get an
+Automatic day and night switch in the Sandbox tab that stops or starts the
+clock, and a Time accelerator there that runs the clock up to 100 times faster
+without speeding up anything else.
 
 The city is a 9 by 9 grid of blocks: the original 5 by 5 core (park, plaza,
 ballpark and its plots) with two rings of blocks round it. `OUTER_RINGS` in

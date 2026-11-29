@@ -38,12 +38,15 @@ and runs three modes: `home` (Play or Continue, New game, both of which open
 the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
-Save, Home, the Automatic day and night switch (`ui/DayNightSetting.tsx`)
-and, when signed in, Sign out, which autosaves first; Profiles;
+Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
 Controls; Stats, every player stat as a read-only bar with its note; and, only
 when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
-`menu__section` per setting: a slider per stat, then the Time accelerator,
-`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`). Add a
+`menu__section` per setting: a slider per stat, then Day and night, the
+Automatic day and night switch (`ui/DayNightSetting.tsx`, a `menu__switch`
+label with the text on the left and a `role="switch"` checkbox drawn as a pill
+on the right, through `Game.setAutomaticTime`), then the Time accelerator,
+`ui/TimeAccelerator.tsx`, 1x to 100x on `GameClock.scale`; `SandboxPanel` holds
+the switch's state and passes it to the accelerator's hint). Add a
 Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
@@ -147,6 +150,10 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   forward, into the next day if needed), `START_TIME` 8:00 for a new game.
   `Game.setNight` is the toggle (N, the Day or Night chip); with automatic on
   the cycle carries on from there, with it off the time stays put.
+- `automatic` can only be off in a mode whose `canStopClock` rule allows it
+  (Sandbox, from the Sandbox tab's switch). `Game.setAutomaticTime` refuses
+  otherwise, and `Game.restore` turns it back on for a Standard save that was
+  written with it off, so Standard's clock always runs.
 - `time/sun.ts`: `sunDirection` rises in the east (+x), peaks about 60 degrees
   up towards +z at noon and sets in the west; the moon is always opposite.
   `darkness(height)` runs 0 to 1 as the sun goes from 0.05 to -0.15.
@@ -162,7 +169,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `Game.night`, `GameStatus.night` and the toggle's label.
 - The clock is saved as `Snapshot.clock` (`ClockState`: `secondsOfDay`, `day`,
   `automatic`, optional, so an older save starts at `NIGHTFALL` if its `night`
-  was set and `START_TIME` otherwise). `night` is still written. The time
+  was set and `START_TIME` otherwise); `automatic` is kept only for Sandbox. `night` is still written. The time
   scale is not saved; it starts at 1x.
 
 - Accounts are optional. `config/getConfig.ts` reads `VITE_API_URL`,
@@ -1022,11 +1029,12 @@ Every game is Sandbox or Standard, picked on Home when a fresh game starts
 Features read the mode's rules, never the mode string: `gameModeRules(mode)`
 returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
 `canEditStats`, `specialCarsUnlocked`, `sandboxSettings` for the pause menu's
-Sandbox tab). A new rule goes on that interface.
+Sandbox tab, `canStopClock` for switching off automatic day and night). A new rule goes on that interface.
 
 - Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
-  from sliders there), special cars drivable from the start. Standard:
-  `STANDARD_STARTING_MONEY` ($15,000), stats only from training, special cars
+  from sliders there, automatic day and night on or off, time speed), special
+  cars drivable from the start. Standard: `STANDARD_STARTING_MONEY` ($15,000),
+  stats only from training, the day and night cycle always running, special cars
   bought first.
 - `Snapshot.mode` defaults to `DEFAULT_GAME_MODE` (`sandbox`), so saves from
   before modes load as Sandbox, and `ProfileSummary.mode` defaults the same
