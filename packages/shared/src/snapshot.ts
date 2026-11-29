@@ -81,6 +81,16 @@ export function migrateStadium(state: StadiumState): StadiumState {
   return { ...state, plots: [...new Set(plots)], layout: STADIUM_LAYOUT };
 }
 
+export const DAY_SECONDS = 86_400;
+
+/** The game clock: the time of day, how many days have passed and whether time runs on its own. */
+export const clockStateSchema = z.object({
+  secondsOfDay: finite.min(0).max(DAY_SECONDS),
+  day: z.number().int().min(0).default(0),
+  automatic: z.boolean().default(true),
+});
+export type ClockState = z.infer<typeof clockStateSchema>;
+
 /** Everything needed to put a game back exactly where it was saved. */
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
@@ -95,6 +105,7 @@ export const snapshotSchema = z.object({
   vehicles: z.array(vehiclePoseSchema).max(500),
   bat: batStateSchema,
   night: z.boolean(),
+  clock: clockStateSchema.optional(),
   minimap: z.boolean(),
   difficulty,
   groundBallDifficulty: difficulty,
