@@ -408,6 +408,7 @@ export class Game {
         x: place.x,
         z: place.z,
         owned: place.owned,
+        floor: place.floor,
       })),
     ];
   }
