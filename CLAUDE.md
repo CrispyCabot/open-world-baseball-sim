@@ -496,7 +496,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     home run, fly ball, line drive, ground ball or foul. `airAcceleration` is
     shared with pitches. The path to the first bounce is drawn with a ring
     where it lands and the distance and exit speed are called out; a home
-    run also fires `Fireworks.ts` over the fence and a banner.
+    run also fires `Fireworks.ts` over the fence and a banner. A ball that
+    comes down at least 3 m past the wall stays where it lands, and batting
+    practice cuts a drive out of the park where it first runs into a
+    building or stand (`Ballpark.setObstacles`, the game's collider grid),
+    keeping the full carry as its distance. A batted ball stays in view for
+    5.5 s, or until 1.5 s after it lands if that is later.
 - Default controls (`DEFAULT_CONTROLS`): WASD or arrows, mouse with pointer
   lock, Shift sprint (boost in the super car), Space jump (handbrake while driving), C crouch (hold), Q dive,
   E or F to use (vehicles, bat, board, next fielding attempt), M minimap, G city map, N day or night. `dive` and `map` have
@@ -920,12 +925,21 @@ through the fielding controllers, so either can later be a bot or the player.
   speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
   names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
-  base tuning is the default player, and straight lines down to 1 and up to
-  100. Strength: `batSpeedFactor` (0.93 to 1.18, exit speed) and
-  `throwSpeedFactor` (0.92 to 1.16, every fielder's throw and the player's
-  pitches). Contact: `batSizeFactor` (0.9 to 1.3, on top of the difficulty's bat
-  scale). Speed: `runSpeedFactor` (0.9 to 1.25, on foot, fielders, runners)
-  and `diveSpeedFactor` (0.95 to 1.1, the dive's speed and cap, on foot and in the field).
+  base tuning is the default player, a straight line down to 1 and a power
+  curve (exponent 1.8) up to 100, so the top end gets a bit ridiculous.
+  Strength: `batSpeedFactor` (0.93 to 1.88: a perfect full swing at a default
+  fastball carries about 375 ft at 20 and 700 at 100) and `throwSpeedFactor`
+  (0.92 to 1.635: the player's full-effort four-seamer is 92 mph at 20 and 150
+  at 100); fielders' throws use `fieldThrowFactor`, the same capped at 1.4
+  (119 mph) so throws to the bases stay controllable. Contact:
+  `batSizeFactor` (0.9 to 2, on top of the difficulty's bat scale). Speed:
+  `runSpeedFactor` (0.9 to 2.5: a sprint is 8 m/s at 20 and 20 at 100, on
+  foot, fielders, runners; `Player` already splits moves into 0.25 m steps,
+  so nothing tunnels through walls) and `diveSpeedFactor` (0.95 to 2.2, so a
+  dive still outruns the sprint it comes out of).
+- `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
+  max carry (worked out with `batContact` and `flyBall`, cached per value),
+  pitch and throw speeds, bat size and sprint speed.
 - `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
   (`speed`) and `Ballpark.setPlayerStats` (bat size and strength in
   batting practice, the player's fielder in fielding practice).
