@@ -14,6 +14,16 @@ const LOWEST_LIGHT = 0.15;
 const DARKNESS_STEP = 0.01;
 const SUN_DISC = 2.2;
 const MOON = new THREE.Color('#dfe6ff');
+const OUTDOOR_GROUND = new THREE.Color('#6b6254');
+/**
+ * Indoors the hemisphere stands in for the rooms' own lights: raised until it and a share of the sun or moon reach
+ * INDOOR_LIGHT, so a room at night is as bright as by day, when the sun reaches in through the unshadowed interior.
+ */
+const INDOOR_LIGHT = 2;
+const SUN_SHARE = 0.5;
+const INDOOR_SKY = new THREE.Color('#fff1dc');
+const INDOOR_GROUND = new THREE.Color('#8a7a66');
+const INDOOR_EASE = 4;
 
 function colours(mood: SkyMood) {
   return {
@@ -40,12 +50,14 @@ function smooth(from: number, to: number, value: number): number {
  */
 export class Daylight {
   readonly sky = skyDome();
-  readonly hemisphere = new THREE.HemisphereLight('#cfe3ff', '#6b6254', 1);
+  readonly hemisphere = new THREE.HemisphereLight('#cfe3ff', OUTDOOR_GROUND, 1);
   readonly sun = new THREE.DirectionalLight('#ffffff', 2);
   readonly fog = new THREE.Fog('#ffffff', 70, 280);
   /** 0 in daylight, 1 once the night lights are fully on. */
   darkness = -1;
   night = false;
+  /** 0 outdoors, 1 inside a building, eased so walking through a door fades the room's light in. */
+  indoors = 0;
   private readonly day = colours(DAY);
   private readonly twilight = colours(TWILIGHT);
   private readonly dusk = colours(NIGHT);
@@ -69,6 +81,23 @@ export class Daylight {
     this.sun.target.position.copy(focus);
   }
 
+  /** Call every frame with whether the player is inside a building. */
+  shelter(inside: boolean, dt: number) {
+    const target = inside ? 1 : 0;
+    if (this.indoors === target) return;
+    this.indoors = target > this.indoors ? Math.min(1, this.indoors + INDOOR_EASE * dt) : Math.max(0, this.indoors - INDOOR_EASE * dt);
+    this.fill();
+  }
+
+  private fill() {
+    const { mix, hemisphere } = this;
+    const room = Math.max(mix.sky, INDOOR_LIGHT - SUN_SHARE * this.sun.intensity);
+    const warmth = this.indoors * (1 - mix.sky / room);
+    hemisphere.color.lerpColors(mix.hemisphere, INDOOR_SKY, warmth);
+    hemisphere.groundColor.lerpColors(OUTDOOR_GROUND, INDOOR_GROUND, warmth);
+    hemisphere.intensity = THREE.MathUtils.lerp(mix.sky, room, this.indoors);
+  }
+
   private recolour(secondsOfDay: number) {
     const sun = sunDirection(secondsOfDay, this.direction);
     const height = sun.y;
@@ -83,8 +112,6 @@ export class Daylight {
     uniforms.sunColor?.value.copy(mix.sunColor).multiplyScalar(SUN_DISC * smooth(-0.04, 0.02, height));
     uniforms.moonColor?.value.copy(MOON).multiplyScalar(1 - smooth(-0.15, -0.02, height));
     this.fog.color.copy(mix.fog);
-    this.hemisphere.color.copy(mix.hemisphere);
-    this.hemisphere.intensity = mix.sky;
 
     const up = height >= 0;
     this.light.copy(sun);
@@ -93,6 +120,7 @@ export class Daylight {
     this.light.normalize();
     this.sun.intensity = up ? mix.sun * smooth(0, 0.08, height) : this.dusk.sun * smooth(0, 0.12, -height);
     this.sun.color.copy(up ? mix.sunColor : this.dusk.sunColor);
+    this.fill();
 
     const dark = darkness(height);
     this.night = dark >= 0.5;

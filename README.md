@@ -120,7 +120,10 @@ Claude connector lets Claude look after the save profiles.
 
 Day turns to night on its own: a game day lasts 24 real minutes, with the sun
 rising in the east, a sunset glow, the moon by night and the city's windows,
-street lamps and headlights fading on at dusk. A clock chip in the top bar
+street lamps and headlights fading on at dusk. Inside any building the room
+keeps its own light, so the player and the interior stay lit at night. The car
+you drive has headlights that come on when you get in after dark (H, or the
+Lights button on touch, switches them for that drive). A clock chip in the top bar
 shows the game time. The Day or Night chip (or N) jumps to just after sunrise
 or to nightfall. In Standard the cycle always runs. Sandbox games get an
 Automatic day and night switch in the Sandbox tab that stops or starts the
