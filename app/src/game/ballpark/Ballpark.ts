@@ -282,6 +282,7 @@ export class Ballpark {
       practicing: this.practicing,
       timeLeft: owned || economy.practiceSecondsLeft <= 0 ? null : Math.ceil(economy.practiceSecondsLeft),
       batting: this.batting,
+      swing: practice.swing,
       call: this.fielding.active ? this.fielding.call : this.pitching.active ? this.pitching.call : practice.call,
       callId: practice.callId + this.fielding.callId + this.pitching.callId,
       homeRunFeet: practice.homeRunFeet,

@@ -193,7 +193,7 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
   `groundBallDifficulty`, `flyBallDifficulty`, `pitchingDifficulty`) and the `throwMode` (`manual`
   or `automatic`, `THROW_MODES`), the stadium (`StadiumState`: tier, plots,
   facilities, lights on), night, the clock (see Day and night), minimap, `playerStats` (Strength, Contact,
-  Speed, each defaulting to 20), stats and play time. The damage
+  Speed, Control, each defaulting to 20), stats and play time. The damage
   fields, difficulties, throw mode and stadium carry zod defaults (25 each,
   manual), so older saves still load. `StadiumState.layout` (default 1) is
   the plot layout; `migrateStadium` moves an older save to `STADIUM_LAYOUT`
@@ -544,6 +544,34 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
     the crossing, and the vertical power meter beside the zone on the -X side
     (the right as the camera sees it), filling bottom to top from green to
     gold, all on top of everything. There is no DOM power meter.
+  - Swing snapshot: every swing at a pitch in flight (in the window or not)
+    freezes a `SwingSnapshot` (`game/batting/SwingSnapshot.ts`) at its contact
+    frame in `tryContact`, built by `plateSnapshot` from the same input
+    `batContact` gets: the ball and the sweet spot on the contact plane, the bat
+    outline from its `BatShape`, the power, the timing, `TIMING_WINDOW` and
+    `PERFECT_TIMING` (0.02 s, swing.ts) and whether it made contact. A swing
+    with no pitch in flight (between pitches, in the windup) or a second swing
+    at a pitch already hit takes none. `BattingPractice.swing` keeps the last
+    one until the next swing and drops it when the player leaves the stance;
+    `BallparkHud.swing` carries it. Snapshot coordinates are what the catcher
+    sees: x to the right on screen (the negative of field x), y up, metres;
+    `frame` is the area the diagram shows and `zone` the strike zone or null.
+    `nextSwingId` (`game/batting/swingId.ts`) numbers every swing in any mode,
+    so the panel can tell a new one from the last.
+  - `ui/SwingSnapshotPanel.tsx` draws one snapshot at the right edge, for any
+    batting mode: an SVG of the frame (zone outline, the bat's handle and
+    barrel, a gold tick at the sweet spot, the ball clamped inside the frame),
+    a power bar (hidden when `power` is null), and a timing gauge from early to
+    late over twice the window with the window and the perfect band marked,
+    the call (Perfect within `perfect`, Early or Late within `window`, else Too
+    early or Too late) and the miss in ms. It stays until the next swing and
+    replays a short slide-in when the id changes. `App` shows it whenever
+    `park.swing` or `training.swing` is set, below the minimap (top 236 px, 188
+    on narrow screens) or at the top when the minimap is off. On screens under
+    500 px tall (phones in landscape) it turns into a compact row and the
+    minimap shrinks to 96 px while it shows (`game__map--beside-swing`), so both
+    fit above the touch buttons. A new batting mode shows it by filling a
+    `SwingSnapshot` (or reusing `plateSnapshot`) and passing it to the panel.
   - `flight.ts` works out the whole path at contact (gravity, drag with
     C_D 0.35, Magnus lift from the spin, bounces, rolling, the fence from
     `fenceReach`, the side fences and the backstop) and classifies it as a
@@ -628,8 +656,8 @@ Jump and dive are one on-foot mechanic, the same everywhere the player walks
   zoom at which its icon and label show. `Game.mapPoints()` gathers
   `PointOfInterest`s (park, plaza, the ballpark with its price or Owned, the
   board, and `BallparkManagement.mapPoints()`: every plot not yet grown over
-  at its sale sign, for sale or owned, and the weight room, batting cages and
-  executive offices once built). A new kind of place is one entry in
+  at its sale sign, for sale or owned, and the weight room, batting cages,
+  executive offices and bullpen once built). A new kind of place is one entry in
   `POI_KINDS` and the points that use it; `owned` adds a green badge.
 - `Navigation` (on `Game.navigation`) routes to one `Destination` at a time
   (`x`, `z`, `label`, `source` such as `waypoint` or `delivery`, optional
@@ -892,8 +920,8 @@ through the fielding controllers, so either can later be a bot or the player.
 - The data is in `packages/shared/src/stadium.ts`: `STADIUM_TIERS` (Sandlot,
   High School, College, Minor Leagues, Major Leagues, Space Leagues), `PLOTS`,
   `FACILITIES` (lights, dugouts, weight room, batting cages, executive
-  offices), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
-  (executive offices need Minor Leagues). Prices are in `economy.ts`
+  offices, bullpen), `TIER_PLOTS` (the plots each tier needs) and `FACILITY_MIN_TIER`
+  (executive offices need Minor Leagues, the bullpen High School). Prices are in `economy.ts`
   (`TIER_PRICES`, `PLOT_PRICES`, `FACILITY_PRICES`) and `ECONOMY.md`.
 - Board option 9 bumps `BallparkHud.manageId`; `App` exits pointer lock, sets
   mode `managing` and shows `ui/ManagementPanel.tsx` from
@@ -980,6 +1008,17 @@ through the fielding controllers, so either can later be a bot or the player.
   walls, floor, ceiling and a light; `OfficeRoom`). Future office mechanics
   (staff, contracts and the like) go inside it; the prompt shown while
   standing in `officeRoom.floor` is where to hook them in.
+- The bullpen (`bullpen.ts`, `buildBullpen`) is a 3.6 m wide walled lane past
+  the outfield fence, out of the field of play: a regulation 60.5 ft mound and
+  plate whatever the infield scale (`training/bullpenLayout.ts`), a backstop
+  behind the plate, a bench and the end past the mound left open to walk in.
+  It sits at `TierLook.spots.bullpen` (`BullpenSpot`: the plate and a turn,
+  the rubber up local +Z): behind the right field fence along the lot's north
+  edge for Sandlot to College, behind deep centre for Minor and Major and
+  behind the hologram board in Space. `TierLook.bullpenStyle` (`BullpenStyle`)
+  dresses it: chain-link and a plank bench (High School, with a painted sign),
+  padded walls, a net backstop and turf (College), a bench roof (Minor), a lit
+  sign (Major) and glass with glow rings and a hologram sign (Space).
 
 ## Game modes (`packages/shared/src/gameModes.ts`)
 
@@ -1023,7 +1062,7 @@ Sandbox tab). A new rule goes on that interface.
 ## Player stats and training (`app/src/game/stats/`, `app/src/game/training/`)
 
 - `packages/shared/src/playerStats.ts` holds `STATS` (strength, contact,
-  speed), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
+  speed, control), 1 to 100 with every player starting at `DEFAULT_STAT` (20), their
   names and blurbs, and `playerStatsSchema`. Bots read stats the same way.
 - `stats/effects.ts` turns a stat into a multiplier: exactly 1 at 20, so the
   base tuning is the default player, a straight line down to 1 and a power
@@ -1037,7 +1076,9 @@ Sandbox tab). A new rule goes on that interface.
   `runSpeedFactor` (0.9 to 2.5: a sprint is 8 m/s at 20 and 20 at 100, on
   foot, fielders, runners; `Player` already splits moves into 0.25 m steps,
   so nothing tunnels through walls) and `diveSpeedFactor` (0.95 to 2.2, so a
-  dive still outruns the sprint it comes out of).
+  dive still outruns the sprint it comes out of). Control:
+  `pitchSpreadFactor` (1.15 to 0.2) scales `PlayerPitcher`'s aim knock on
+  pressing and its release scatter; Strength stays the pitch speed.
 - `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
   max carry (worked out with `batContact` and `flyBall`, cached per value),
   pitch and throw speeds, bat size and sprint speed.
@@ -1050,25 +1091,48 @@ Sandbox tab). A new rule goes on that interface.
   camera on the spot's `view` and runs a `MiniGame` driven by Swing presses:
   `BenchPress` (Strength, 8 reps stopping a needle in a narrowing band),
   `Treadmill` (Speed, 15 s matching a rising belt pace by tapping),
-  `CageSwing` (Contact, 8 pitches, timing and aiming the bat at the ball).
+  `CageSwing` (Contact, 8 pitches: the bat starts off to one side of where
+  the ball will arrive, and the player moves it onto the ball and clicks as
+  the closing ring meets it; the bat is locked in the 0.9 s between pitches),
+  `BullpenSet` (Control, 8 pitches on the bullpen mound to a glove spot the
+  bot catcher calls, with `PlayerPitcher`'s controls; `MiniGame.update` gets
+  the held state for it).
+  Each cage swing also takes a `SwingSnapshot` in the cage's own -1..1 units
+  (no zone, a round bat, no power, the set's timing window and 0.03 s
+  perfect), which `Training` keeps between sets until the next swing or
+  stepping off and passes as `TrainingHud.swing` to the same snapshot panel.
   E, or moving after 0.5 s, steps off at the exit. After a set ends, Swing
   waits 1.5 s (`REST`) before starting the next, so fast clicking can't run
   straight into another set.
 - Each game takes the current value of the stat it trains, and
   `training/difficulty.ts` sets how hard the set is from it, on one curve
   every game reads (so any station that builds these games inherits it).
-  `trainingDifficulty` is 0 at 1, 1 at 30 (the original feel) and 2 at 100,
-  rising as a 2.5 power past 30, so it barely moves until the 70s and climbs
-  steeply in the last levels. Each knob is a `TrainingKnob` [easiest, normal,
-  hardest] read with `trainingKnob`. Bench: needle sweep 1.2 to 0.85 to
-  0.6 s, band 0.28 to 0.2 to 0.1 wide, slack past it 0.25 to 0.17 to 0.1.
-  Treadmill: band half width 0.13 to 0.08 to 0.045, slack 0.18 to 0.12 to
-  0.05, the belt's top pace 0.65 to 0.8 to 0.95. Cage: pitch travel 1.4 to
-  1.15 to 0.65 s (first) and 1 to 0.8 to 0.4 s (last), timing window 0.28 to
-  0.2 to 0.045 s, ball radius 0.13 to 0.11 to 0.05. Nothing new is random.
+  `trainingDifficulty` is 0 at 1, 1 at 30 and 2 at 100, rising as a 1.6
+  power past 30 (`STEEPNESS`), so the middle levels already feel it and the
+  last levels climb hardest. Each knob is a `TrainingKnob` [easiest, normal,
+  hardest] read with `trainingKnob`. Bench: needle sweep 1.1 to 0.75 to
+  0.5 s, band 0.24 to 0.16 to 0.1 wide, the score of a press at the band's
+  edge (`EDGE`, dead centre is always 1) 0.8 to 0.65 to 0.45, slack past it
+  0.2 to 0.13 to 0.06 (a press just outside scores half the edge score).
+  Treadmill: band half width 0.1 to 0.055 to 0.03, slack 0.13 to 0.07 to
+  0.03, the belt's start pace 0.25 to 0.35 to 0.5 and top pace 0.6 to 0.85 to
+  0.97, and a surge of 0 to 0.05 to 0.1 above and below that climb on a 4 s
+  sine once the warm-up ends (the belt never passes 0.97). Cage: the ball is
+  always 0.11 of the zone's half width (`BALL`); the bat starts 0.35 to 0.7
+  to 1.5 half widths from the ball (`START_OFF`, never less than clear of
+  it, and shortened only when the zone has no room in any direction), pitch
+  travel 1.5 to 1.2 to 0.75 s (first) and 1.1 to 0.9 to 0.5 s (last), and
+  the timing window only narrows a little, 0.24 to 0.2 to 0.15 s. The only
+  random parts are the bench band's spot, the ball's spot and the side the
+  bat starts on. Labels: easy to 0.6, normal to 1.05 (about level 40), hard
+  to 1.25 (59), very hard to 1.5 (75), brutal to 1.8 (90), then elite.
+  Bullpen: the glove's radius 0.15 to 0.1 to 0.05 m, the miss that still
+  scores 0.55 to 0.45 to 0.3 m and the delivery at pitching difficulty 8 to
+  25 to 75.
   The HUD shows `difficultyLabel`, as "Level 98: elite". The gain per set is
-  not tapered further: at 98, `gains.ts` gives only its 0.1 floor, and only
-  for a set scoring 0.5 or more, which the harder set makes rare.
+  not tapered further: at 98, `gains.ts` gives little more than its 0.1
+  floor, and the floor only for a set scoring 0.5 or more, which the harder
+  set makes rare.
 - `gains.ts`: a set gains `4 x score x room left x 0.65^recent sets` (at least
   0.1 for a score of 0.5 or more), so the top takes many sets; tiredness
   (`recent`) wears off over 90 s per set. A gain raises a HUD toast.

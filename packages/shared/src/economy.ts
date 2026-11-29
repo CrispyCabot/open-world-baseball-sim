@@ -59,4 +59,5 @@ export const FACILITY_PRICES: Record<Facility, number> = {
   battingCages: 12_000,
   executiveOffices: 15_000,
   autoLights: 6_000,
+  bullpen: 14_000,
 };

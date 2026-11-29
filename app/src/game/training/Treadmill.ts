@@ -8,15 +8,20 @@ const WARM_UP = 2;
 /** Strides a second for the top of the gauge. */
 const TOP_RATE = 4;
 /** Half the width of the belt's band, as a share of the gauge. */
-const BAND: TrainingKnob = [0.13, 0.08, 0.045];
+const BAND: TrainingKnob = [0.1, 0.055, 0.03];
 /** How far off the band the pace still earns some credit. */
-const SLACK: TrainingKnob = [0.18, 0.12, 0.05];
-/** The belt's pace at the end of the set; it starts at 0.3. */
-const TOP_PACE: TrainingKnob = [0.65, 0.8, 0.95];
+const SLACK: TrainingKnob = [0.13, 0.07, 0.03];
+/** The belt's pace at the start of the set and at the end. */
+const START_PACE: TrainingKnob = [0.25, 0.35, 0.5];
+const TOP_PACE: TrainingKnob = [0.6, 0.85, 0.97];
+/** How far the belt surges above and below its climb, once every SURGE_PERIOD seconds. */
+const SURGE: TrainingKnob = [0, 0.05, 0.1];
+const SURGE_PERIOD = 4;
+const FLAT_OUT = 0.97;
 const SLOWEST = 2;
 const FASTEST = 10;
 
-/** Each click is a stride: keep your pace inside the belt's band while the belt speeds up. */
+/** Each click is a stride: keep your pace inside the belt's band while the belt climbs and surges. */
 export class Treadmill implements MiniGame {
   private clock = 0;
   private pace = 0;
@@ -25,13 +30,17 @@ export class Treadmill implements MiniGame {
   private credit = 0;
   private readonly band: number;
   private readonly slack: number;
+  private readonly start: number;
   private readonly top: number;
+  private readonly surge: number;
 
   /** level is the Speed being trained, which sets how hard the set is. */
   constructor(private readonly level: number) {
     this.band = trainingKnob(BAND, level);
     this.slack = trainingKnob(SLACK, level);
+    this.start = trainingKnob(START_PACE, level);
     this.top = trainingKnob(TOP_PACE, level);
+    this.surge = trainingKnob(SURGE, level);
   }
 
   get done(): boolean {
@@ -47,7 +56,9 @@ export class Treadmill implements MiniGame {
   }
 
   private get belt(): number {
-    return THREE.MathUtils.lerp(0.3, this.top, THREE.MathUtils.clamp(this.clock / DURATION, 0, 1));
+    const climb = THREE.MathUtils.lerp(this.start, this.top, THREE.MathUtils.clamp(this.clock / DURATION, 0, 1));
+    const surge = this.clock < WARM_UP ? 0 : this.surge * Math.sin((2 * Math.PI * (this.clock - WARM_UP)) / SURGE_PERIOD);
+    return Math.min(FLAT_OUT, climb + surge);
   }
 
   update(dt: number, press: boolean) {

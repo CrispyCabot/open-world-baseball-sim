@@ -37,6 +37,11 @@ export function batSizeFactor(contact: number): number {
   return curve(contact, 0.9, 2);
 }
 
+/** Multiplies how far a pitch strays from the aim, both the knock as the delivery starts and the scatter at release: a fifth at the top. */
+export function pitchSpreadFactor(control: number): number {
+  return curve(control, 1.15, 0.2);
+}
+
 /** Multiplies walking and sprinting, on foot, in the field and on the bases: a full sprint is 8 m/s at the default and 20 at the top. */
 export function runSpeedFactor(speed: number): number {
   return curve(speed, 0.9, 2.5);

@@ -7,6 +7,8 @@ import type { SwingInput } from './SwingInput.js';
 
 /** How late or early the bat can come through square and still meet the ball. */
 export const TIMING_WINDOW = 0.1;
+/** Close enough to square to call the timing perfect. */
+export const PERFECT_TIMING = 0.02;
 const SWEEP_RATE = 6;
 const INSIDE_TURN = 0.6;
 const PIVOT = 1;
