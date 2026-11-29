@@ -9,7 +9,9 @@ smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
-pitch starts from a centred bat and an empty meter. The board also runs ground
+pitch starts from a centred bat and an empty meter. After each swing a small
+panel at the right edge shows where the ball and the bat met, the power and the
+timing against the contact window (also after swings in the batting cages). The board also runs ground
 ball practice at shortstop and fly ball practice in centre field (catch the
 fly by reaching its circle or standing in its way, now and then rob a home
 run with a jump at the wall, and throw in the line drives and grounders that
