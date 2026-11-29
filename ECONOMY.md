@@ -115,6 +115,32 @@ and winning the playoff pays the championship prize on top.
 A perfect season (six wins and the playoff) pays $8,500 at the Sandlot and
 $184,000 in the Space Leagues.
 
+### Momentum
+
+The team carries a momentum from -100 to 100 (`MOMENTUM` and `MOMENTUM_EFFECTS`
+in `packages/shared/src/momentum.ts`, `GAME_ATTENDANCE` in `concessions.ts`).
+It is form plus a championship glow; old saves start at 0, steady.
+
+| Event | Effect |
+| --- | --- |
+| Each of your games, played or simulated | Form x0.75, then +25 for a win, -25 for a loss, 0 for a tie |
+| Your team makes the playoff | Form +15 |
+| Your team wins the championship | Form +20 and glow +30 (glow at most 50) |
+| A new season starts | Form x0.5, glow x0.7 |
+| Sandbox sets it | Form to the value, glow to 0 |
+
+From steady, six straight wins reach 25, 44, 58, 68, 76 and 82, and the
+playoff takes that to 97; six losses mirror it down to -82. Names: Ice cold
+(-100 to -61), Cold (to -21), Steady (to 19), Hot (to 59), On fire (60 up).
+
+| Momentum | Season game seats | Playoff seats | Practice game seats | Each fan buys | Prices fans accept |
+| --- | --- | --- | --- | --- | --- |
+| -100 | 15% | 40% | 10% | x0.8 | x0.8 |
+| 0 | 60% | 85% | 30% | x1 | x1 |
+| +100 | 100% | 100% | 50% | x1.2 | x1.3 |
+
+Values between move in straight lines from -100 to 0 and from 0 to +100.
+
 ## Stores
 
 A store's price is paid once; selling it refunds everything spent on it (the
@@ -200,7 +226,9 @@ The Major Leagues and Space Leagues parks each have 12 concession stands, six
 on the concourse down the lines and six in the outfield food courts. They come
 with the park, cost nothing to open and keep their level and cash when the
 park grows (`packages/shared/src/concessions.ts`). Each starts with its
-signature dish, the one on its sign, plus bottled water. Sales run on the
+signature dish, the one on its sign, plus bottled water. Stands sell only while
+a season or playoff game is on at the ballpark: never during practice games,
+simulated games, between games or while the game is closed. Sales run on the
 store clock (1x minutes below; the time accelerator divides them like a
 store's sale times) and go into the stand's cash until taken.
 
@@ -216,15 +244,14 @@ money. All three upgrades for all 12 stands cost $636,000.
 
 | Demand | Value |
 | --- | --- |
-| Passers-by at each stand with no game on | 0.6 a minute |
-| What a fan at a game buys | 0.02 items a minute (1.2 an hour), spread over every stand |
-| Seats filled | 55% for a practice game, 90% for a season game (Major 7,048 seats, Space 7,488) |
-| Fair price | Base price x level x1.2 during a game x1.25 in the Space Leagues |
+| What a fan at a game buys | 0.02 items a minute (1.2 an hour) x momentum (x0.8 to x1.2), spread over every stand |
+| Seats filled | By momentum, see Momentum above (Major 7,048 seats, Space 7,488) |
+| Fair price | Base price x level x1.2 at a game x1.25 in the Space Leagues x momentum (x0.8 to x1.3) |
 | Under the fair price | Demand x(1 + 0.6 x the discount), so half price sells 1.3 times as many |
 | Over the fair price | Demand x exp(-1.8 x the overshoot), so twice the price sells about a sixth |
 | Food and cups | 35% of the item's base price, out of every sale |
 | Price range | $1 to 3.75 times the base price |
-| Time away | Passers-by only, for up to 8 real hours at the 1x pace |
+| Time away | Nothing |
 
 Each item wants `footfall x appeal x demand`, its appeal 1 for the signature
 and 0.35 to 0.5 for the rest, and a stand sells the smaller of what is wanted
@@ -251,12 +278,18 @@ counter, so raising prices costs no sales until the queue is gone.
 | Meteor bites | $12 | $3,000 | Deluxe, Space Leagues |
 | Galaxy sundae | $16 | $4,000 | Premium, Space Leagues |
 
-What the 12 Major Leagues stands net an hour at 1x, after food, at the fair
-price (a practice game fills 3,876 seats): at the base level with the starting
-menu about $2,000 with no game on and $9,600 during a practice game (about
-$13,400 priced at 1.5 times, since the counter is the limit); fully upgraded
-with six items about $10,800 with no game and $83,000 during a game. That sits
-between Misters Pizza and the jewelry store, and only while games are played.
+What the 12 Major Leagues stands net an hour at 1x during a season game,
+after food, at the fair price:
+
+| Momentum | Fans | Base level, starting menu | Fully upgraded, six items |
+| --- | --- | --- | --- |
+| -100 | 1,057 | $4,600 | $28,200 |
+| 0 | 4,229 | $9,800 ($16,700 priced at 1.5 times, since the counter is the limit) | $97,500 |
+| +100 | 7,048 | $13,900 ($22,900 at 1.5 times) | $134,400 ($182,500 at 1.3 times) |
+
+A steady team's playoff fills 5,991 seats and nets the same as steady here,
+because the counters are already the limit. A cold team's short queue means
+any price over the fair one loses sales at once.
 
 ## Homes
 

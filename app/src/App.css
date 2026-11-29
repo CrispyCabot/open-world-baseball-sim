@@ -1086,6 +1086,18 @@ body {
   font-size: 0.82rem;
 }
 
+.momentum {
+  display: block;
+}
+
+.momentum--hot .menu__stat-bar > span {
+  background: #e0563b;
+}
+
+.momentum--cold .menu__stat-bar > span {
+  background: #5b9bd5;
+}
+
 .training {
   position: absolute;
   top: 50%;

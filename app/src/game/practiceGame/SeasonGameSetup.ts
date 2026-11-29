@@ -8,6 +8,7 @@ export interface SeasonGameSetup {
   lastInning: number;
   /** "Game 3 of 6" or "Playoff". */
   title: string;
+  playoff: boolean;
   /** Called once with the score when the game ends or is left; a score not yet over is simulated to the end. */
   finish: (score: GameScore) => void;
 }

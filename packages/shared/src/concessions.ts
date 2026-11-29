@@ -1,4 +1,5 @@
 import type { ConcessionItem } from './ConcessionItem.js';
+import { MOMENTUM_EFFECTS, momentumCurve, type MomentumCurve } from './momentum.js';
 import type { StadiumTier } from './stadium.js';
 
 /** Saves name items by these ids; new ones go on the end. */
@@ -143,12 +144,13 @@ export const CONCESSION_LEVELS: Readonly<Record<'price' | 'service' | 'quality' 
 };
 export const CONCESSION_LEVEL_COUNT = CONCESSION_LEVELS.price.length;
 
-/** How a stand trades, per 1x minute of store time; the time accelerator speeds it like the city's stores. */
+/**
+ * How a stand trades, per 1x minute of store time, only while a season or playoff game is on; the time accelerator
+ * speeds it like the city's stores.
+ */
 export const CONCESSIONS = {
   /** Share of an item's base price the food and cups cost, paid out of every sale. */
   foodCost: 0.35,
-  /** Passers-by a minute at each stand when no game is on, before their appetite for its menu. */
-  walkUp: 0.6,
   /** Items a minute one fan in the stands buys during a game, spread over every stand in the park. */
   appetite: 0.02,
   /** Fans at a game pay this much more than the base price before buying less. */
@@ -164,14 +166,25 @@ export const CONCESSIONS = {
 /** Fans pay more in the bigger parks. */
 export const CONCESSION_TIER_MARKUP: Partial<Record<StadiumTier, number>> = { majorLeagues: 1, spaceLeagues: 1.25 };
 
-/** Share of a park's seats filled for each kind of game. */
-export const GAME_ATTENDANCE = { practice: 0.55, season: 0.9 } as const;
+/** Share of a park's seats filled for each kind of game, for a team on its coldest, neutral and hottest momentum. */
+export const GAME_ATTENDANCE = {
+  practice: [0.1, 0.3, 0.5],
+  season: [0.15, 0.6, 1],
+  playoff: [0.4, 0.85, 1],
+} as const satisfies Record<string, MomentumCurve>;
 export type GameKind = keyof typeof GAME_ATTENDANCE;
 
-/** What fans expect to pay for an item at a stand of this level, in this tier, with or without a game on. */
-export function concessionFairPrice(item: ConcessionItemId, level: number, tier: StadiumTier, gameOn: boolean): number {
+/** The kinds of game whose fans buy from the stands. */
+export const SELLING_GAMES: readonly GameKind[] = ['season', 'playoff'];
+
+export function gameAttendance(kind: GameKind, momentum: number): number {
+  return momentumCurve(momentum, GAME_ATTENDANCE[kind]);
+}
+
+/** What fans at a game expect to pay for an item at a stand of this level, in this tier, at the team's momentum. */
+export function concessionFairPrice(item: ConcessionItemId, level: number, tier: StadiumTier, momentum: number): number {
   const quality = CONCESSION_LEVELS.quality[level] ?? 1;
-  return CONCESSION_MENU[item].price * quality * (CONCESSION_TIER_MARKUP[tier] ?? 1) * (gameOn ? CONCESSIONS.gameMarkup : 1);
+  return CONCESSION_MENU[item].price * quality * (CONCESSION_TIER_MARKUP[tier] ?? 1) * CONCESSIONS.gameMarkup * momentumCurve(momentum, MOMENTUM_EFFECTS.price);
 }
 
 /** How much of the usual demand an item keeps at a price against the price fans expect. */
@@ -188,7 +201,7 @@ export function concessionMaxPrice(item: ConcessionItemId): number {
   return Math.round(CONCESSION_MENU[item].price * CONCESSIONS.maxShare * (CONCESSION_TIER_MARKUP.spaceLeagues ?? 1));
 }
 
-/** The stand's default price for an item: what fans expect at a base stand in that tier with no game on. */
+/** The stand's default price for an item: its base price in that tier, before any game day markup. */
 export function concessionDefaultPrice(item: ConcessionItemId, tier: StadiumTier): number {
-  return Math.max(1, Math.round(concessionFairPrice(item, 0, tier, false)));
+  return Math.max(1, Math.round(CONCESSION_MENU[item].price * (CONCESSION_TIER_MARKUP[tier] ?? 1)));
 }

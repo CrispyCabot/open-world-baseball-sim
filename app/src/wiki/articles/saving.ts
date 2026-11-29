@@ -49,7 +49,7 @@ export function savingArticle(): WikiArticle {
             'Where you are, the vehicle you are in, and the vehicles you have driven or hit, damage included.',
             'The time of day.',
           ),
-          text(`Traffic, waypoints, a practice game in progress and the time accelerator's speed are not saved. Owned stores keep selling while you are away, for up to ${duration(OFFLINE_CAP_SECONDS)}.`),
+          text(`Traffic, waypoints, a practice game in progress and the time accelerator's speed are not saved. Owned stores keep selling while you are away, for up to ${duration(OFFLINE_CAP_SECONDS)}; concession stands only sell during a season or playoff game. Your team's momentum is saved with the team.`),
         ],
       },
     ],

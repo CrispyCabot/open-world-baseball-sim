@@ -9,4 +9,6 @@ export interface SandboxPanelProps {
   onAutomaticTimeChange: (automatic: boolean) => boolean;
   plotSale: () => PlotSale;
   onBuyAllPlots: () => string;
+  momentum: () => number | null;
+  onMomentumChange: (momentum: number) => string;
 }

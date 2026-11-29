@@ -15,7 +15,10 @@ export interface ConcessionView {
   service: number;
   wanted: number;
   fans: number;
-  gameOn: boolean;
+  /** True while a season or playoff game is on, the only time fans buy. */
+  selling: boolean;
+  /** The team's momentum, which sets how full the stands are, how much each fan buys and what they will pay. */
+  momentum: number;
   menu: ConcessionMenuRow[];
   slots: number;
   options: ConcessionOption[];

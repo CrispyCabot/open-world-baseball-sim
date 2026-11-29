@@ -83,9 +83,12 @@ Standard each tier's championship must be won before the ballpark can be
 upgraded (Sandbox buys tiers freely).
 The food stands in the Major and Space Leagues parks are concession stands you
 run: walk up to a counter to set prices, add menu items and upgrade the stand,
-and they sell on game time, mostly to the crowd. Fans fill the stands (one
-instanced draw call) whenever a practice or season game is on and cheer hits
-and runs; `Game.setGameOn(source, kind)` says a game is on.
+and they sell on game time to the crowd, only during season and playoff games.
+Fans fill the stands (one instanced draw call) whenever a game is on and cheer
+hits and runs; `Game.setGameOn(source, kind)` says a game is on. The team's
+momentum (`packages/shared/src/momentum.ts`, -100 to 100, from recent results,
+the playoff and championships) sets how full the stands get and how much fans
+buy and pay; Sandbox can set it.
 Your player has Strength, Contact, Speed and Control stats (1 to 100, starting at
 20): train them with short mini games on the weight room's bench press and
 treadmill, in the batting cages and pitching to the glove in the bullpen, and see them in the pause menu's Stats tab.

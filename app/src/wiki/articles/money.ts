@@ -54,7 +54,7 @@ export function moneyArticle(): WikiArticle {
             `Owning stores: each one sells off its walls on its own, faster when time is sped up, even while the game is closed (for up to ${duration(OFFLINE_CAP_SECONDS)}). The takings stay in the store's cash until you take the profits at its counter.`,
             `A store manager restocks for you from the store's cash and keeps ${percent(STORE_MANAGER.cut)} of what each sale makes over wholesale, so a managed store earns less than one you run yourself.`,
             `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
-            'Concession stands in the Major and Space Leagues parks: they come with the park, sell a little to passers-by and a lot to the crowd at a game, and hold their takings until you take them at any counter.',
+            'Concession stands in the Major and Space Leagues parks: they come with the park, sell to the crowd at season and playoff games only, more for a team with momentum, and hold their takings until you take them at any counter.',
             'Selling a store back refunds everything you spent on it, plus the cash it holds.',
             `Crime: the Sketchy Shop pays ${percent(SKETCHY_SHOP.itemShare)} of the shelf price for shoplifted items and ${percent(SKETCHY_SHOP.carShare)} of a stolen car's value, but the police come for you.`,
           ),

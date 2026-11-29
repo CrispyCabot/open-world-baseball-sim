@@ -1,5 +1,9 @@
 import {
   CHAMPIONSHIP_PRIZES,
+  MAX_MOMENTUM,
+  MIN_MOMENTUM,
+  MOMENTUM,
+  MOMENTUM_NAMES,
   OPPONENT_LEVELS,
   SEASON_INNINGS,
   SEASON_LAST_INNING,
@@ -12,6 +16,7 @@ import {
   gameModeRules,
 } from '@owbs/shared';
 import { list, table, text } from '../blocks.js';
+import { percent } from '../format.js';
 import type { WikiArticle } from '../WikiArticle.js';
 import type { WikiContext } from '../WikiContext.js';
 
@@ -25,7 +30,7 @@ export function seasonsArticle({ mode }: WikiContext): WikiArticle {
     title: 'Seasons and championships',
     group: 'Ballpark',
     summary: `A ${SEASON_TEAMS} team league at your ballpark: ${yourGames} games, a playoff and a championship for each tier.`,
-    keywords: ['season', 'schedule', 'standings', 'playoff', 'championship', 'champion', 'league', 'tiebreak', 'run differential', 'coin flip', 'simulate', 'extra innings', 'space league', 'prize'],
+    keywords: ['season', 'schedule', 'standings', 'playoff', 'championship', 'champion', 'league', 'tiebreak', 'run differential', 'coin flip', 'simulate', 'extra innings', 'space league', 'prize', 'momentum', 'streak', 'hot', 'cold'],
     sections: [
       {
         title: 'The league',
@@ -58,12 +63,33 @@ export function seasonsArticle({ mode }: WikiContext): WikiArticle {
         ],
       },
       {
+        title: 'Momentum',
+        blocks: [
+          text(
+            `Your team carries a momentum from ${MIN_MOMENTUM} to ${MAX_MOMENTUM}, starting steady at 0. It fills or empties the stands and sets how much fans spend at the concession stands (see Concession stands). The Team tab shows it.`,
+          ),
+          list(
+            `After each of your games, ${percent(MOMENTUM.keep)} of the team's form stays and the result adds to it: ${MOMENTUM.swing} for a win, -${MOMENTUM.swing} for a loss, nothing for a tie. Recent games count most, and winning or losing every game settles it at the top or the bottom. Simulated games count too.`,
+            `Making the playoff adds ${MOMENTUM.playoffBoost}.`,
+            `Winning the championship adds ${MOMENTUM.championshipBoost} to the form and ${MOMENTUM.championshipGlow} of lasting lift, up to ${MOMENTUM.maxGlow} in all, that results never wear away.`,
+            `Starting a new season keeps ${percent(MOMENTUM.seasonForm)} of the form and ${percent(MOMENTUM.seasonGlow)} of the championship lift, so a hot or cold run cools off and a title's lift fades over a few seasons.`,
+          ),
+          table(
+            ['Momentum', 'Name'],
+            MOMENTUM_NAMES.map(([from, name], index) => {
+              const to = index === 0 ? MAX_MOMENTUM : (MOMENTUM_NAMES[index - 1]?.[0] ?? MAX_MOMENTUM) - 1;
+              return [`${from} to ${to}`, name];
+            }),
+          ),
+        ],
+      },
+      {
         title: 'Championships and upgrades',
         blocks: [
           text(`In Standard, the ballpark can only be upgraded to the next tier once your team has won the current tier's championship. Championships are kept for good, so a lost season can simply be followed by another. In Sandbox, tiers can be bought whenever you like. This game is ${gated ? 'Standard: upgrades wait on the championship' : 'Sandbox: upgrades never wait on a championship'}.`),
         ],
       },
     ],
-    related: ['team', 'practice-game', 'management', 'game-modes'],
+    related: ['team', 'concessions', 'practice-game', 'management', 'game-modes'],
   };
 }

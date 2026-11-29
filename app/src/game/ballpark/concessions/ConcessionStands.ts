@@ -6,13 +6,14 @@ import {
   CONCESSION_SIGNATURES,
   CONCESSION_STARTER,
   CONCESSIONS,
-  OFFLINE_CAP_SECONDS,
+  MOMENTUM_EFFECTS,
   concessionDefaultPrice,
   concessionDemand,
   concessionFairPrice,
   concessionFoodCost,
   concessionMaxPrice,
   formatMoney,
+  momentumCurve,
   tierIndex,
   type ConcessionItemId,
   type ConcessionStand,
@@ -46,10 +47,6 @@ const WHERE: Record<string, string> = {
   left: 'left field food court',
 };
 
-function now(): number {
-  return Date.now() / 1000;
-}
-
 function titleCase(text: string): string {
   return text
     .toLowerCase()
@@ -68,17 +65,18 @@ function blank(id: string, menu: ConcessionItemId[], day: number): ConcessionSta
 
 /**
  * The ballpark's concession stands as businesses: each stall in the park is a stand with a level, a menu and prices.
- * Fans walking by and, far more, fans at a game buy from it on game time, fewer the more it charges over what they
- * expect, up to what its counter can serve; takings wait in its cash like a city store's.
+ * Fans at a season or playoff game buy from it on game time, more and at higher prices the hotter the team, fewer the
+ * more it charges over what they expect, up to what its counter can serve; takings wait in its cash like a city store's.
  */
 export class ConcessionStands {
   readonly group = new THREE.Group();
   onSale: SaleListener = () => {};
   /** A stand screen wants to open. */
   onOpen: () => void = () => {};
-  /** Fans at a game right now and whether one is on, set by the game each frame from the crowd. */
+  /** Fans at a game right now, whether it is one whose fans buy, and the team's momentum, set each frame by the game. */
   fans = 0;
-  gameOn = false;
+  selling = false;
+  momentum = 0;
   private tier: StadiumTier = 'sandlot';
   private spots: StandSpot[] = [];
   private readonly stands = new Map<string, ConcessionStand>();
@@ -86,7 +84,6 @@ export class ConcessionStands {
   private dressing: THREE.Group | null = null;
   private open: StandSpot | null = null;
   private day: number | null = null;
-  private savedAt: number | null = null;
   private readonly local = new THREE.Vector3();
   /** The vendors to put behind the counters, redone whenever a stand levels up or the park changes. */
   vendors: CrowdSpot[] = [];
@@ -143,10 +140,14 @@ export class ConcessionStands {
     return stand.prices[item] ?? concessionDefaultPrice(item, this.tier);
   }
 
-  /** Sales a 1x minute fans want of each menu item at its price right now. */
+  private fairPrice(stand: ConcessionStand, item: ConcessionItemId): number {
+    return concessionFairPrice(item, stand.level, this.tier, this.momentum);
+  }
+
+  /** Sales a 1x minute fans want of each menu item at its price right now; nobody buys without a season or playoff game on. */
   private wants(stand: ConcessionStand): number[] {
-    const footfall = CONCESSIONS.walkUp + (this.gameOn ? (this.fans * CONCESSIONS.appetite) / Math.max(1, this.spots.length) : 0);
-    return stand.menu.map((item) => footfall * CONCESSION_MENU[item].appeal * concessionDemand(this.priceOf(stand, item), concessionFairPrice(item, stand.level, this.tier, this.gameOn)));
+    const footfall = this.selling ? (this.fans * CONCESSIONS.appetite * momentumCurve(this.momentum, MOMENTUM_EFFECTS.appetite)) / Math.max(1, this.spots.length) : 0;
+    return stand.menu.map((item) => footfall * CONCESSION_MENU[item].appeal * concessionDemand(this.priceOf(stand, item), this.fairPrice(stand, item)));
   }
 
   private service(stand: ConcessionStand): number {
@@ -156,6 +157,7 @@ export class ConcessionStands {
   /** Runs every stand on by seconds of store time, the same clock as the city's stores. */
   trade(seconds: number, day: number) {
     this.day = day;
+    if (!this.selling) return;
     for (const spot of this.spots) {
       const stand = this.stands.get(spot.spot);
       if (!stand) continue;
@@ -170,7 +172,7 @@ export class ConcessionStands {
     }
   }
 
-  private sell(stand: ConcessionStand, wants: number[], wanted: number, quiet = false) {
+  private sell(stand: ConcessionStand, wants: number[], wanted: number) {
     let roll = Math.random() * wanted;
     let index = 0;
     while (index < wants.length - 1 && roll >= (wants[index] ?? 0)) roll -= wants[index++] ?? 0;
@@ -189,7 +191,7 @@ export class ConcessionStands {
     stand.sold++;
     stand.dayRevenue += price;
     stand.daySold++;
-    if (!quiet) this.onSale({ storeId: 'concessions', store: 'Concessions', item: CONCESSION_MENU[item].name, amount: price - cost });
+    this.onSale({ storeId: 'concessions', store: 'Concessions', item: CONCESSION_MENU[item].name, amount: price - cost });
   }
 
   /** The stand whose counter the player is at, if any. */
@@ -274,13 +276,14 @@ export class ConcessionStands {
       upgradePrice: CONCESSION_LEVELS.price[stand.level + 1] ?? null,
       service: this.service(stand),
       wanted: Math.round(wants.reduce((sum, want) => sum + want, 0) * 10) / 10,
-      fans: this.gameOn ? this.fans : 0,
-      gameOn: this.gameOn,
+      fans: this.selling ? this.fans : 0,
+      selling: this.selling,
+      momentum: Math.round(this.momentum),
       menu: stand.menu.map((item, n) => ({
         id: item,
         name: CONCESSION_MENU[item].name,
         price: this.priceOf(stand, item),
-        fair: Math.round(concessionFairPrice(item, stand.level, this.tier, this.gameOn) * 10) / 10,
+        fair: Math.round(this.fairPrice(stand, item) * 10) / 10,
         foodCost: Math.round(concessionFoodCost(item) * 100) / 100,
         wanted: Math.round((wants[n] ?? 0) * 10) / 10,
         signature: CONCESSION_MENU[item].signature,
@@ -378,36 +381,12 @@ export class ConcessionStands {
   }
 
   state(): ConcessionsState {
-    return { stands: [...this.stands.values()].map((stand) => ({ ...stand, menu: [...stand.menu], prices: { ...stand.prices } })), savedAt: Math.round(now()) };
+    return { stands: [...this.stands.values()].map((stand) => ({ ...stand, menu: [...stand.menu], prices: { ...stand.prices } })) };
   }
 
-  /** Brings saved stands back; the park's own setTier then places them. Time away trades with walk-up fans only. */
+  /** Brings saved stands back; the park's own setTier then places them. */
   restore(saved: ConcessionsState) {
     this.stands.clear();
     for (const stand of saved.stands) this.stands.set(stand.id, { ...stand, menu: [...new Set(stand.menu)], prices: { ...stand.prices } });
-    this.savedAt = saved.savedAt;
-  }
-
-  /** Trades the time since the save, at the 1x pace and with no game on, once the park's stands are placed; returns what it made. */
-  catchUp(): number {
-    const savedAt = this.savedAt;
-    this.savedAt = null;
-    if (savedAt === null || this.spots.length === 0) return 0;
-    const away = THREE.MathUtils.clamp(now() - savedAt, 0, OFFLINE_CAP_SECONDS);
-    const gameOn = this.gameOn;
-    this.gameOn = false;
-    let made = 0;
-    for (const spot of this.spots) {
-      const stand = this.stands.get(spot.spot);
-      if (!stand) continue;
-      const wants = this.wants(stand);
-      const wanted = wants.reduce((sum, want) => sum + want, 0);
-      const sales = Math.floor((Math.min(wanted, this.service(stand)) * away) / 60);
-      const before = stand.cash;
-      for (let n = 0; n < sales; n++) this.sell(stand, wants, wanted, true);
-      made += stand.cash - before;
-    }
-    this.gameOn = gameOn;
-    return made;
   }
 }

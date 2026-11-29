@@ -26,6 +26,5 @@ export type ConcessionStand = z.infer<typeof concessionStandSchema>;
 /** Every concession stand the park has had, kept by its spot so a stand keeps its level when the park grows. */
 export const concessionsStateSchema = z.object({
   stands: z.array(concessionStandSchema).max(40).default([]),
-  savedAt: finite.nullable().default(null),
 });
 export type ConcessionsState = z.infer<typeof concessionsStateSchema>;

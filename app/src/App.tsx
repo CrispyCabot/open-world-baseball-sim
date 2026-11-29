@@ -895,6 +895,8 @@ export function App() {
               <SandboxPanel stats={statValues} onStatChange={changeStat} clock={game.clock} onAutomaticTimeChange={(on) => game.setAutomaticTime(on)}
                 plotSale={() => game.plotSale()}
                 onBuyAllPlots={() => game.buyAllPlots()}
+                momentum={() => game.momentum()}
+                onMomentumChange={(value) => game.setMomentum(value)}
               />
             )}
             {tab === 'wiki' && <WikiPanel controls={controls} mode={gameMode} touch={touchDevice} />}

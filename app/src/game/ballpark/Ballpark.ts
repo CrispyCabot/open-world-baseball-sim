@@ -177,6 +177,10 @@ export class Ballpark {
     return this.game.active && this.game.seasonal;
   }
 
+  get playoffGame(): boolean {
+    return this.seasonGame && this.game.playoff;
+  }
+
   /** Starts the team's next season game with the player at a position; false when there is none to start. */
   playSeasonGame(position: (typeof PLAYABLE)[number]): boolean {
     const setup = this.team?.begin();
