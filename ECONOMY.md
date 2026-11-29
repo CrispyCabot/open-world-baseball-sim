@@ -1,12 +1,12 @@
 # Economy
 
-Prices live in `packages/shared/src/economy.ts`. Update this table whenever they change.
+Prices live in `packages/shared/src/economy.ts` (stores in `storeEconomics.ts` and `stores.ts`). Update this table whenever they change.
 
 | Item | Cost | What you get |
 | --- | --- | --- |
 | Starting money, Sandbox | $10,000,000 | What a new Sandbox game begins with |
 | Starting money, Standard | $15,000 | What a new Standard game begins with |
-| Super car | $400,000 in Standard, free in Sandbox | Bought at the car itself (parked east of the ballpark entrance) with Use, then drivable for good |
+| Super car | $400,000 in Standard, free in Sandbox | Sold only at the car dealership's main display; it waits in the bay to drive out. Sandbox also parks it east of the ballpark entrance, and the dealership hands it over again, repaired, for free |
 | Practice time | $50 | 10 more minutes, bought at the board with Purchase practice time, usable by any practice; purchases stack |
 | Buy the ballpark | $250,000 | You own the field and every practice is free from then on |
 
@@ -55,8 +55,91 @@ so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
 is added later. Standard's $15,000 covers practice time but not the ballpark,
 so the rest has to be earned (and stats raised by training, which needs the
 ballpark's weight room, batting cages and bullpen). The rules for each mode live in
-`gameModeRules` in `packages/shared/src/gameModes.ts`. There is no income yet.
+`gameModeRules` in `packages/shared/src/gameModes.ts`. Income comes from the
+stores and the Misters Pizza delivery job below.
+
+Standard's early game: the grocery ($12,000) is the one store the starting
+money buys, leaving $3,000 for restocks (a full grocery wall refills for a few
+hundred). It nets about $3,200 an hour after restocks, so it pays for itself in
+about four hours. The pizza job needs no money and pays $130 to $400 a delivery
+(one to three minutes each), roughly $6,000 to $9,000 an hour, so delivering
+while the grocery sells reaches Misters Pizza ($35,000, which adds $120 a pizza
+to the job) in about three hours, and the bat and glove stores after that.
 
 Practice time is one clock shared by batting, ground ball and fly ball
 practice: buy it once at the board, then start or switch practices until it
 runs out. Owning the ballpark makes every practice free.
+
+## Stores
+
+A store's price is paid once; selling it refunds everything spent on it (the
+price plus every upgrade). Restocking costs the wholesale share of the kind's
+average item price for every empty unit on the wall. Owners buy their own
+stock at wholesale; everyone else pays the listed price. The hourly figure is
+a full wall selling nonstop at the base tier, before restock costs.
+
+| Store | Price | Units per wall slot | Item prices | One sale every | Wholesale | Earns about |
+| --- | --- | --- | --- | --- | --- | --- |
+| Grocery | $12,000 | 24 | $3 to $18 | 5 s | 40% | $5,800 an hour |
+| Misters Pizza | $35,000 | 12 | $11 to $22 | 7 s | 35% | $8,200 an hour |
+| Bat store | $40,000 | 4 | $30 to $520 | 38 s | 50% | $19,700 an hour |
+| Glove store | $45,000 | 4 | $40 to $650 | 40 s | 50% | $24,700 an hour |
+| Mechanic | $90,000 | 6 | $18 to $1,400 | 30 s | 50% | $35,600 an hour |
+| Jewelry store | $240,000 | 1 | $900 to $22,000 | 140 s | 55% | $196,400 an hour |
+| Car dealership | $550,000 | 1 | $18,000 to $340,000 | 720 s | 82% | $500,000 an hour |
+
+| Upgrade | Cost (share of the store's price) | Sale prices | Sale speed |
+| --- | --- | --- | --- |
+| Tier 1 (comes with the store) | Free | x1 | x1 |
+| Tier 2 | 35% | x1.25 | x1.15 |
+| Tier 3 | 70% | x1.6 | x1.35 |
+| Tier 4 | 120% | x2.1 | x1.6 |
+
+| Other | Cost | What you get |
+| --- | --- | --- |
+| Marketing campaign | 3% of the store's price | 10 minutes of sales 2.5 times as fast |
+| Time away | Free | Owned stores keep selling while the game is closed, for up to 8 hours |
+| Mechanic repair | $60 a point of missing health, half for the mechanic's owner | The vehicle in the bay back to 100 |
+| Tow and rebuild | $8,000 ($5,000 for the mechanic's owner): a full repair plus a $2,000 tow | An owned super car's wreck, from anywhere in the city, rebuilt in the bay |
+
+| Car | Price | Top speed (m/s) | Acceleration | Notes |
+| --- | --- | --- | --- | --- |
+| Zip hatchback | $18,000 | 29 | 10 | Light and nimble |
+| Family wagon | $26,000 | 30 | 8.5 | |
+| Bread van | $31,000 | 25 | 7 | Heavy, tough |
+| Rally coupe | $48,000 | 37 | 13 | |
+| Muscle car | $72,000 | 42 | 15 | |
+| Roadster | $95,000 | 43 | 15 | |
+| Stretch limo | $125,000 | 31 | 7.5 | Heaviest steering |
+| Monster pickup | $145,000 | 33 | 11 | Toughest |
+| Rocket GT | $340,000 | 50 | 18 | Shift boost |
+
+Pizza delivery pays (60 + $0.45 a metre of route + $12 a turn) times a random
+0.85 to 1.2, falling steadily to $0 over 35 s plus 0.16 s a metre. Routes run
+160 to 700 m. Owning Misters Pizza adds $120 to every delivery.
+
+## Services
+
+The barbershop, the city gym and the city batting cages cannot be bought.
+
+| Barbershop change | Fee |
+| --- | --- |
+| Haircut | $45 |
+| Hair colour | $60 |
+| Facial hair | $25 |
+| Skin tone | $150 |
+| Shirt | $80 |
+| Trousers | $70 |
+| Shoes | $90 |
+| Cap on or off | $35 |
+| Cap colour (while wearing one) | $35 |
+
+You pay for every field that differs from your saved look, all at once.
+
+| Training in the city | Fee | Trains |
+| --- | --- | --- |
+| Gym session (bench press or treadmill) | $75 | Strength or Speed |
+| Batting cage session | $60 | Contact |
+
+A session is one sit-down at a station, for as many sets as you like before
+you step off. The ballpark's own weight room and batting cages are free.

@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -21,13 +21,18 @@ import { GameClockChip } from './ui/GameClockChip.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
+import { BarberPanel } from './ui/BarberPanel.js';
+import { StorePanel } from './ui/StorePanel.js';
+import type { StoreAction } from './game/stores/StoreAction.js';
+import type { StoreView } from './game/stores/StoreView.js';
 import { ProfilesPanel } from './ui/ProfilesPanel.js';
 import { SandboxPanel } from './ui/SandboxPanel.js';
 import { StatsPanel } from './ui/StatsPanel.js';
+import { SwingSnapshotPanel } from './ui/SwingSnapshotPanel.js';
 import { TrainingPanel } from './ui/TrainingPanel.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
 
-type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'map';
+type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map';
 type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'sandbox';
 
 const TAB_NAMES: Record<Tab, string> = { game: 'Paused', profiles: 'Profiles', controls: 'Controls', stats: 'Stats', sandbox: 'Sandbox' };
@@ -91,6 +96,9 @@ export function App() {
   const [statValues, setStatValues] = useState<PlayerStats | null>(null);
   const [manage, setManage] = useState<ManagementView | null>(null);
   const [manageNote, setManageNote] = useState('');
+  const [storeId, setStoreId] = useState(0);
+  const [store, setStore] = useState<StoreView | null>(null);
+  const [storeNote, setStoreNote] = useState('');
   const [menuNote, setMenuNote] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [pendingSave, setPendingSave] = useState(false);
@@ -156,6 +164,7 @@ export function App() {
       built.onBallpark = setPark;
       built.onStatus = setStatus;
       built.onTraining = setTraining;
+      built.onStore = () => setStoreId((id) => id + 1);
       built.onArrive = (destination) => setArrived(`Arrived at ${destination.label}`);
       built.start();
       setMapOn(session.snapshot?.minimap ?? true);
@@ -284,6 +293,44 @@ export function App() {
   const closeManage = () => {
     setManage(null);
     if (game) enter(game);
+  };
+
+  useEffect(() => {
+    if (!storeId || !game) return;
+    const view = game.storeView();
+    if (!view) return;
+    setStore(view);
+    setStoreNote('');
+    setMode('store');
+    release();
+  }, [storeId]);
+
+  const closeStore = () => {
+    game?.closeStore();
+    setStore(null);
+    if (game) enter(game);
+  };
+
+  const storeAct = (action: StoreAction) => {
+    if (!game) return;
+    const result = game.storeAct(action);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
+  };
+
+  const buyLook = (look: Appearance) => {
+    if (!game) return;
+    const result = game.buyLook(look);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
   };
 
   const manageAct = (action: ManagementAction) => {
@@ -447,7 +494,7 @@ export function App() {
       return;
     }
     const closedBoard = mode === 'playing' && !signingIn && !!game && !!park?.board;
-    const backToPlay = closedBoard || mode === 'managing' || mode === 'map' || mode === 'paused';
+    const backToPlay = closedBoard || mode === 'managing' || mode === 'store' || mode === 'map' || mode === 'paused';
     lastEscape.current = { at: now, backToPlay };
     if (signingIn) {
       setSigningIn(false);
@@ -459,6 +506,7 @@ export function App() {
       setHomeProfiles(false);
       setPickingMode(false);
     } else if (mode === 'managing') closeManage();
+    else if (mode === 'store') closeStore();
     else if (mode === 'map') closeMap();
     else if (mode === 'paused') resume();
     else if (closedBoard && game) {
@@ -523,6 +571,7 @@ export function App() {
       : prompt.replace(/^E\s+/, '').replace('with the mouse', 'by dragging').replace('left click', park?.throwing ? 'Throw' : park?.pitching?.onMound ? 'Pitch' : 'Swing').replace('{dive}', 'Dive').replace('{jump}', 'Jump').replace('{pick}', 'top left')
     : prompt.replace(/^E\s+/, `${useKey}  `).replace('{dive}', keyLabel(controls.keys.dive[0] ?? 'KeyQ')).replace('{jump}', keyLabel(controls.keys.jump[0] ?? 'Space')).replace('{pick}', '1 to 5');
   const playing = mode === 'playing';
+  const swing = park?.swing ?? training?.swing ?? null;
   const tabs: Tab[] = rules.sandboxSettings ? ['game', 'profiles', 'controls', 'stats', 'sandbox'] : ['game', 'profiles', 'controls', 'stats'];
   const statsHint = rules.canEditStats
     ? 'Train in the weight room and batting cages once the ballpark has them, or set stats in the Sandbox tab.'
@@ -574,12 +623,18 @@ export function App() {
           <span>Click to resume</span>
         </button>
       )}
-      {playing && mapOn && <canvas className="game__map" ref={map} aria-label="Minimap" />}
+      {playing && swing && <SwingSnapshotPanel snapshot={swing} underMap={mapOn} />}
+      {playing && mapOn && <canvas className={`game__map${swing ? ' game__map--beside-swing' : ''}`} ref={map} aria-label="Minimap" />}
       {mode !== 'home' && (
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
           {park?.practicing && park.timeLeft !== null && <span className="game__money">Practice {clock(park.timeLeft)}</span>}
           {game && <GameClockChip clock={game.clock} night={!!status?.night} />}
+          {status?.delivery && (
+            <span className="game__money">
+              Pizza {formatMoney(status.delivery.payout)}, {clock(status.delivery.secondsLeft)}
+            </span>
+          )}
           {playing && status && status.vehicleHealth !== null && (
             <span className={`game__health game__health--${healthTone(status.vehicleHealth, status.onFire)}`}>
               <span className="game__health-bar" style={{ width: `${status.vehicleHealth}%` }} />
@@ -716,19 +771,26 @@ export function App() {
       {mode === 'paused' && game && (
         <div className="game__panel">
           <div className="game__card menu">
-            <div className="menu__tabs" role="tablist">
-              {tabs.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === name}
-                  className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
-                  onClick={() => setTab(name)}
-                >
-                  {TAB_NAMES[name]}
-                </button>
-              ))}
+            <div className="menu__top">
+              <div className="menu__tabs" role="tablist">
+                {tabs.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === name}
+                    className={`menu__tab${tab === name ? ' menu__tab--on' : ''}`}
+                    onClick={() => setTab(name)}
+                  >
+                    {TAB_NAMES[name]}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="menu__close" aria-label="Close menu" onClick={resume}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </button>
             </div>
             {tab === 'game' && (
               <div className="menu__stack">
@@ -779,6 +841,10 @@ export function App() {
       {mode === 'map' && game && <WorldMapScreen game={game} touch={touchDevice} mapKey={mapKey} onClose={closeMap} />}
 
       {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
+      {mode === 'store' && store && game && store.barber && (
+        <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
+      )}
+      {mode === 'store' && store && !store.barber && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

@@ -3,13 +3,15 @@
 A third-person open-world city game in the browser, served at
 `open-world-baseball-sim.chrisbridewell.dev`. Walk (and ride on top of
 moving vehicles), drive any parked vehicle
-(or the super car parked across the road from the start, with a Shift boost),
+(or the super car, sold at the car dealership's main display, with a Shift boost),
 drift, crash (vehicles shove each other by mass, crumple where they are hit,
 smoke, catch fire and explode), and take batting practice at the ballpark south
 of the park: from a catcher's-eye view straight down the pitch line, aim the
 bat with the mouse against fastballs, curveballs and changeups and time the
 release of a power meter that rises and falls while the swing is held. Every
-pitch starts from a centred bat and an empty meter. The board also runs ground
+pitch starts from a centred bat and an empty meter. After each swing a small
+panel at the right edge shows where the ball and the bat met, the power and the
+timing against the contact window (also after swings in the batting cages). The board also runs ground
 ball practice at shortstop and fly ball practice in centre field (catch the
 fly by reaching its circle or standing in its way, now and then rob a home
 run with a jump at the wall, and throw in the line drives and grounders that
@@ -54,11 +56,30 @@ treadmill, in the batting cages and pitching to the glove in the bullpen, and se
 They climb steeply toward 100, where it gets silly: 700 ft home runs, 150 mph
 fastballs, a bat twice the size and a sprint two and a half times as fast. The
 mini games get harder as the stat they train rises, so the last few levels
-take real skill. A new
+take real skill.
+Some city buildings can be walked into: each has 1 to as many floors as fit
+its height (an elevator by the lobby), corridors with plants and benches, and
+store fronts selling gloves, bats, groceries or jewelry off the wall, with
+new stock every so often. Buy a store with E at its counter to get its
+management screen: sell it back for everything you put in, upgrade it to a
+better look that earns more, restock it (a semi drives to the curb, unloads
+and drives off the map) and run a marketing campaign to sell faster; what is
+on the wall sells over time, even while the game is closed (up to 8 hours).
+A car dealership fills a whole building with cars to buy and drive straight
+out the door, with the super car spinning on a spotlit turntable by the door;
+a mechanic restores a damaged vehicle parked in its bay to full health and
+tows in and rebuilds a wrecked super car; Misters Pizza (look for the black and white dog with a slice) hires
+you to deliver pizzas, routing you there on the map, paying less the longer
+you take, with a bonus per pizza once you own the shop. Barbershops change
+your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
+your player, and a city gym and batting cages run the same training drills
+for a fee per session before you own the ballpark's free ones. Every store
+shows on the city map. A new
 game picks a mode that stays with its save: Sandbox starts with $10,000,000, adds a
-Sandbox tab to the pause menu (set stats there) and has the super car ready to drive;
-Standard starts with $15,000, raises stats only by training and sells the super
-car for $400,000 at its door. Older saves load as Sandbox. Playing
+Sandbox tab to the pause menu (set stats there) and has the super car ready to drive
+(parked by the spawn, and free at the dealership);
+Standard starts with $15,000, earns from stores and the pizza job, raises stats only
+by training and sells the super car for $400,000 only at the dealership. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
 Claude connector lets Claude look after the save profiles.
@@ -84,7 +105,7 @@ itself when you get there. The routing lives in `app/src/game/navigation/` for
 any job that needs to send the player somewhere.
 
 Esc pauses while you play. On any open screen (the pause menu, the board and
-its Difficulty screen, Ballpark Management, the city map, sign-in) it closes the screen and
+its Difficulty screen, Ballpark Management, a store screen, the city map, sign-in) it closes the screen and
 puts you straight back into play; if the browser keeps the mouse free after
 that, the screen dims with "Click to resume" and a click anywhere picks it back up.
 

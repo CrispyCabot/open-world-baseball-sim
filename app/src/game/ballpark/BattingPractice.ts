@@ -1,6 +1,7 @@
 import { DEFAULT_DIFFICULTY, DEFAULT_PLAYER_STATS, MAX_DIFFICULTY, MIN_DIFFICULTY, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from '../Avatar.js';
+import type { SwingSnapshot } from '../batting/SwingSnapshot.js';
 import { batSizeFactor } from '../stats/effects.js';
 import type { BatPose } from './BatPose.js';
 import type { BattedBall } from './BattedBall.js';
@@ -12,6 +13,7 @@ import { BALL_RADIUS, PATH_STEP, flyBall } from './flight.js';
 import type { HitResult } from './HitResult.js';
 import type { Pitch } from './Pitch.js';
 import { PITCHES, PITCH_STEP, pathAt, pitchFromMound } from './pitching.js';
+import { plateSnapshot } from './plateSnapshot.js';
 import { StrikeZoneView } from './StrikeZoneView.js';
 import { TIMING_WINDOW, batContact } from './swing.js';
 import { ZONE } from './zone.js';
@@ -60,6 +62,8 @@ export class BattingPractice {
   callId = 0;
   homeRunFeet: number | null = null;
   homeRunId = 0;
+  /** The last swing at a pitch while in the stance, kept until the next one. */
+  swing: SwingSnapshot | null = null;
   private level = DEFAULT_DIFFICULTY;
   /** The batter's stats: Strength speeds the bat, Contact grows it; call fitBat after changing them. */
   stats: Readonly<PlayerStats> = DEFAULT_PLAYER_STATS;
@@ -205,6 +209,7 @@ export class BattingPractice {
   private updateSwing(batting: boolean, swinging: boolean): BatPose {
     this.held = swinging;
     if (!batting) {
+      this.swing = null;
       this.chargeAt = null;
       this.swingAt = null;
       return { angle: STANCE_ANGLE, lift: 1 };
@@ -242,11 +247,13 @@ export class BattingPractice {
     const { pitch } = this;
     if (this.phase !== 'pitch' || !pitch || this.hitPitch || !Number.isFinite(pitch.crossAt)) return;
     const timing = squareAt - (this.phaseAt + pitch.crossAt);
-    if (timing > TIMING_WINDOW) return;
-    this.swung = true;
     const ball = pathAt(pitch.path, pitch.crossAt, PITCH_STEP, new THREE.Vector3());
     const velocity = pathAt(pitch.path, pitch.crossAt + PITCH_STEP, PITCH_STEP, new THREE.Vector3()).sub(ball).divideScalar(PITCH_STEP);
-    const contact = batContact({ ball, velocity, aim: this.swingAim, timing, power: this.power, strength: this.stats.strength, bat: this.shape });
+    const input = { ball, velocity, aim: this.swingAim, timing, power: this.power, strength: this.stats.strength, bat: this.shape };
+    const contact = batContact(input);
+    this.swing = plateSnapshot(input, contact !== null);
+    if (timing > TIMING_WINDOW) return;
+    this.swung = true;
     if (!contact) return;
     this.hitPitch = true;
     this.pending = [ball, contact];

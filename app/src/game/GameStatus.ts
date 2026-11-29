@@ -8,6 +8,8 @@ export interface GameStatus {
   /** 0 to 1 while driving something with a boost, null otherwise. */
   boost: number | null;
   boosting: boolean;
+  /** The pizza being delivered: what it pays now and the seconds before that reaches nothing. */
+  delivery: { payout: number; secondsLeft: number } | null;
   /** True while on foot where jump and dive work, so touch shows Jump and Dive. */
   leaps: boolean;
   /** True once it is dark enough for the night lights, so the toggle offers Day. */
