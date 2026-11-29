@@ -26,7 +26,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   jump: 'Jump',
   handbrake: 'Handbrake and drift',
   crouch: 'Crouch (hold)',
-  dive: 'Dive for the ball',
+  dive: 'Dive',
   use: 'Use: drive, bat, board, next ball',
   minimap: 'Minimap on or off',
   map: 'Open or close the city map',
