@@ -2,6 +2,7 @@ import { MAX_PROFILES, createProfileSchema, saveProfileSchema, updateProfileSche
 import type { Hono } from 'hono';
 import type { AuthedEnv } from '../AuthedEnv.js';
 import {
+  MODE_LOCKED,
   countProfiles,
   createProfile,
   deleteProfile,
@@ -36,6 +37,9 @@ export function registerProfileRoutes(app: Hono<AuthedEnv>): void {
     const input = saveProfileSchema.parse(await c.req.json());
     const summary = await saveProfile(c.get('user').sub, c.req.param('id'), input);
     if (summary === null) throw missing();
+    if (summary === MODE_LOCKED) {
+      throw new ApiError(409, 'mode_locked', 'This profile holds a game in another mode. Save this game as a new profile instead.');
+    }
     return c.json(summary);
   });
 

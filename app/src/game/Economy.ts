@@ -1,13 +1,47 @@
-import { PRACTICE_MINUTES, PRACTICE_PRICE, PROPERTY_PRICES, STARTING_MONEY, type Property } from '@owbs/shared';
+import {
+  DEFAULT_GAME_MODE,
+  PRACTICE_MINUTES,
+  PRACTICE_PRICE,
+  PROPERTY_PRICES,
+  SPECIAL_CAR_PRICES,
+  gameModeRules,
+  type GameMode,
+  type GameModeRules,
+  type Property,
+  type SpecialCar,
+} from '@owbs/shared';
 
-/** The player's money, what they own and the practice time they have paid for, shared by every drill. */
+/** The player's money, what they own, the practice time they have paid for and the game mode's rules on spending. */
 export class Economy {
-  money = STARTING_MONEY;
+  mode: GameMode = DEFAULT_GAME_MODE;
+  money = gameModeRules(DEFAULT_GAME_MODE).startingMoney;
   readonly owned = new Set<Property>();
+  /** Special cars bought in a mode that does not unlock them. */
+  readonly cars = new Set<SpecialCar>();
   practiceSecondsLeft = 0;
+
+  get rules(): Readonly<GameModeRules> {
+    return gameModeRules(this.mode);
+  }
+
+  /** Fixes the mode of a new game and hands out its starting money; a restored save then sets its own money. */
+  begin(mode: GameMode) {
+    this.mode = mode;
+    this.money = this.rules.startingMoney;
+  }
 
   owns(property: Property): boolean {
     return this.owned.has(property);
+  }
+
+  hasCar(car: SpecialCar): boolean {
+    return this.rules.specialCarsUnlocked || this.cars.has(car);
+  }
+
+  buyCar(car: SpecialCar): boolean {
+    if (this.hasCar(car) || !this.spend(SPECIAL_CAR_PRICES[car])) return false;
+    this.cars.add(car);
+    return true;
   }
 
   /** Practice is free on an owned field; otherwise any drill runs on paid time. */
