@@ -10,4 +10,6 @@ export interface FieldShape {
   foulWidth: number;
   /** The base path; the mound, the infield's dirt and the fielders' spots scale with it from a regulation 90 ft. */
   bases: number;
+  /** Distances down the foul lines where the foul territory walls leave a walk-through opening on both sides, out to the stands. */
+  openings?: readonly number[];
 }

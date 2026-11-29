@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CURB_HEIGHT } from '../../layout.js';
-import { parkingTexture, scoreboardTexture, signTexture } from './canvases.js';
+import { parkingTexture, scoreboardTexture, signAtlas, signTexture } from './canvases.js';
 import type { ParkBuilder } from './ParkBuilder.js';
 import type { StadiumPalette } from './StadiumPalette.js';
 import type { Facing, StadiumPiece } from './StadiumPiece.js';
@@ -116,6 +116,14 @@ function deck(b: ParkBuilder, piece: Piece<'deck'>, palette: StadiumPalette) {
   const { frame, length } = seatFrame(b, piece.from, piece.to);
   b.box(b.paint(palette.concrete), length / 2, piece.height / 2, piece.depth / 2, length, piece.height, piece.depth, 0, frame);
   b.solidIn(frame, 0, length, 0, piece.height, 0, piece.depth, SEAT_CELL);
+  const flip = Math.abs(frame.position.x - piece.from[0]) > 0.01 || Math.abs(frame.position.z - piece.from[1]) > 0.01;
+  const rail = b.paint(palette.steel, 0.5, 0.4);
+  for (const [r0, r1] of piece.rails ?? []) {
+    const [x0, x1] = flip ? [length - r1, length - r0] : [r0, r1];
+    b.box(rail, (x0 + x1) / 2, piece.height + 1.05, piece.depth - 0.1, x1 - x0, 0.08, 0.08, 0, frame);
+    b.box(b.paint(palette.wall), (x0 + x1) / 2, piece.height + 0.35, piece.depth - 0.1, x1 - x0, 0.7, 0.12, 0, frame);
+    b.solidIn(frame, x0, x1, piece.height, piece.height + 1.1, piece.depth - 0.2, piece.depth, SEAT_CELL);
+  }
 }
 
 function scoreboard(b: ParkBuilder, piece: Piece<'scoreboard'>, palette: StadiumPalette) {
@@ -193,14 +201,75 @@ function ground(b: ParkBuilder, piece: Piece<'ground'>, palette: StadiumPalette)
 function arch(b: ParkBuilder, piece: Piece<'arch'>, palette: StadiumPalette) {
   const wall = b.paint(palette.wall);
   const half = piece.width / 2;
-  for (const side of [-1, 1]) b.block(wall, piece.x + side * half - 0.6, piece.x + side * half + 0.6, 0, 7, piece.z - 0.6, piece.z + 0.6, true);
+  const frame = b.frame(piece.x, piece.z, piece.turn ?? 0);
+  for (const side of [-1, 1]) {
+    b.box(wall, side * half, 3.5, 0, 1.2, 7, 1.2, 0, frame);
+    b.solidIn(frame, side * half - 0.6, side * half + 0.6, 0, 7, -0.6, 0.6);
+  }
   const beam = palette.glow ? b.glow(palette.glow) : b.paint(palette.trim, 0.6);
-  b.block(beam, piece.x - half - 0.8, piece.x + half + 0.8, 7, 7.6, piece.z - 0.5, piece.z + 0.5, false);
+  b.box(beam, 0, 7.3, 0, piece.width + 1.6, 0.6, 1, 0, frame);
   const sign = signTexture(piece.text, palette.board, '#f4f1e8', 'bold 70px sans-serif');
   for (const turn of [0, Math.PI]) {
-    const frame = b.frame(piece.x, piece.z, turn);
-    b.face(sign, 0, 6.2, 0.62, piece.width - 1, (piece.width - 1) / 4.5, frame);
+    const face = b.frame(piece.x, piece.z, (piece.turn ?? 0) + turn);
+    b.face(sign, 0, 6.2, 0.62, piece.width - 1, (piece.width - 1) / 4.5, face);
   }
+}
+
+const STEP_RISE = 0.42;
+const STEP_TREAD = 0.6;
+
+/** A solid flight of steps no higher than the player can step, with a parapet each side and a landing at the top. */
+function stairs(b: ParkBuilder, piece: Piece<'stairs'>, palette: StadiumPalette) {
+  const concrete = b.paint(palette.concrete);
+  const edge = palette.glow ? b.glow(palette.glow) : b.paint(palette.trim, 0.6);
+  const frame = b.frame(piece.x, piece.z, piece.turn);
+  const count = Math.ceil(piece.height / STEP_RISE - 1e-6);
+  const rise = piece.height / count;
+  const half = piece.width / 2;
+  for (let k = 1; k <= count; k++) {
+    const z0 = (k - 1) * STEP_TREAD;
+    const z1 = k * STEP_TREAD + (k === count ? piece.landing : 0);
+    const top = k * rise;
+    b.box(concrete, 0, top / 2, (z0 + z1) / 2, piece.width, top, z1 - z0, 0, frame);
+    b.solidIn(frame, -half, half, 0, top, z0, z1);
+    b.box(edge, 0, top + 0.004, z0 + 0.04, piece.width, 0.008, 0.08, 0, frame, false);
+  }
+  const length = count * STEP_TREAD + piece.landing;
+  const run = count * STEP_TREAD;
+  const slope = Math.atan2(piece.height, run);
+  for (const side of [-1, 1]) {
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, Math.hypot(run, piece.height)), b.paint(palette.wall));
+    parapet.position.set(side * (half + 0.1), piece.height / 2 + 0.5, run / 2);
+    parapet.rotation.x = -slope;
+    b.add(parapet, frame);
+  }
+  const guard = piece.guard * (half + 0.1);
+  b.box(b.paint(palette.wall), guard, piece.height + 0.5, run - STEP_TREAD + (piece.landing + STEP_TREAD) / 2, 0.2, 1, piece.landing + STEP_TREAD, 0, frame);
+  b.solidIn(frame, guard - 0.1, guard + 0.1, piece.height, piece.height + 1.1, run - STEP_TREAD, length);
+}
+
+/** A concession stand: back and side walls, a counter at the front, an awning and its sign from the shared atlas. */
+function stall(b: ParkBuilder, piece: Piece<'stall'>, palette: StadiumPalette, signs: THREE.Material, row: number, rows: number) {
+  const frame = b.frame(piece.x, piece.z, piece.turn, piece.y);
+  const wall = b.paint(palette.wall);
+  const trim = palette.glow ? b.glow(palette.glow) : b.paint(palette.trim, 0.6);
+  const half = STALL_WIDTH / 2;
+  b.box(wall, 0, 1.3, -0.9, STALL_WIDTH, 2.6, 0.2, 0, frame);
+  for (const side of [-1, 1]) b.box(wall, side * (half - 0.1), 1.3, 0, 0.2, 2.6, 2, 0, frame);
+  b.box(b.paint(palette.concrete), 0, 0.52, 0.75, STALL_WIDTH - 0.4, 1.05, 0.5, 0, frame);
+  b.box(b.paint(palette.steel, 0.4, 0.5), 0, 1.07, 0.75, STALL_WIDTH - 0.3, 0.04, 0.6, 0, frame);
+  b.box(b.paint(palette.roof, 0.6), 0, 2.65, 0.4, STALL_WIDTH + 0.4, 0.1, 2.2, 0, frame);
+  b.box(trim, 0, 2.55, 1.48, STALL_WIDTH + 0.4, 0.12, 0.06, 0, frame, false);
+  b.box(b.glow('#fff4dc'), 0, 2.58, 0, STALL_WIDTH - 0.8, 0.03, 0.3, 0, frame, false);
+  const geometry = new THREE.PlaneGeometry(STALL_WIDTH - 0.4, (STALL_WIDTH - 0.4) / 4);
+  const uv = geometry.getAttribute('uv');
+  for (let n = 0; n < uv.count; n++) uv.setY(n, 1 - (row + 1 - uv.getY(n)) / rows);
+  const sign = new THREE.Mesh(geometry, signs);
+  sign.position.set(0, 3.15, 1.2);
+  b.add(sign, frame, false);
+  b.box(b.paint(palette.steel, 0.5, 0.4), 0, 2.9, 1.15, STALL_WIDTH - 0.2, 0.5, 0.06, 0, frame);
+  frame.updateMatrix();
+  b.solidIn(frame, -half, half, 0, 2.7, -1, 1);
 }
 
 function halo(b: ParkBuilder, piece: Piece<'halo'>, palette: StadiumPalette) {
@@ -235,10 +304,17 @@ function rocket(b: ParkBuilder, piece: Piece<'rocket'>, palette: StadiumPalette)
   for (let y = 3; y < 30; y += 3) b.block(steel, tx - 1.35, tx + 1.35, y, y + 0.2, z - 1.35, z + 1.35, false);
   b.block(steel, x + 2, x + 4.8, 24, 24.3, z - 0.3, z + 0.3, false);
   b.solid(tx - 1.4, tx + 1.4, 0, 30, z - 1.4, z + 1.4);
+  if (piece.path === undefined) return;
+  for (const side of [-1, 1]) b.block(glow, x + side * 2.2 - 0.08, x + side * 2.2 + 0.08, 0.005, 0.02, piece.path, z - 9, false);
 }
+
+const STALL_WIDTH = 4;
 
 /** Builds every piece of a tier's stadium around the field. */
 export function buildStadium(b: ParkBuilder, look: TierLook) {
+  const stalls = look.pieces.filter((piece): piece is Piece<'stall'> => piece.kind === 'stall');
+  const texts = [...new Set(stalls.map((piece) => piece.text))];
+  const signs = stalls.length > 0 ? new THREE.MeshStandardMaterial({ map: signAtlas(texts, look.palette.board, '#f4f1e8', look.facilities.font), roughness: 0.6 }) : null;
   for (const piece of look.pieces) {
     if (piece.kind === 'stand') stand(b, piece, look.palette);
     else if (piece.kind === 'seats') seats(b, piece, look.palette);
@@ -248,6 +324,10 @@ export function buildStadium(b: ParkBuilder, look: TierLook) {
     else if (piece.kind === 'ground') ground(b, piece, look.palette);
     else if (piece.kind === 'arch') arch(b, piece, look.palette);
     else if (piece.kind === 'halo') halo(b, piece, look.palette);
+    else if (piece.kind === 'stairs') stairs(b, piece, look.palette);
+    else if (piece.kind === 'stall') {
+      if (signs) stall(b, piece, look.palette, signs, texts.indexOf(piece.text), texts.length);
+    }
     else rocket(b, piece, look.palette);
   }
 }
