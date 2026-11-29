@@ -1,6 +1,7 @@
 import { DEFAULT_PLAYER_STATS, type PlayerStats, type ThrowMode } from '@owbs/shared';
 import * as THREE from 'three';
 import type { Avatar } from '../../Avatar.js';
+import { LEAP_HINT } from '../../onFoot/leaps.js';
 import type { BallparkStep } from '../BallparkStep.js';
 import type { BatPose } from '../BatPose.js';
 import { toWorld } from '../field.js';
@@ -310,8 +311,8 @@ export class FieldingPractice {
   private prompt(drill: FieldingDrill): string {
     if (this.phase === 'result') return `E  Next ${drill.ball}, or walk off to pause`;
     return drill.kind === 'flyBalls'
-      ? 'Fly ball practice: run under the ball to catch it, {dive} to dive, {jump} to jump (at the wall to rob a home run)'
-      : 'Ground ball practice: get in front of the ball to field it, {dive} to dive, {jump} to jump for a line drive';
+      ? `Fly ball practice: run under the ball to catch it, ${LEAP_HINT} (jump at the wall to rob a home run)`
+      : `Ground ball practice: get in front of the ball to field it, ${LEAP_HINT} (jump or dive for a line drive)`;
   }
 
   private contact(play: FieldingPlay, pitch: Pitch) {

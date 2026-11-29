@@ -6,7 +6,7 @@ import type { Vehicle } from './vehicles/Vehicle.js';
 
 /** A crash that changes the vehicle's speed by more than this (m/s) throws its rider off. */
 const THROW_JOLT = 3;
-const THROW_HOP = 3.5;
+const THROW_HOP = 2.2;
 /** Further than this in one frame is a teleport, not a ride. */
 const MAX_CARRY = 4;
 

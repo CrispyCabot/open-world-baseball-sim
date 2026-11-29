@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Avatar } from '../../Avatar.js';
 import type { AvatarLook } from '../../AvatarLook.js';
+import { diveAmount as leapDive, jumpAmount as leapReach } from '../../onFoot/leaps.js';
 import { createBat } from '../bat.js';
 import type { BatPose } from '../BatPose.js';
 import { HOME, PITCHER, STANCE } from '../field.js';
 import { BALL_RADIUS } from '../flight.js';
 import { alongBases } from './diamond.js';
-import { THROW_TIME, jumpAir } from './FieldingPlay.js';
+import { THROW_TIME } from './FieldingPlay.js';
 import type { FielderState } from './FielderState.js';
 import type { PlayState } from './PlayState.js';
 import type { RunnerState } from './RunnerState.js';
@@ -22,29 +23,19 @@ const RUNNERS: AvatarLook[] = [
 const METER_HEIGHT = 1;
 const WEAK = new THREE.Color('#6fb39d');
 const FULL = new THREE.Color('#f2c14e');
-const DIVE_IN = 0.12;
-const GET_UP = 0.26;
 const ZONE_EDGE = 0.06;
-const REACH_UP = 0.1;
 
 function overlay(color: string, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
 }
 
-/** How far into a dive a fielder looks, from 0 standing to 1 stretched out, getting back up at the end. */
 export function diveAmount(play: PlayState, fielder: FielderState): number {
-  if (fielder.diveAt === null) return 0;
-  const since = play.clock - fielder.diveAt;
-  const left = fielder.readyAt - play.clock;
-  return Math.max(0, Math.min(1, since / DIVE_IN, left / GET_UP));
+  return leapDive(fielder, play.clock);
 }
 
-/** How far a fielder's glove is raised for a jump, up quickly after take-off and down again just before landing. */
+/** The glove goes over the head for the whole of a jump. */
 export function jumpAmount(play: PlayState, fielder: FielderState): number {
-  if (fielder.jumpAt === null) return 0;
-  const since = play.clock - fielder.jumpAt;
-  const left = jumpAir(fielder.jumpLift) - since;
-  return Math.max(0, Math.min(1, since / REACH_UP, left / REACH_UP));
+  return leapReach(fielder, play.clock);
 }
 
 export function throwPose(play: PlayState, fielder: FielderState): number | null {

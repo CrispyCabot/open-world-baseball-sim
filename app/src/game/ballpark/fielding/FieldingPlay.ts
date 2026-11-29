@@ -1,6 +1,7 @@
 import { DEFAULT_PLAYER_STATS, DEFAULT_STAT, type PlayerStats } from '@owbs/shared';
 import * as THREE from 'three';
 import { SPRINT_SPEED, WALK_SPEED } from '../../Player.js';
+import { JUMP_LIFT, diveVelocity, diving, gettingUp, jumping, leapHeight, newLeaps, settleLeaps, startDive, startJump } from '../../onFoot/leaps.js';
 import { runSpeedFactor } from '../../stats/effects.js';
 import { BASE_PATH, BACKSTOP_Z, FENCE_HEIGHT, fenceReach } from '../field.js';
 import { GRAVITY, PATH_STEP, flyBall } from '../flight.js';
@@ -21,15 +22,6 @@ export const RUNNER_SPEED = 7.2;
 export const BATTER_START = 0.25;
 const RUNNER_START = 0.15;
 const LEAD = 1.5;
-const DIVE_SPEED = 7.5;
-const DIVE_BOOST = 2;
-const MAX_DIVE_SPEED = 10;
-const DIVE_LIFT = 2.6;
-/** Seconds in the air on a dive, from its lift. */
-export const DIVE_AIR = (2 * DIVE_LIFT) / GRAVITY;
-export const DIVE_SLIDE = 0.14;
-const GET_UP = 0.26;
-export const DIVE_TOTAL = DIVE_AIR + DIVE_SLIDE + GET_UP;
 const DIVE_ARMS = 1.5;
 const DIVE_REACH = 0.9;
 const DIVE_HEIGHT = 1.8;
@@ -37,7 +29,6 @@ const BODY = 0.4;
 export const THROW_TIME = 0.45;
 export const THROW_RELEASE = 0.26;
 export const CATCH_HEIGHT = 2.5;
-const JUMP_LIFT = 5;
 /** How high the glove reaches above the feet in the air of a jump, the arm stretched over the head. */
 export const JUMP_GLOVE = 2.75;
 /** A jump within this many metres of the outfield wall plants a foot on it and springs high enough for the glove to clear its top by GLOVE_OVER. */
@@ -59,10 +50,6 @@ const segment = new THREE.Vector3();
 const arms = new THREE.Vector2();
 const scratch = new THREE.Vector3();
 
-export function jumpAir(lift: number): number {
-  return (2 * lift) / GRAVITY;
-}
-
 /** Take-off speed of a jump with a foot planted on the wall, read from the wall's live height. */
 function wallJumpLift(): number {
   return Math.max(JUMP_LIFT, Math.sqrt(2 * GRAVITY * Math.max(0, FENCE_HEIGHT + GLOVE_OVER - JUMP_GLOVE)));
@@ -82,14 +69,9 @@ export function newFielder(id: string, spot: THREE.Vector3, heading: number, rea
     velocity: new THREE.Vector3(),
     heading,
     reach,
-    diveAt: null,
-    diveDirection: new THREE.Vector2(),
-    diveSpeed: 0,
-    jumpAt: null,
-    jumpLift: 0,
+    ...newLeaps(),
     throwAt: null,
     throwing: null,
-    readyAt: 0,
   };
 }
 
@@ -205,46 +187,29 @@ export class FieldingPlay {
     this.umpire();
   }
 
-  private sinceDive(fielder: FielderState): number {
-    return fielder.diveAt === null ? Infinity : this.state.clock - fielder.diveAt;
-  }
-
   /** True from take-off until the slide stops: the whole time a dive can catch. */
   diving(fielder: FielderState): boolean {
-    return this.sinceDive(fielder) < DIVE_AIR + DIVE_SLIDE;
+    return diving(fielder, this.state.clock);
   }
 
   /** True while getting back up after a dive, when nothing can be fielded. */
   down(fielder: FielderState): boolean {
-    return !this.diving(fielder) && fielder.diveAt !== null && this.state.clock < fielder.readyAt;
+    return gettingUp(fielder, this.state.clock);
   }
 
   /** True from take-off until the feet are back on the ground. */
   jumping(fielder: FielderState): boolean {
-    return fielder.jumpAt !== null;
+    return jumping(fielder);
   }
 
   private moveFielder(fielder: FielderState, intent: FielderIntent, dt: number) {
     const now = this.state.clock;
     const { velocity, position } = fielder;
-    if (fielder.diveAt !== null && now >= fielder.readyAt) fielder.diveAt = null;
+    settleLeaps(fielder, now);
     if (fielder.throwAt !== null && now - fielder.throwAt >= THROW_TIME) fielder.throwAt = null;
-    if (fielder.jumpAt !== null && now - fielder.jumpAt >= jumpAir(fielder.jumpLift)) fielder.jumpAt = null;
-    const since = this.sinceDive(fielder);
-
-    if (since < DIVE_AIR) {
-      velocity.set(fielder.diveDirection.x * fielder.diveSpeed, 0, fielder.diveDirection.y * fielder.diveSpeed);
-    } else if (since < DIVE_AIR + DIVE_SLIDE) {
-      const speed = fielder.diveSpeed * 0.5 * (1 - (since - DIVE_AIR) / DIVE_SLIDE);
-      velocity.set(fielder.diveDirection.x * speed, 0, fielder.diveDirection.y * speed);
-    } else if (fielder.jumpAt === null) {
-      this.act(fielder, intent, dt);
-    }
+    if (!diveVelocity(fielder, now, velocity) && fielder.jumpAt === null) this.act(fielder, intent, dt);
     position.addScaledVector(velocity, dt);
-    const air = this.sinceDive(fielder);
-    const up = fielder.jumpAt === null ? 0 : now - fielder.jumpAt;
-    if (air < DIVE_AIR) position.y = Math.max(0, DIVE_LIFT * air - 0.5 * GRAVITY * air * air);
-    else position.y = Math.max(0, fielder.jumpLift * up - 0.5 * GRAVITY * up * up);
+    position.y = leapHeight(fielder, now);
     this.keepInside(position);
 
     if (fielder.throwing && fielder.throwAt !== null && now - fielder.throwAt >= THROW_RELEASE) this.release(fielder);
@@ -258,9 +223,9 @@ export class FieldingPlay {
     if (now < fielder.readyAt || fielder.throwAt !== null) {
       velocity.set(0, 0, 0);
     } else if (intent.dive && !holding) {
-      this.startDive(fielder, intent);
+      fielder.heading = startDive(fielder, now, intent.move, fielder.heading, fielder.velocity, fielder.stats.speed);
     } else if (intent.jump && !holding) {
-      this.startJump(fielder);
+      this.jump(fielder);
     } else if (intent.throw && holding) {
       const { direction } = intent.throw;
       fielder.throwAt = now;
@@ -285,25 +250,11 @@ export class FieldingPlay {
     fielder.heading += Math.atan2(Math.sin(target - fielder.heading), Math.cos(target - fielder.heading)) * Math.min(1, dt * TURN);
   }
 
-  /** A dive is a leap: faster than a sprint, carrying on from the speed already going that way. */
-  private startDive(fielder: FielderState, intent: FielderIntent) {
-    const { move } = intent;
-    const direction = fielder.diveDirection;
-    direction.copy(move.lengthSq() > 0.01 ? move : new THREE.Vector2(Math.sin(fielder.heading), Math.cos(fielder.heading))).normalize();
-    const carried = fielder.velocity.x * direction.x + fielder.velocity.z * direction.y;
-    fielder.diveSpeed = THREE.MathUtils.clamp(carried + DIVE_BOOST, DIVE_SPEED, MAX_DIVE_SPEED);
-    fielder.diveAt = this.state.clock;
-    fielder.readyAt = this.state.clock + DIVE_TOTAL;
-    fielder.heading = Math.atan2(direction.x, direction.y);
-  }
-
-  /** Straight up, carrying the ground speed already going; at the outfield wall a planted foot springs higher. */
-  private startJump(fielder: FielderState) {
+  /** The on-foot jump; at the outfield wall a planted foot springs higher. */
+  private jump(fielder: FielderState) {
     const { position } = fielder;
     const atWall = fenceReach(position.x, position.z) - Math.hypot(position.x, position.z) < WALL_PLANT;
-    fielder.jumpLift = atWall ? wallJumpLift() : JUMP_LIFT;
-    fielder.jumpAt = this.state.clock;
-    fielder.readyAt = this.state.clock + jumpAir(fielder.jumpLift);
+    startJump(fielder, this.state.clock, atWall ? wallJumpLift() : JUMP_LIFT);
   }
 
   private keepInside(position: THREE.Vector3) {
