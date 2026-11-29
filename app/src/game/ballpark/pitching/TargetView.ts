@@ -11,6 +11,7 @@ const FUSE_GAP = 0.08;
 const FUSE_HEIGHT = 0.025;
 const WEAK = new THREE.Color('#6fb39d');
 const FULL = new THREE.Color('#f2c14e');
+const FADING = new THREE.Color('#d9644a');
 
 function overlay(color: string, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -63,13 +64,15 @@ export class TargetView {
     const track = new THREE.Mesh(new THREE.PlaneGeometry(METER_WIDTH + 0.016, height + 0.016).translate(0, height / 2, 0), overlay('#151614', 0.6));
     this.powerBar = new THREE.Mesh(new THREE.PlaneGeometry(METER_WIDTH, height).translate(0, height / 2, 0), this.powerMaterial);
     this.meter.position.set(right + METER_GAP + METER_WIDTH / 2, bottom, 0);
-    this.meter.add(track, this.powerBar);
+    const peak = new THREE.Mesh(new THREE.PlaneGeometry(METER_WIDTH + 0.03, 0.008).translate(0, height, 0), overlay('#f7f4ec', 0.95));
+    this.meter.add(track, this.powerBar, peak);
     this.fuse = new THREE.Mesh(new THREE.PlaneGeometry(right - left, FUSE_HEIGHT).translate((right - left) / 2, 0, 0), overlay('#f7f4ec', 0.85));
     this.fuse.position.set(left, bottom - FUSE_GAP, 0);
 
     const layers: [THREE.Object3D, number][] = [
       [track, 0],
       [this.powerBar, 1],
+      [peak, 2],
       [this.fuse, 1],
       [outline, 1],
       [this.ghost, 2],
@@ -81,7 +84,7 @@ export class TargetView {
     this.group.position.z = CONTACT_Z;
     this.group.add(outline, this.meter, this.fuse, this.ghost, this.marker, this.reticle);
     this.group.visible = false;
-    this.show(null, null, null, null);
+    this.show(null, null, null, false, null);
     this.showMarker(null);
   }
 
@@ -89,8 +92,8 @@ export class TargetView {
     this.group.visible = visible;
   }
 
-  /** aim and intended are (x, height) on the contact plane; power and timeLeft are 0 to 1, all null while not loading. */
-  show(aim: THREE.Vector2 | null, intended: THREE.Vector2 | null, power: number | null, timeLeft: number | null) {
+  /** aim and intended are (x, height) on the contact plane; power and timeLeft are 0 to 1, all null while not loading. Falling power turns red. */
+  show(aim: THREE.Vector2 | null, intended: THREE.Vector2 | null, power: number | null, falling: boolean, timeLeft: number | null) {
     this.reticle.visible = aim !== null;
     if (aim) this.reticle.position.set(aim.x, aim.y, 0);
     this.ghost.visible = intended !== null;
@@ -98,7 +101,8 @@ export class TargetView {
     const value = power ?? 0;
     this.powerBar.visible = value > 0;
     this.powerBar.scale.y = Math.max(value, 0.001);
-    this.powerMaterial.color.lerpColors(WEAK, FULL, value);
+    if (falling) this.powerMaterial.color.lerpColors(FADING, FULL, value);
+    else this.powerMaterial.color.lerpColors(WEAK, FULL, value);
     this.fuse.visible = timeLeft !== null;
     this.fuse.scale.x = Math.max(timeLeft ?? 0, 0.001);
   }
