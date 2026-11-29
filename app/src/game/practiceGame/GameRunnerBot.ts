@@ -17,7 +17,7 @@ import { isGamePosition } from './lineup.js';
 
 const OFF_ON_FLY = 4;
 /** Seconds to spare a runner wants before taking a base the ball could beat them to. */
-const MARGIN = 0.25;
+export const RUN_MARGIN = 0.25;
 const CARRY = 0.85;
 /** Seconds a relay man takes to catch a throw in and send it on. */
 const RELAY_TURN = 0.15;
@@ -110,7 +110,7 @@ export class GameRunnerBot implements RunnerController {
     const kind = play.hit;
     if (this.outsBefore < 2 && (kind === 'fly' || kind === 'line' || kind === 'homeRun') && !play.landed) {
       if (self.base === 0) return { goal: BASE_PATH };
-      this.tagReady ??= BASE_PATH / self.speed + MARGIN < fromLanding(play, next);
+      this.tagReady ??= BASE_PATH / self.speed + RUN_MARGIN < fromLanding(play, next);
       return { goal: this.tagReady ? home : Math.max(self.along, home + OFF_ON_FLY * INFIELD_SCALE) };
     }
     const leader = self.forced || self.base === 0 || this.outsBefore === 2;
@@ -123,7 +123,7 @@ export class GameRunnerBot implements RunnerController {
 
   private safe(play: PlayState, self: RunnerState, n: number): boolean {
     if (n > 4 || !this.clear(play, self, n)) return false;
-    return (n * BASE_PATH - self.along) / self.speed + MARGIN < ballTime(play, n);
+    return (n * BASE_PATH - self.along) / self.speed + RUN_MARGIN < ballTime(play, n);
   }
 
   /** True when no runner ahead is staying on or short of base n. */

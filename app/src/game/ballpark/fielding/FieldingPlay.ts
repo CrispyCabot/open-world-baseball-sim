@@ -439,7 +439,7 @@ export class FieldingPlay {
           continue;
         }
       }
-      if (runner.along >= next * BASE_PATH - 1e-6) {
+      if (!runner.mustReturn && runner.along >= next * BASE_PATH - 1e-6) {
         runner.touched = next;
         runner.forced = false;
         if (next >= 4) {
