@@ -25,7 +25,7 @@ const SHOWROOM_LANE = 1.7;
 const SHOWROOM_COLUMN = 3;
 const SHOWROOM_ROW = 6.4;
 const CAR_HALF_WIDTH = 1.25;
-const KIND_WEIGHTS: [StoreKind, number][] = SHOP_KINDS.map((kind) => [kind, kind === 'jewelry' ? 1.4 : 3]);
+const KIND_WEIGHTS: [StoreKind, number][] = SHOP_KINDS.map((kind) => [kind, kind === 'jewelry' ? 1.4 : kind === 'barber' ? 0.8 : 3]);
 const BUILDING_NAMES = ['Market Arcade', 'Union Galleria', 'Elm Court Shops', 'Harbour Plaza', 'Grand Mercantile', 'Corner Exchange', 'Maple Row Shops', 'The Bullpen Mall', 'Diamond Square', 'Clubhouse Arcade'];
 
 function weightedKind(random: Random): StoreKind {
@@ -73,7 +73,7 @@ function wallSlots(rect: LocalRect, facing: 1 | -1): SlotPlan[] {
 function storeFront(id: string, kind: StoreKind, floor: number, rect: LocalRect, facing: 1 | -1, random: Random): StoreFrontPlan {
   const front = facing > 0 ? rect.s1 : rect.s0;
   const name = kind === 'pizza' ? STORE_KIND_NAMES.pizza : pick(random, STORE_BRANDS[kind]);
-  return { id, kind, name, floor, rect, facing, slots: wallSlots(rect, facing), counter: { s: front - facing * 1.05, v: rect.v0 + 1 } };
+  return { id, kind, name, floor, rect, facing, slots: kind === 'barber' ? [] : wallSlots(rect, facing), counter: { s: front - facing * 1.05, v: rect.v0 + 1 } };
 }
 
 /** Slots on both side walls and the back wall either side of the elevator, for a room that fills the whole floor. */

@@ -6,6 +6,7 @@ import type { InteriorBuilder } from '../buildings/InteriorBuilder.js';
 import { interiorGlow, interiorPaint } from '../buildings/interiorMaterials.js';
 import { letteredSign, type SignAtlas } from '../buildings/SignAtlas.js';
 import type { StoreFrontPlan } from '../buildings/StoreFrontPlan.js';
+import { dressBarber } from './barber.js';
 import { pizzaSign } from './signs.js';
 import { KIND_ACCENTS, TIER_THEMES } from './themes.js';
 
@@ -57,7 +58,8 @@ export function dressStore(builder: InteriorBuilder, store: StoreFrontPlan, tier
     builder.block(trim, s0, s1, y + 0.02, y + 0.14, v0 + PANEL, v0 + PANEL + 0.03, false);
     builder.block(trim, s0, s1, y + 0.02, y + 0.14, v1 - PANEL - 0.03, v1 - PANEL, false);
   }
-  shelves(builder, store, y, theme.shelf);
+  if (store.kind === 'barber') dressBarber(builder, store, y);
+  else shelves(builder, store, y, theme.shelf);
 
   const { s, v } = store.counter;
   const counter = interiorPaint(theme.counter, 0.5, tier >= 3 ? 0.7 : 0.1, theme.glow);

@@ -1,3 +1,4 @@
+export * from './appearance.js';
 export * from './controls.js';
 export * from './economy.js';
 export * from './playerStats.js';

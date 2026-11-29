@@ -1,4 +1,17 @@
-import { DEFAULT_PLAYER_STATS, MAX_STAT, MIN_STAT, SNAPSHOT_VERSION, type PlayerStats, type Snapshot, type Stat } from '@owbs/shared';
+import {
+  DEFAULT_APPEARANCE,
+  DEFAULT_PLAYER_STATS,
+  MAX_STAT,
+  MIN_STAT,
+  SNAPSHOT_VERSION,
+  appearanceSchema,
+  barberPrice,
+  formatMoney,
+  type Appearance,
+  type PlayerStats,
+  type Snapshot,
+  type Stat,
+} from '@owbs/shared';
 import * as THREE from 'three';
 import { Avatar } from './Avatar.js';
 import { Ballpark } from './ballpark/Ballpark.js';
@@ -63,6 +76,7 @@ export class Game {
   private readonly stats = { homeRuns: 0, longestHomeRunFeet: 0 };
   /** The player's Strength, Contact and Speed, shared by reference with everything that reads them. */
   private readonly playerStats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+  private appearance: Appearance = { ...DEFAULT_APPEARANCE };
   private readonly training = new Training(this.playerStats, (stat, value) => this.setStat(stat, value));
   private trainingHud = '';
   private playSeconds = 0;
@@ -208,6 +222,7 @@ export class Game {
       playerStats: { ...this.playerStats },
       stadium: this.stadium.state(),
       stores: this.downtown.state(),
+      appearance: { ...this.appearance },
       playSeconds: this.playSeconds,
     };
   }
@@ -221,6 +236,8 @@ export class Game {
     for (const [stat, value] of Object.entries(snapshot.playerStats) as [Stat, number][]) this.setStat(stat, value);
     this.playSeconds = snapshot.playSeconds;
     this.downtown.restore(snapshot.stores);
+    this.appearance = { ...snapshot.appearance };
+    this.avatar.setAppearance(this.appearance);
     for (const pose of snapshot.vehicles) {
       const vehicle = fleet.byId(pose.id);
       if (!vehicle) continue;
@@ -335,6 +352,31 @@ export class Game {
 
   closeStore() {
     this.downtown.close();
+    this.avatar.setAppearance(this.appearance);
+  }
+
+  /** The player's look as saved, for the barber's editor to start from. */
+  look(): Appearance {
+    return { ...this.appearance };
+  }
+
+  /** Shows a look on the player's figure without paying for it; closing the store puts the saved look back. */
+  previewLook(look: Appearance) {
+    if (this.downtown.barberHeading() === null) return;
+    this.avatar.setAppearance(appearanceSchema.parse(look));
+  }
+
+  /** Pays the barber for everything that differs from the saved look and keeps it. */
+  buyLook(look: Appearance): { note: string; close: boolean } {
+    if (this.downtown.barberHeading() === null) return { note: 'Go to a barbershop for a new look', close: false };
+    const next = appearanceSchema.parse(look);
+    const price = barberPrice(this.appearance, next);
+    if (price <= 0) return { note: 'Nothing has changed yet', close: false };
+    if (!this.economy.spend(price)) return { note: `You need ${formatMoney(price)} for this look`, close: false };
+    this.appearance = next;
+    this.avatar.setAppearance(next);
+    this.ballpark.announce(`New look for ${formatMoney(price)}`);
+    return { note: '', close: true };
   }
 
   /** Every store front, for a map to list. */
@@ -360,6 +402,7 @@ export class Game {
     this.context = this.controlContext();
     this.input.setLeaps(leapsIn(this.context));
     if (this.paused) {
+      this.barberCamera();
       this.renderer.render(this.scene, this.camera);
       this.emitStatus();
       return;
@@ -426,6 +469,20 @@ export class Game {
       this.onTraining(training);
     }
     this.emitStatus();
+  }
+
+  /** At the barber the player turns to the mirrors and the camera looks at their face, leaving the right of the screen for the editor. */
+  private barberCamera() {
+    const heading = this.downtown.barberHeading();
+    if (heading === null) return;
+    this.player.heading = heading;
+    const root = this.avatar.root;
+    root.rotation.y = heading;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const { x, y, z } = root.position;
+    this.camera.position.set(x + fx * 1.7, y + 1.55, z + fz * 1.7);
+    this.camera.lookAt(x + fz * 0.5, y + 1.4, z - fx * 0.5);
   }
 
   private emitStatus() {

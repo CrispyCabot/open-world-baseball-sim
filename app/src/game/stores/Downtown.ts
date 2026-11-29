@@ -64,7 +64,7 @@ const WALK_LIMIT = 8;
 const INCOME_NOTICE = 120;
 const ROLE_PINS = { store: '#4f8a6a', carStore: '#2f6db3', pizza: '#e0574b', mechanic: '#e1a93c', plain: '#9aa3ab' } as const;
 
-type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string };
+type Screen = { kind: 'store'; id: string } | { kind: 'elevator' } | { kind: 'car'; id: string; slot: number } | { kind: 'repair'; id: string } | { kind: 'barber'; id: string };
 
 interface Loaded {
   plan: BuildingPlan;
@@ -198,6 +198,14 @@ export class Downtown {
   /** True while a store's screen is open. */
   get shopping(): boolean {
     return this.screen !== null;
+  }
+
+  /** While the barber's screen is open, the world heading that faces the shop's mirrors; null otherwise. */
+  barberHeading(): number | null {
+    const screen = this.screen;
+    if (screen?.kind !== 'barber') return null;
+    const front = this.fronts.get(screen.id);
+    return front ? front.plan.frame.heading - (front.store.facing * Math.PI) / 2 : null;
   }
 
   indoors(position: THREE.Vector3): boolean {
@@ -430,6 +438,7 @@ export class Downtown {
     if (layout && plan.floors.length > 1 && Math.hypot(s - layout.call.s, v - layout.call.v) < CALL_REACH) return take('E  Take the elevator', () => this.open({ kind: 'elevator' }));
     for (const store of this.storesOn(plan, loaded.floor)) {
       if (Math.hypot(s - store.counter.s, v - store.counter.v) < COUNTER_REACH) {
+        if (store.kind === 'barber') return take(`E  ${store.name}: Get a new look`, () => this.open({ kind: 'barber', id: store.id }));
         const owned = this.ledger.owned.has(store.id);
         const what = store.kind === 'pizza' && !owned ? 'Order, take a delivery job or buy the store' : owned ? 'Run your store' : 'Shop or buy the store';
         return take(`E  ${store.name}: ${what}`, () => this.open({ kind: 'store', id: store.id }));
@@ -480,7 +489,7 @@ export class Downtown {
   view(driving: Vehicle | null): StoreView | null {
     const screen = this.screen;
     if (!screen) return null;
-    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null };
+    const base: StoreView = { title: '', subtitle: '', money: this.economy.money, store: null, items: [], floors: [], car: null, repair: null, job: null, barber: false };
     if (screen.kind === 'elevator') {
       const loaded = this.loaded;
       if (!loaded) return null;
@@ -497,6 +506,7 @@ export class Downtown {
     const front = this.fronts.get(screen.id);
     if (!front) return null;
     const { store } = front;
+    if (screen.kind === 'barber') return { ...base, title: store.name, subtitle: 'Barbershop. Pick a new look and pay for what you change', barber: true };
     if (screen.kind === 'car') {
       const model = CAR_MODELS[this.ledger.itemAt(store.id, screen.slot) ?? -1];
       if (!model) return null;

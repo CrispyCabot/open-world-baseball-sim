@@ -86,6 +86,7 @@ function describeProfile(p: Profile) {
     })),
     cars: (snapshot.stores?.cars ?? []).map((car) => CAR_STATS[car.model].name),
     pizzaJob: { hired: snapshot.stores?.job.hired ?? false, deliveries: snapshot.stores?.job.deliveries ?? 0 },
+    appearance: snapshot.appearance ?? null,
   };
 }
 
@@ -124,7 +125,7 @@ export function createMcpServer(api: ApiCaller): McpServer {
     {
       title: 'Get a save profile',
       description:
-        "Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, home runs, longest home run, play time and batting practice time left.",
+        "Summarises one save profile: money, what it owns, the ballpark level, plots and facilities, the player's Strength, Contact and Speed (1 to 100), the city stores they own with their upgrade level, cars bought from the dealership, the Misters Pizza delivery job, the player's look from the barbershop, home runs, longest home run, play time and batting practice time left.",
       inputSchema: { profileId: profileIdArg },
       annotations: { readOnlyHint: true },
     },

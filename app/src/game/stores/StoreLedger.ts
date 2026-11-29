@@ -13,6 +13,7 @@ import {
   unitCost,
   type OwnedStore,
   type StoreItem,
+  ownable,
 } from '@owbs/shared';
 import { hashString } from '../buildings/hash.js';
 import type { StoreFrontPlan } from '../buildings/StoreFrontPlan.js';
@@ -141,6 +142,7 @@ export class StoreLedger {
     const front = this.fronts.get(id);
     if (!front) return 'No store here';
     if (this.owned.has(id)) return 'You already own this store';
+    if (!ownable(front.kind)) return `${front.name} is not for sale`;
     const price = STORE_ECONOMY[front.kind].price;
     if (!this.economy.spend(price)) return `You need ${formatMoney(price)} to buy ${front.name}`;
     const owned: OwnedStore = { id, kind: front.kind, name: front.name, tier: 0, spent: price, stock: [], items: [], restocks: 0, marketingLeft: 0, restocking: false };

@@ -1,6 +1,6 @@
 import { SignInScreen } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
-import { DEFAULT_CONTROLS, formatMoney, type Controls, type PlayerStats, type Stat } from '@owbs/shared';
+import { DEFAULT_CONTROLS, formatMoney, type Appearance, type Controls, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
@@ -19,6 +19,7 @@ import { ControlsPanel } from './ui/ControlsPanel.js';
 import { HomeBackdrop } from './ui/HomeBackdrop.js';
 import { keyLabel } from './ui/keyLabel.js';
 import { ManagementPanel } from './ui/ManagementPanel.js';
+import { BarberPanel } from './ui/BarberPanel.js';
 import { StorePanel } from './ui/StorePanel.js';
 import type { StoreAction } from './game/stores/StoreAction.js';
 import type { StoreView } from './game/stores/StoreView.js';
@@ -279,6 +280,17 @@ export function App() {
   const storeAct = (action: StoreAction) => {
     if (!game) return;
     const result = game.storeAct(action);
+    if (result.close) {
+      closeStore();
+      return;
+    }
+    setStoreNote(result.note);
+    setStore(game.storeView());
+  };
+
+  const buyLook = (look: Appearance) => {
+    if (!game) return;
+    const result = game.buyLook(look);
     if (result.close) {
       closeStore();
       return;
@@ -733,7 +745,10 @@ export function App() {
       )}
 
       {mode === 'managing' && manage && <ManagementPanel view={manage} note={manageNote} onAction={manageAct} onClose={closeManage} />}
-      {mode === 'store' && store && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
+      {mode === 'store' && store && game && store.barber && (
+        <BarberPanel title={store.title} money={store.money} saved={game.look()} note={storeNote} onPreview={(look) => game.previewLook(look)} onBuy={buyLook} onClose={closeStore} />
+      )}
+      {mode === 'store' && store && !store.barber && <StorePanel view={store} note={storeNote} onAction={storeAct} onClose={closeStore} />}
 
       {signingIn && account.available && !signedIn && (
         <div className="game__panel game__panel--top">

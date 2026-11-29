@@ -17,4 +17,5 @@ export const KIND_ACCENTS: Record<StoreKind, string> = {
   car: '#c8423a',
   pizza: '#c8302a',
   mechanic: '#e1a93c',
+  barber: '#c8102e',
 };

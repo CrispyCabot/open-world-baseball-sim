@@ -1,4 +1,4 @@
-/** What the store screen shows: a store to buy or run, its wall, an elevator, a car on sale, a repair or the pizza job. */
+/** What the store screen shows: a store to buy or run, its wall, an elevator, a car on sale, a repair, the pizza job or the barber. */
 export interface StoreView {
   title: string;
   subtitle: string;
@@ -29,4 +29,6 @@ export interface StoreView {
   car: { name: string; blurb: string; price: number; topSpeed: number; acceleration: number; steering: number; mass: number; toughness: number; boost: boolean; paint: string } | null;
   repair: { name: string; health: number; price: number; reason: string } | null;
   job: { hired: boolean; deliveries: number; active: boolean; payout: number; ownerBonus: number; owned: boolean } | null;
+  /** True for a barbershop, whose screen is the appearance editor. */
+  barber: boolean;
 }

@@ -1,11 +1,18 @@
 import type { CarStats } from './CarStats.js';
 import type { StoreItem } from './StoreItem.js';
 
-export const STORE_KINDS = ['glove', 'bat', 'grocery', 'jewelry', 'car', 'pizza', 'mechanic'] as const;
+export const STORE_KINDS = ['glove', 'bat', 'grocery', 'jewelry', 'car', 'pizza', 'mechanic', 'barber'] as const;
 export type StoreKind = (typeof STORE_KINDS)[number];
 
 /** The kinds that fill ordinary store fronts; the dealership, Misters Pizza and the mechanic are placed on their own. */
-export const SHOP_KINDS = ['glove', 'bat', 'grocery', 'jewelry'] as const satisfies readonly StoreKind[];
+export const SHOP_KINDS = ['glove', 'bat', 'grocery', 'jewelry', 'barber'] as const satisfies readonly StoreKind[];
+
+/** Kinds that cannot be bought: they only sell a service. */
+export const UNOWNABLE_KINDS: readonly StoreKind[] = ['barber'];
+
+export function ownable(kind: StoreKind): boolean {
+  return !UNOWNABLE_KINDS.includes(kind);
+}
 
 export const STORE_KIND_NAMES: Record<StoreKind, string> = {
   glove: 'Glove store',
@@ -15,6 +22,7 @@ export const STORE_KIND_NAMES: Record<StoreKind, string> = {
   car: 'Car dealership',
   pizza: 'Misters Pizza',
   mechanic: 'Mechanic',
+  barber: 'Barbershop',
 };
 
 export const STORE_TIER_COUNT = 4;
@@ -27,6 +35,7 @@ export const STORE_TIER_NAMES: Record<StoreKind, readonly [string, string, strin
   car: ['Used lot', 'Dealership', 'Luxury showroom', 'Supercar gallery'],
   pizza: ['Slice counter', 'Pizzeria', 'Wood-fired kitchen', 'Mister’s Flagship'],
   mechanic: ['Back-alley garage', 'Repair shop', 'Service centre', 'Race workshop'],
+  barber: ['Barbershop', 'Barbershop', 'Barbershop', 'Barbershop'],
 };
 
 export const STORE_BRANDS: Record<StoreKind, readonly string[]> = {
@@ -37,6 +46,7 @@ export const STORE_BRANDS: Record<StoreKind, readonly string[]> = {
   car: ['Downtown Motors'],
   pizza: ['Misters Pizza'],
   mechanic: ['Grease Monkey Garage', 'Pit Stop Repairs', 'Wrench & Ratchet', 'Fender Bender Fixes'],
+  barber: ['Fade Street Barbers', 'The Clean Cut', 'Bullpen Barbers', 'Sharp Corner', 'Clippers & Co'],
 };
 
 export const CAR_MODELS = ['zipHatch', 'familyWagon', 'boxVan', 'rallyCoupe', 'muscle', 'roadster', 'stretchLimo', 'monsterPickup', 'rocketGt'] as const;
@@ -120,4 +130,5 @@ export const STORE_ITEMS: Record<StoreKind, readonly StoreItem[]> = {
     ['alloyRim', 'Alloy rim', 320],
     ['turboKit', 'Turbo kit', 1_400],
   ]),
+  barber: [],
 };

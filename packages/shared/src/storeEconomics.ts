@@ -9,6 +9,7 @@ export const STORE_ECONOMY: Record<StoreKind, StoreEconomy> = {
   glove: { price: 45_000, slotUnits: 4, saleSeconds: 40, wholesale: 0.5 },
   jewelry: { price: 240_000, slotUnits: 1, saleSeconds: 140, wholesale: 0.55 },
   car: { price: 550_000, slotUnits: 1, saleSeconds: 720, wholesale: 0.82 },
+  barber: { price: 0, slotUnits: 0, saleSeconds: 60, wholesale: 0 },
 };
 
 /** Share of the store's price that each tier costs to reach from the one below it; tier 0 comes with the store. */
