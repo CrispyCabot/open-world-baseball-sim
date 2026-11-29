@@ -79,7 +79,9 @@ breaks ties). Season games are seven innings with extra innings, each booked
 on your schedule for a time of day; once it comes up, walk onto the field to
 play it at the position of your choice, with the same Play entire game switch
 as the practice game, or simulate it, and a game left unplayed too long is
-simulated for you. Wins and championships pay prizes, bot teams
+simulated for you. Wins and championships pay prizes ($40,000 a win at the
+Sandlot up to $400,000 in the Space Leagues, a fifth of that if simulated or
+left early), bot teams
 get stronger with every tier up to the Space Leagues championship, and in
 Standard each tier's championship must be won before the ballpark can be
 upgraded (Sandbox buys tiers freely).

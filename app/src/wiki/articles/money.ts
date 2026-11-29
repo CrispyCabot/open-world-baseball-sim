@@ -1,5 +1,6 @@
 import {
   BALLPARK_PRICE,
+  CHAMPIONSHIP_PRIZES,
   CONCESSION_LEVELS,
   FACILITY_PRICES,
   GAME_MODES,
@@ -9,6 +10,8 @@ import {
   PRACTICE_MINUTES,
   PRACTICE_PRICE,
   SCOUT_PAY,
+  SEASON_WIN_PRIZES,
+  SIMULATED_PRIZE_SHARE,
   SKETCHY_SHOP,
   SPECIAL_CAR_PRICES,
   STORE_ECONOMY,
@@ -56,6 +59,7 @@ export function moneyArticle(): WikiArticle {
             `A store manager restocks for you from the store's cash and keeps ${percent(STORE_MANAGER.cut)} of what each sale makes over wholesale, so a managed store earns less than one you run yourself.`,
             `Delivering pizzas for Misters Pizza: no money needed to start, paid per delivery (more if you get there quickly).`,
             `Scouted games: a scout watching your practice or training may book you to play one game for their team, paying ${formatMoney(SCOUT_PAY[0] ?? 0)} at level 1 up to ${formatMoney(SCOUT_PAY[SCOUT_PAY.length - 1] ?? 0)} at level ${SCOUT_PAY.length}, more on good form, once the game is played to the end (see Scouts and your schedule).`,
+            `Season games at your own ballpark: each win pays ${formatMoney(SEASON_WIN_PRIZES.sandlot)} at the Sandlot up to ${formatMoney(SEASON_WIN_PRIZES.spaceLeagues)} in the Space Leagues, and a championship ${formatMoney(CHAMPIONSHIP_PRIZES.sandlot)} up to ${formatMoney(CHAMPIONSHIP_PRIZES.spaceLeagues)} more. A game simulated, missed or left early pays ${percent(SIMULATED_PRIZE_SHARE)} of that (see Seasons and championships).`,
             'Concession stands in the Major and Space Leagues parks: they come with the park, sell to the crowd at season, playoff and scouted games only, more for a team with momentum, and hold their takings until you take them at any counter.',
             'Selling a store back refunds everything you spent on it, plus the cash it holds.',
             `Crime: the Sketchy Shop pays ${percent(SKETCHY_SHOP.itemShare)} of the shelf price for shoplifted items and ${percent(SKETCHY_SHOP.carShare)} of a stolen car's value, but the police come for you.`,
