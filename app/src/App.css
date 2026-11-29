@@ -2159,3 +2159,62 @@ body {
     gap: 10px;
   }
 }
+
+.game__wanted {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: var(--cw-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.game__wanted-stars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.game__star {
+  width: 16px;
+  height: 16px;
+  fill: rgb(236 235 230 / 0.25);
+}
+
+.game__star--lit {
+  fill: #f2c14e;
+}
+
+.game__wanted--spotted .game__star--lit,
+.game__wanted--tased .game__star--lit {
+  animation: wanted-flash 0.6s steps(2, jump-none) infinite;
+}
+
+.game__wanted--lost .game__wanted-label {
+  color: #8fe3a5;
+}
+
+@keyframes wanted-flash {
+  from {
+    fill: #f2c14e;
+  }
+  to {
+    fill: #e0574b;
+  }
+}
+
+.game__crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}

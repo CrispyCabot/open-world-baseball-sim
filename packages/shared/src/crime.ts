@@ -6,8 +6,8 @@ const finite = z.number().finite();
 /** Heat is the dollar value of everything stolen plus every shot that hit the police; it only clears at the phone or in jail. */
 export const WANTED_LEVELS = 5;
 
-/** The heat each wanted level starts at, from one star up. */
-export const WANTED_THRESHOLDS = [1, 5_000, 20_000, 60_000, 150_000] as const;
+/** The heat each wanted level starts at, from one star up: any theft is one star, a street car two, jewelry or a showroom car three or more. */
+export const WANTED_THRESHOLDS = [1, 2_500, 15_000, 50_000, 150_000] as const;
 
 /** Officers out on the street at each wanted level, from no stars up; each drives a police car of their own. */
 export const OFFICERS_BY_LEVEL = [0, 1, 2, 3, 4, 6] as const;
