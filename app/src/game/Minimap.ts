@@ -5,6 +5,7 @@ import { BASE_PATH, HOME, INFIELD_SCALE, MOUND, fenceLine, sideWall } from './ba
 import { BALLPARK_LOT, BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, PARK_BLOCK, PLAZA_BLOCK, blockCenter, inBallparkBlocks } from './layout.js';
 import type { CityLayout } from './CityLayout.js';
 import type { RouteProgress } from './navigation/RouteProgress.js';
+import type { TowMarker } from './streets/TowMarker.js';
 import type { Vehicle } from './vehicles/Vehicle.js';
 import { drawPin, traceRoute } from './worldmap/marks.js';
 
@@ -105,6 +106,8 @@ export class Minimap {
   pins: readonly { x: number; z: number; color: string }[] = [];
   /** Officers on foot, drawn as flashing dots; police cars flash the same way. */
   officers: readonly { x: number; z: number }[] = [];
+  /** Tow trucks, drawn as amber beacons; working ones out of range sit on the rim. */
+  tows: readonly TowMarker[] = [];
   /** Where the police are searching for a player they have lost sight of, drawn as a red circle. */
   search: SearchArea | null = null;
 
@@ -132,6 +135,24 @@ export class Minimap {
       ctx.fillStyle = pin.color;
       ctx.beginPath();
       ctx.arc(pin.x - x, pin.z - z, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  private drawTows(ctx: CanvasRenderingContext2D, x: number, z: number, scale: number, edge: number) {
+    const lit = Math.floor(performance.now() / 400) % 2 === 0;
+    ctx.strokeStyle = '#151614';
+    ctx.lineWidth = Math.max(0.6, 1.2 / scale);
+    for (const tow of this.tows) {
+      const dx = tow.x - x;
+      const dz = tow.z - z;
+      const reach = Math.hypot(dx, dz);
+      if (reach > edge && !(tow.working && tow.running)) continue;
+      const pull = reach > edge ? edge / reach : 1;
+      ctx.fillStyle = !tow.running ? '#6b6256' : lit ? '#ffae1a' : '#b8720f';
+      ctx.beginPath();
+      ctx.arc(dx * pull, dz * pull, Math.max(pull < 1 ? 1.8 : 2.6, (pull < 1 ? 3.4 : 5) / scale), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -202,6 +223,8 @@ export class Minimap {
         ctx.restore();
       }
     }
+
+    this.drawTows(ctx, x, z, scale, (range * (radius - size * 0.15)) / radius);
 
     ctx.fillStyle = siren;
     ctx.strokeStyle = '#151614';
