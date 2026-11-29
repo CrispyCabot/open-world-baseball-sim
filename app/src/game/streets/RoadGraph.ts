@@ -28,7 +28,7 @@ export class RoadGraph {
   private readonly blocked: Area[];
 
   constructor() {
-    this.blocked = [BALLPARK_LOT, ...Object.values(TIER_EXPANSIONS).map((grown) => grown.area)];
+    this.blocked = [BALLPARK_LOT, ...Object.values(TIER_EXPANSIONS).flatMap((grown) => grown.areas)];
     for (const a of ROAD_INDICES) for (const b of ROAD_INDICES) this.nodes.set(`${a},${b}`, { a, b, x: roadCenter(a), z: roadCenter(b) });
   }
 
