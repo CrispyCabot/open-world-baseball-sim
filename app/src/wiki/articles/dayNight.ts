@@ -45,6 +45,6 @@ export function dayNightArticle({ controls, touch, mode }: WikiContext): WikiArt
         ],
       },
     ],
-    related: ['game-modes', 'management', 'city'],
+    related: ['game-modes', 'management', 'city', 'homes'],
   };
 }

@@ -11,6 +11,7 @@ import { dealershipArticle } from './dealership.js';
 import { drivingArticle } from './driving.js';
 import { fieldingArticle } from './fielding.js';
 import { gameModesArticle } from './gameModes.js';
+import { homesArticle } from './homes.js';
 import { managementArticle } from './management.js';
 import { mapArticle } from './map.js';
 import { mechanicArticle } from './mechanic.js';
@@ -32,6 +33,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   savingArticle,
   cityArticle,
   mapArticle,
+  homesArticle,
   drivingArticle,
   crashesArticle,
   dayNightArticle,

@@ -129,7 +129,7 @@ that, the screen dims with "Click to resume" and a click anywhere picks it back 
 
 The pause menu's Wiki tab explains every mechanic: controls (with your own key
 bindings), game modes, money, saving, the city and its map, driving and
-crashes, day and night, stores and owning them, the dealership, the mechanic,
+crashes, day and night, homes, stores and owning them, the dealership, the mechanic,
 pizza delivery, the barbershop, the ballpark and every practice, and stats and
 training. Search it, or pick a topic from the list (a picker on phones). Its
 articles live in `app/src/wiki/articles/` and read their numbers from the

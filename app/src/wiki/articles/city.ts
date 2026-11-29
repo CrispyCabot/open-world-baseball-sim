@@ -37,6 +37,6 @@ export function cityArticle(): WikiArticle {
         ],
       },
     ],
-    related: ['map', 'driving', 'stores'],
+    related: ['map', 'driving', 'stores', 'homes'],
   };
 }

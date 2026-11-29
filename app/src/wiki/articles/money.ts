@@ -68,7 +68,7 @@ export function moneyArticle(): WikiArticle {
               ...stores.map((kind) => [STORE_KIND_NAMES[kind], formatMoney(STORE_ECONOMY[kind].price)]),
             ],
           ),
-          text('Other costs: dealership cars, wall items, restocks, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
+          text('Other costs: homes and their upgrades, dealership cars, wall items, restocks, marketing, repairs, car customization, barbershop changes and city gym and batting cage sessions. Each has its own article.'),
         ],
       },
       {
