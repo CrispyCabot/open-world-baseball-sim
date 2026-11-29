@@ -3,7 +3,7 @@ export const POLICE = {
   /** Metres an officer can see the player across, with nothing in the way. */
   sight: 60,
   /** Seconds out of every officer's sight before the police lose track of the player. */
-  loseAfter: 8,
+  loseAfter: 30,
   /** Seconds a witness's tip keeps the police on the player after a crime, seen or not. */
   tipSeconds: 15,
   /** Seen this many seconds before going into a home, the police watch that home. */
