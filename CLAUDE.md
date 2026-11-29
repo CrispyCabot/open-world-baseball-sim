@@ -16,7 +16,8 @@ and `noUncheckedIndexedAccess`, zod v4.
 - `packages/shared` (`@owbs/shared`): the contract between app and api.
   `controls.ts` (`controlsSchema`, `DEFAULT_CONTROLS`), `snapshot.ts`
   (`snapshotSchema`, the full saved game state), `profiles.ts` (profile
-  request and record schemas, `MAX_PROFILES`) and `economy.ts` (prices). The
+  request and record schemas, `MAX_PROFILES`), `economy.ts` (prices) and
+  `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -33,11 +34,15 @@ checks `infrastructure` and `app` on their own.
 
 Plain Three.js driven from `App.tsx`, which mounts a `Game` per `Session`
 (a new `key` builds a fresh world, from a saved `Snapshot` when there is one)
-and runs three modes: `home` (Play or Continue, New game, load a profile, and
+and runs three modes: `home` (Play or Continue, New game, both of which open
+the game mode picker for a fresh game, load a profile, and
 All profiles, which opens the profiles list on Home itself), `playing`
 (pointer locked, or touch), and `paused` (tabs Paused with Resume,
 Save, Home and, when signed in, Sign out, which autosaves first; Profiles;
-Controls; Stats, a slider per player stat for testing). `ProfilesClient` logs every failed API call to the console with
+Controls; Stats, every player stat as a read-only bar with its note; and, only
+when the mode's `sandboxSettings`, Sandbox, `ui/SandboxPanel.tsx`, one
+`menu__section` per setting, the first being a slider per stat). Add a
+Sandbox-only setting as another section there. The Paused tab names the mode. `ProfilesClient` logs every failed API call to the console with
 its method, path, status and error body. `Game.setPaused` stops the simulation and
 `Input.setEnabled` stops input while a menu is open. It also shows the money
 and practice clock chips, a vehicle health chip while driving (a bar that goes
@@ -136,10 +141,12 @@ nothing while `Input.capture` waits for a key to bind (Esc cancels that).
 - `ui/ControlsPanel.tsx` rebinds up to three keys per `Action` through
   `Input.capture`; mouse sensitivity and invert Y are there too. Controls are
   saved with the profile. Mouse, click, wheel, digits and Esc stay fixed.
-- `game/Economy.ts`: money, owned properties and paid practice time, using
+- `game/Economy.ts`: money, owned properties, bought special cars, paid
+  practice time and the game mode (`mode`, `rules`, `begin`), using
   the prices in `packages/shared/src/economy.ts`. `ECONOMY.md` is the price
   table and must change with them.
-- `Game.snapshot()` and the private `restore()` cover money, ownership,
+- `Game.snapshot()` and the private `restore()` cover the game mode, money,
+  ownership, bought special cars,
   practice time, player, camera, vehicle in use, every live fleet vehicle's
   pose, damage, wreck flag and first 12 dents (by `Fleet` creation-order id),
   the bat, the difficulty of each practice (`difficulty` for batting,
@@ -901,6 +908,41 @@ through the fielding controllers, so either can later be a bot or the player.
   (staff, contracts and the like) go inside it; the prompt shown while
   standing in `officeRoom.floor` is where to hook them in.
 
+## Game modes (`packages/shared/src/gameModes.ts`)
+
+Every game is Sandbox or Standard, picked on Home when a fresh game starts
+(Play before any game, or New game) and fixed for that game and its save.
+Features read the mode's rules, never the mode string: `gameModeRules(mode)`
+returns a `GameModeRules` (`name`, `blurb` for the picker, `startingMoney`,
+`canEditStats`, `specialCarsUnlocked`, `sandboxSettings` for the pause menu's
+Sandbox tab). A new rule goes on that interface.
+
+- Sandbox: `SANDBOX_STARTING_MONEY` ($10,000,000), the Sandbox tab (stats set
+  from sliders there), special cars drivable from the start. Standard:
+  `STANDARD_STARTING_MONEY` ($15,000), stats only from training, special cars
+  bought first.
+- `Snapshot.mode` defaults to `DEFAULT_GAME_MODE` (`sandbox`), so saves from
+  before modes load as Sandbox, and `ProfileSummary.mode` defaults the same
+  way for profile items without the attribute. `Session.mode` is the mode
+  picked for a fresh game (`GameOptions.mode`); `Game` calls
+  `Economy.begin(snapshot?.mode ?? mode)` before restoring, so a save keeps
+  its own mode and new games get the mode's starting money.
+- Special cars (`SPECIAL_CARS` and `SPECIAL_CAR_PRICES` in `economy.ts`, each
+  a fleet `VehicleKind`; today only `superCar` at $400,000) are drivable when
+  `Economy.hasCar` (the mode unlocks them, or `Economy.cars` holds it, saved as
+  `Snapshot.specialCars`). `Game.lockedCar` turns the drive prompt into "Buy
+  the super car for $400,000" (or its price when the money is short) and Use
+  buys it through `Economy.buyCar`. A car store selling special cars should
+  call `buyCar` and offer them free where `rules.specialCarsUnlocked`.
+- New game never overwrites a profile: it detaches from the one in use. Save
+  over is offered only on profiles of the same mode (the Profiles tab says
+  which mode each holds), and the API refuses a save whose mode differs
+  (`409 mode_locked`): `saveProfile` conditions on `mode`, and a profile with
+  no `mode` attribute takes only Sandbox saves, writing the attribute. Saves
+  are otherwise client-trusted (money and stats come from the client), so the
+  lock guards against flipping a save by accident, not against a modified
+  client.
+
 ## Player stats and training (`app/src/game/stats/`, `app/src/game/training/`)
 
 - `packages/shared/src/playerStats.ts` holds `STATS` (strength, contact,
@@ -922,6 +964,8 @@ through the fielding controllers, so either can later be a bot or the player.
 - `stats/notes.ts` `statNote` says what a value means for the Stats tab: the
   max carry (worked out with `batContact` and `flyBall`, cached per value),
   pitch and throw speeds, bat size and sprint speed.
+- `Game.editStat` is the Sandbox tab's way in and refuses unless the mode's
+  `canEditStats`; training and restore call `setStat` directly.
 - `Game.setStat` clamps, rounds to 0.1 and pushes the stats to the player
   (`speed`) and `Ballpark.setPlayerStats` (bat size and strength in
   batting practice, the player's fielder in fielding practice).
@@ -997,7 +1041,8 @@ rest of the frame. `update()` then runs damage states and effects.
 connector's client. The OAuth and `/.well-known` routes are public, and
 `/mcp` checks the token itself (see Claude connector below). Errors are `{ error: { code, message } }`:
 `unauthorized` (401), `validation_error` and `invalid_json` (400),
-`not_found` (404), `too_many_profiles` (409), `internal_error` (500). Bodies
+`not_found` (404), `too_many_profiles` (409), `mode_locked` (409, a save whose
+game mode differs from the profile's), `internal_error` (500). Bodies
 are parsed with the shared zod schemas.
 
 | Route | Body | Response |
@@ -1006,7 +1051,7 @@ are parsed with the shared zod schemas.
 | `GET /profiles` | | `{ profiles: ProfileSummary[] }`, newest `updatedAt` first |
 | `POST /profiles` | `CreateProfileRequest` | `201` with `Profile`; `409 too_many_profiles` at `MAX_PROFILES` |
 | `GET /profiles/:id` | | `Profile` |
-| `PUT /profiles/:id/save` | `SaveProfileRequest` | `ProfileSummary` |
+| `PUT /profiles/:id/save` | `SaveProfileRequest` | `ProfileSummary`; `409 mode_locked` when the snapshot's mode is not the profile's |
 | `PATCH /profiles/:id` | `UpdateProfileRequest` | `ProfileSummary` |
 | `DELETE /profiles/:id` | | `204` |
 
@@ -1041,8 +1086,8 @@ same auth, validation and DynamoDB code as the game.
 
 | Tool | Route | Notes |
 |---|---|---|
-| `list_profiles` | `GET /profiles` | id, name, money, play time, autosave, updated |
-| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities and player stats |
+| `list_profiles` | `GET /profiles` | id, name, game mode, money, play time, autosave, updated |
+| `get_profile` | `GET /profiles/:id` | adds owned and not-owned properties, special cars bought, home runs, longest home run (ft), practice seconds left, batting, ground ball, fly ball and pitching difficulty, throw mode, ballpark level, plots, facilities and player stats |
 | `rename_profile` | `PATCH /profiles/:id` | `{ name }` |
 | `set_autosave` | `PATCH /profiles/:id` | `{ autosave }` |
 | `delete_profile` | `DELETE /profiles/:id` | `destructiveHint` |
@@ -1100,8 +1145,8 @@ removal policy RETAIN.
 |---|---|---|
 | `USER#<sub>` | `PROFILE#<id>` | one save profile |
 
-A profile item holds `id`, `name`, `autosave`, `money`, `playSeconds`,
-`createdAt`, `updatedAt`, `controls` and `snapshot`. `money` and
+A profile item holds `id`, `name`, `autosave`, `mode`, `money`, `playSeconds`,
+`createdAt`, `updatedAt`, `controls` and `snapshot`. `mode`, `money` and
 `playSeconds` are copied from the snapshot on every create and save, so
 `GET /profiles` is one Query that projects only the summary attributes. The
 `MAX_PROFILES` check counts the partition with `Select: COUNT`.

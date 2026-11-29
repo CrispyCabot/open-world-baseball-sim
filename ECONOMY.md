@@ -4,7 +4,9 @@ Prices live in `packages/shared/src/economy.ts`. Update this table whenever they
 
 | Item | Cost | What you get |
 | --- | --- | --- |
-| Starting money | $5,000,000 | What every new game begins with |
+| Starting money, Sandbox | $10,000,000 | What a new Sandbox game begins with |
+| Starting money, Standard | $15,000 | What a new Standard game begins with |
+| Super car | $400,000 in Standard, free in Sandbox | Bought at the car itself (parked east of the ballpark entrance) with Use, then drivable for good |
 | Practice time | $50 | 10 more minutes, bought at the board with Purchase practice time, usable by any practice; purchases stack |
 | Buy the ballpark | $250,000 | You own the field and every practice is free from then on |
 
@@ -41,8 +43,12 @@ bought on foot at their signs and must be owned before the tier that needs them.
 | Executive offices | $15,000 | An office building past the right-centre fence with a room you can walk into, Minor Leagues and up |
 
 Every facility is bought once and restyles itself to match each new tier.
-Everything above adds up to $790,000, well inside the $4,750,000 left after
-buying the ballpark, so every feature can be bought to test it. There is no income yet.
+Everything above adds up to $790,000. With the ballpark that is $1,040,000,
+so Sandbox's $10,000,000 buys every feature with plenty left over for whatever
+is added later. Standard's $15,000 covers practice time but not the ballpark,
+so the rest has to be earned (and stats raised by training, which needs the
+ballpark's weight room and batting cages). The rules for each mode live in
+`gameModeRules` in `packages/shared/src/gameModes.ts`. There is no income yet.
 
 Practice time is one clock shared by batting, ground ball and fly ball
 practice: buy it once at the board, then start or switch practices until it

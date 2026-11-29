@@ -1,0 +1,13 @@
+/** What a game mode allows; features read these rather than checking the mode itself. */
+export interface GameModeRules {
+  name: string;
+  /** One line for the mode picker. */
+  blurb: string;
+  startingMoney: number;
+  /** Stats can be set straight from the pause menu, not only raised by training. */
+  canEditStats: boolean;
+  /** Special cars such as the super car can be driven from the start, without buying them. */
+  specialCarsUnlocked: boolean;
+  /** The pause menu shows a Sandbox tab of settings that bend the game, such as the stat editor. */
+  sandboxSettings: boolean;
+}
