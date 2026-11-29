@@ -1,4 +1,5 @@
-import { BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, CORE_BLOCKS, OUTER_RINGS, ROAD_WIDTH } from '../../game/layout.js';
+import { GARAGE_COUNT, GARAGE_DECKS, GARAGE_SIZE, KICKER, LEVEL, MAX_GARAGE_CARS } from '../../game/garages/layout.js';
+import { BLOCK_INDICES, BLOCK_SIZE, CITY_HALF, CORE_BLOCKS, CURB_HEIGHT, OUTER_RINGS, ROAD_WIDTH } from '../../game/layout.js';
 import { TOW_TUNING } from '../../game/streets/towTuning.js';
 import { TRAFFIC_CARS } from '../../game/Traffic.js';
 import { TRAFFIC } from '../../game/traffic/tuning.js';
@@ -15,7 +16,7 @@ export function cityArticle(): WikiArticle {
     title: 'The city',
     group: 'City',
     summary: 'How the city is laid out, its traffic and the buildings you can walk into.',
-    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn', 'random', 'seed', 'map', 'tow truck', 'tow', 'wreck'],
+    keywords: ['streets', 'roads', 'blocks', 'traffic', 'park', 'plaza', 'buildings', 'world', 'spawn', 'random', 'seed', 'map', 'tow truck', 'tow', 'wreck', 'parking garage', 'garage', 'ramp', 'roof', 'jump', 'stunt'],
     sections: [
       {
         title: 'Layout',
@@ -53,6 +54,19 @@ export function cityArticle(): WikiArticle {
             `Tow trucks leave alone anything moving, burning or on fire, anything in your garage or inside a building such as the mechanic's bay, the car you are in, the super car, and vehicles longer than ${tow.maxTowedLength} m, such as buses and semis with trailers. Your own cars are only towed once they are wrecks; the mechanic can buy them back.`,
             'Tow trucks show on the minimap as flashing amber dots, and working ones out of range sit on its rim. The city map marks every one, with what it is doing.',
             'A tow truck can be stolen like any car in traffic while its bed is empty.',
+          ),
+        ],
+      },
+      {
+        title: 'Parking garages',
+        blocks: [
+          text(`Every city has ${GARAGE_COUNT[0]} to ${GARAGE_COUNT[1]} parking garages on the outer blocks, each a ${GARAGE_SIZE} m square of open concrete decks: ${GARAGE_DECKS[0]} to ${GARAGE_DECKS[1]} parking levels ${LEVEL} m apart and an open roof on top, between ${GARAGE_DECKS[0] * LEVEL + CURB_HEIGHT} and ${GARAGE_DECKS[1] * LEVEL + CURB_HEIGHT} m up. A blue P sign hangs over the driveway, and the decks and roof lamps light up at night.`),
+          list(
+            'One ramp lane on the right-hand side climbs a level at a time. At the top of each ramp you go round the deck, along the back, down the left-hand aisle and across the front, to the foot of the next ramp, so every level is a lap, on foot or in a car.',
+            `The roof has a jump in its front-left corner, a ${KICKER.length} m kicker rising ${KICKER.rise} m to a lip in a gap in the parapet. Hit it fast and you fly off the building; a hard landing dents and damages the car like any crash, and a fast one can wreck it.`,
+            `Up to ${MAX_GARAGE_CARS} cars, usually a few fewer, stand nose in across the bays of each garage. Driving one off is stealing it, like a car parked at the curb (see Crime and the police).`,
+            'Police cars follow you up and down the ramps, slowing to a crawl inside, and officers on foot take the ramps too.',
+            'Garages show on the minimap and the city map as gray squares with their ramp and bays drawn in, and both pin each driveway in blue.',
           ),
         ],
       },

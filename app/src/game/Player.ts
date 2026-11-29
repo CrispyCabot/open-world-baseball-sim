@@ -29,6 +29,8 @@ export class Player {
   crouching = false;
   /** The Speed stat: scales walking, sprinting and crouching, and how far a dive carries. */
   speed = DEFAULT_STAT;
+  /** Sloped ground that is not a box, such as a garage ramp: its height under a point, up to limit, or -Infinity. */
+  surface: ((x: number, z: number, limit: number) => number) | null = null;
   /** The shared on-foot jump and dive, timed on `clock`. */
   readonly leaps: LeapState = newLeaps();
   private clock = 0;
@@ -195,7 +197,20 @@ export class Player {
     }
   }
 
+  /** Stands on a slope under the feet, stepping up onto it or, when walking down it, staying on it. */
+  private onSlope(grounded: boolean) {
+    const { position } = this;
+    const floor = this.surface?.(position.x, position.z, position.y + STEP_HEIGHT) ?? -Infinity;
+    if (floor === -Infinity || (this.onGround && floor <= position.y)) return;
+    if (floor < position.y - (grounded ? STEP_HEIGHT : 0)) return;
+    position.y = floor;
+    this.velocity.y = 0;
+    this.onGround = true;
+    this.ground = null;
+  }
+
   private moveVertical(distance: number, colliders: readonly THREE.Box3[]) {
+    const grounded = this.onGround;
     this.position.y += distance;
     this.onGround = false;
     this.ground = null;
@@ -211,6 +226,7 @@ export class Player {
       }
       this.velocity.y = 0;
     }
+    if (this.surface && distance <= 0) this.onSlope(grounded);
     if (this.position.y <= 0) {
       this.position.y = 0;
       this.velocity.y = 0;

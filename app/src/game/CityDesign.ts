@@ -1,3 +1,5 @@
+import type { GarageSite } from './garages/GarageSite.js';
+
 /** How one game's city is laid out, all drawn from its seed. The classic design is the city every save had before seeds. */
 export interface CityDesign {
   /** The seed saved with the game, or null for the classic city. */
@@ -13,4 +15,6 @@ export interface CityDesign {
   bigLots: readonly { i: number; j: number; widths: number; depths: number }[];
   dealershipBlock: { i: number; j: number };
   mechanicBlock: { i: number; j: number };
+  /** Outer-ring blocks that are parking garages instead of buildings. */
+  garages: readonly GarageSite[];
 }

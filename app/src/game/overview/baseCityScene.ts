@@ -15,7 +15,7 @@ export function baseCityScene(): OverviewScene {
   const city = new City(design);
   city.setDarkness(0);
   const root = new THREE.Group();
-  root.add(city.group, new Ballpark(new Economy()).group, new Fleet(design.fleetSeed).group);
+  root.add(city.group, new Ballpark(new Economy()).group, new Fleet(design.fleetSeed, city.garages.bays).group);
   const top = new THREE.Box3().setFromObject(root).max.y;
   return { root, bounds: new THREE.Box3(new THREE.Vector3(-EDGE, 0, -EDGE), new THREE.Vector3(EDGE, top, EDGE)) };
 }

@@ -861,7 +861,8 @@ moving cars near you.
     the world now, for collisions, getting in, homes and the mechanic bay),
     `live` (woken or adopted models) and `extras` (traffic that pulled over and
     parked: live, in `all`, no id, never saved; `saved()` is `live` without
-    them). `seeded` is the city's own count, the ids that are the same in
+    them and without `staged`, the parking garage cars). `nearest(x, z, y)`
+    skips vehicles more than 2 m above or below. `seeded` is the city's own count, the ids that are the same in
     every game. `ofKind` finds a seeded vehicle by kind even when retired (the
     super car). `adopt` appends a bought or restored car; `keep` gives an
     extra or a stolen loose car an id when the player claims it. `retire`
@@ -2428,6 +2429,70 @@ building, store id, home, tree, lamp and parked car exactly where it was.
 - `Downtown.clearDriveways` (after `placeSpecialCars`, so after saved poses)
   takes the parked cars out of the 9 m in front of drive-in doors; the classic
   city has none there.
+
+## Parking garages (`app/src/game/garages/`)
+
+Each city has 2 to 4 (`GARAGE_COUNT`) open-sided concrete garages, 3 to 5
+parking decks (`GARAGE_DECKS`, `LEVEL` 3 m apart) plus an open roof.
+- Sites: `garageSites(random)` (`sites.ts`) picks `GarageSite`s (`i`, `j`,
+  `side`, `decks`) from outer-ring blocks that touch neither the ballpark lot,
+  a plot nor a tier expansion, at least 2 blocks apart (3 when there is room).
+  `bestSide` picks the entrance face whose driveway road point is not blocked
+  and whose roof jump points into the city. `CityDesign.garages` holds them:
+  seeded cities draw them with the design's last draw; the classic city uses
+  `CLASSIC_GARAGE_SEED`, so classic saves gain the same garages too. Core
+  blocks are never used, because the registry's roles (dealership, mechanic,
+  pizza, landmarks) come from core buildings; outer blocks only lose plain
+  buildings, homes for sale and the odd unowned store. `withoutOwned(design,
+  ids)` (applied by `CityHost` with the snapshot's owned home and store ids)
+  drops any garage on a block holding a building the save owns.
+- `City.buildBlock` runs `buildBuildings` for a garage block inside
+  `discard()`, which keeps its draws on the shared stream and throws away what
+  it built, so every later block is unchanged, then `buildGarage` adds
+  `dressGarage`'s `Decor` meshes (solid, detail, glow on `lampMaterial`) and
+  the two "P" signs (`sign.ts`, `setGarageDarkness` from `City.setDarkness`).
+  Everything is baked with the rest of the city.
+- `Garage` (`Garage.ts`) works in its `BuildingFrame` (s along the street face,
+  -17 to 17; v into the block, 0 to 34; `layout.ts` has every measurement):
+  `parts`/`colliders` (deck slabs, parapets, strip walls, the core, pillars,
+  roof lamp posts), `slopes` (one ramp per deck in the right-hand lane
+  `RAMP`, plus the roof `KICKER`), `bays` (18 per deck, roof excluded),
+  `outline` for the maps and `path`, the police way up. `surface(x, z, limit)`
+  is the highest ramp under a point no higher than `limit` (slabs are box
+  colliders, ramps are not). `Garages` (`City.garages`) wraps the list:
+  `colliders` go into `Game`'s grid next to the city's, `surface` feeds
+  `Game.groundAt` and `Player.surface`, `bays` feeds `Fleet`, `outlines` feeds
+  the minimap, city map and overview.
+- Ramps and air: `Vehicle.settle` follows `groundAt` (boxes plus ramps), with
+  `lift` for height above the street, pitch from the grade and `airborne` once
+  the ground drops more than `STICK` below; in the air the car keeps its speed
+  and falls with `AIR_GRAVITY`. A landing faster than `LAND_SOFT` sets
+  `touchdown`, which `Crashes` turns into an impact through
+  `Collisions.land`. Collisions skip vehicle pairs that do not overlap
+  vertically, explosions skip vehicles 2.5 m apart in height, and the walking
+  `Player` steps onto ramps through `onSlope`.
+- Cars: `Fleet` gets each garage's bays and `fillGarages` stands up to
+  `MAX_GARAGE_CARS` (8) sedans, SUVs and pickups per garage from its own
+  stream (`seed + 7919`). They are `staged`: parked and present, never in
+  `ordered`, so no id and never saved; a stolen one is back in its bay after a
+  load unless the player claimed it in their garage (`keep`). Stealing goes
+  through the usual parked-car path (`Game.nearest` with height, value heat).
+  Carjacking traffic needs the player below `STREET_LEVEL` (1.6 m).
+- Police: `PoliceWorld.garageStep` is `Garages.step(x, y, z, tx, ty, tz)`:
+  out of a garage the target is not in, through `Garage.step` back down the
+  path to the entrance; into the target's garage from its entrance (outside,
+  `inside: false`, so the driver routes over the road graph to it); then
+  along `path` toward the target's `progress` (ramps count height
+  `CLIMB_WEIGHT` times). The ground deck is a dead end, so its loop is a side
+  chain (`ground`) leading back to the first ramp's foot. A chaser more than
+  `OFF_PATH` from the path first heads straight for it, out of the bay. Null
+  means the two are on one deck of one garage with nothing between them.
+  `Officer` drives the steps direct at `GARAGE_PACE` (8 m/s), walks them on
+  foot with `body.surface` set, and only tases on the same level.
+- Maps: a `parkingGarage` POI kind (`garage:i,j`, at the entrance) on the city
+  map and as minimap pins; `paintCity` paints the outlines (deck, darker ramp,
+  bay lines). `Game` clears curb cars from the driveway (`fleet.clearArea`)
+  and tow trucks leave anything within 2 m of a garage alone.
 
 ## Downtown buildings and stores (`app/src/game/buildings/`, `streets/`, `stores/`)
 

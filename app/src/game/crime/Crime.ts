@@ -88,6 +88,7 @@ function handOver(owed: number): string {
 /** Where the player is this frame and what they are in, for the police and the phone. */
 interface Whereabouts {
   x: number;
+  y: number;
   z: number;
   vx: number;
   vz: number;
@@ -176,6 +177,8 @@ export class Crime {
     const self = this;
     this.world = {
       colliders,
+      surface: (x, z, limit) => city.garages.surface(x, z, limit),
+      garageStep: (x, y, z, toX, toY, toZ) => city.garages.step(x, y, z, toX, toY, toZ),
       clear: (ax, az, bx, bz) => clearLine(grid, ax, az, bx, bz),
       get sight() {
         return self.night ? POLICE.nightSight : POLICE.sight;
@@ -250,11 +253,11 @@ export class Crime {
   }
 
   /** The stolen car out of traffic, a showroom or a tow truck whose cab the player is beside, to get back into. */
-  nearestLoose(x: number, z: number): Vehicle | null {
+  nearestLoose(x: number, z: number, y: number): Vehicle | null {
     let best: Vehicle | null = null;
     let bestDistance = ENTER_REACH;
     for (const vehicle of this.loose.keys()) {
-      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || vehicle.wrecked || vehicle.burning) continue;
+      if (Math.abs(vehicle.x - x) > 10 || Math.abs(vehicle.z - z) > 10 || Math.abs(vehicle.y - y) > 2 || vehicle.wrecked || vehicle.burning) continue;
       const distance = distanceToRect(vehicle.cabRect, x, z);
       if (distance < bestDistance) {
         best = vehicle;
@@ -402,7 +405,7 @@ export class Crime {
     this.showGetaway(me.x, me.z);
     if (this.level > 0 && !waiting) police.call(officersFor(this.level), me.x, me.z, this.level);
     if (police.active) {
-      const target: PoliceTarget = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live, hidden: me.indoors || me.home !== null };
+      const target: PoliceTarget = { x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz, vehicle: me.vehicle, live, hidden: me.indoors || me.home !== null };
       if (police.update(dt, target, this.search(), this.world) && !me.vehicle) {
         this.tasing = 0;
         audio.play('police.taser');

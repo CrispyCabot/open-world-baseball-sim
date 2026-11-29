@@ -18,6 +18,11 @@ const HOLD_REACH = 10;
 const RAM_REACH = 22;
 const SPREAD = 2.5;
 const PERSONAL_SPACE = 1.4;
+/** Inside a parking garage a car takes the ramps and the turns between them at this pace. */
+const GARAGE_PACE = 8;
+/** Height gaps below this count as one level: on foot the officer can reach and tase the player. */
+const SAME_LEVEL = 1.6;
+const STILL = { x: 0, z: 0 } as const;
 const OFFICER_LOOK = { skin: '#c98d63', hair: '#2a1e17', hairStyle: 'short', facialHair: 'none', shirt: '#1d2d52', pants: '#141c33', shoes: '#0f1012', cap: true, capColor: '#141c33' } as const;
 
 export type OfficerState = 'boarding' | 'driving' | 'onFoot' | 'down';
@@ -81,6 +86,10 @@ export class Officer {
     return this.inCar ? this.car.z : this.body.position.z;
   }
 
+  get y(): number {
+    return this.inCar ? this.car.y : this.body.position.y;
+  }
+
   /** The car can no longer chase: burning, wrecked or shot out. */
   get carDisabled(): boolean {
     return this.car.wrecked || this.car.burning || this.hits >= POLICE.hitsToDisable;
@@ -103,13 +112,20 @@ export class Officer {
       return false;
     }
     const distance = Math.hypot(target.x - this.x, target.z - this.z);
+    const level = Math.abs(target.y - this.y) < SAME_LEVEL;
     const fleeing = target.vehicle !== null && (distance > 10 || Math.abs(target.vehicle.speed) > 6);
+    const climb = this.leaving ? null : world.garageStep(this.x, this.y, this.z, target.x, target.y, target.z);
     if (this.state === 'driving') {
-      const chasing = !this.leaving && target.live && !target.vehicle && Math.abs(this.car.speed) < 9;
+      const chasing = !this.leaving && target.live && !target.vehicle && level && Math.abs(this.car.speed) < 9;
       const near = chasing && distance < GET_OUT;
       const roundabout = chasing && this.sees && distance < 40 && this.driver.routeLength > distance * 2.2 + 25;
       if (this.carDisabled || near || roundabout) {
         this.getOut(world.colliders(this.car.x, this.car.z, 6));
+        return false;
+      }
+      if (climb) {
+        this.driver.update(dt, this.car, climb, STILL, climb.inside, world.graph, world.traffic, 0, climb.inside ? GARAGE_PACE : Infinity);
+        this.body.position.set(this.car.x, this.car.y, this.car.z);
         return false;
       }
       this.lead.x = target.vx;
@@ -124,7 +140,7 @@ export class Officer {
     }
     const boarding = this.state === 'boarding' || (!this.post && !this.carDisabled && (fleeing || this.leaving));
     this.state = boarding ? 'boarding' : 'onFoot';
-    const aim = boarding ? this.door() : goal;
+    const aim = boarding ? this.door() : (climb ?? goal);
     const { position } = this.body;
     this.wish.set(aim.x - position.x, aim.z - position.z);
     const far = this.wish.length();
@@ -135,6 +151,7 @@ export class Officer {
     if (this.sidestep > 0) this.wish.set(-this.wish.y, this.wish.x);
     const colliders = world.colliders(position.x, position.z, 4);
     if (!boarding) colliders.push(...this.car.colliders);
+    this.body.surface = world.surface;
     this.body.update(dt, this.wish, true, false, () => false, () => false, colliders);
     const moving = Math.hypot(this.body.velocity.x, this.body.velocity.z);
     this.blockedFor = far > 1 && moving < 1.5 ? this.blockedFor + dt : 0;
@@ -148,7 +165,7 @@ export class Officer {
       else this.getIn();
       return false;
     }
-    return !this.leaving && target.live && !target.vehicle && Math.hypot(target.x - position.x, target.z - position.z) < POLICE.taseReach;
+    return !this.leaving && target.live && !target.vehicle && Math.abs(target.y - position.y) < SAME_LEVEL && Math.hypot(target.x - position.x, target.z - position.z) < POLICE.taseReach;
   }
 
   /** Comes at the player from their own side, so officers on foot close in round them instead of in a line. */
