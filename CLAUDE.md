@@ -3220,6 +3220,10 @@ A profile item holds `id`, `name`, `autosave`, `mode`, `money`, `playSeconds`,
 - No reserved Lambda concurrency anywhere: the account's concurrency limit is
   10, and reserving any breaks deploys. The Lambdas are the API and CDK's
   bucket auto-delete custom resource.
+- The HTTP API stage throttles every route to 10 requests a second (burst 20),
+  across all callers (`API_RATE_LIMIT` and `API_BURST_LIMIT` in
+  `infrastructure/lib/constructs/api.ts`). Per-route limits need explicit
+  routes; a route setting never applies to the `$default` proxy.
 - The deploy workflow reads `ApiUrl`, `UserPoolId` and `UserPoolClientId` and
   passes them to the app build as `VITE_API_URL`, `VITE_USER_POOL_ID` and
   `VITE_USER_POOL_CLIENT_ID`, then its `android` job builds the APK against

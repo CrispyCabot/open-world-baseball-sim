@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import type { ApiConstructProps } from './ApiConstructProps.js';
 
 export const API_FUNCTION_NAME = 'open-world-baseball-sim-api';
+export const API_RATE_LIMIT = 10;
+export const API_BURST_LIMIT = 20;
 
 export class ApiConstruct extends Construct {
   readonly httpApi: apigwv2.HttpApi;
@@ -58,6 +60,8 @@ export class ApiConstruct extends Construct {
       ...(this.domain === undefined ? {} : { defaultDomainMapping: { domainName: this.domain } }),
       defaultIntegration: new HttpLambdaIntegration('DefaultIntegration', this.fn),
     });
+    const stage = this.httpApi.defaultStage?.node.defaultChild as apigwv2.CfnStage;
+    stage.defaultRouteSettings = { throttlingRateLimit: API_RATE_LIMIT, throttlingBurstLimit: API_BURST_LIMIT };
 
     this.url = this.domain === undefined ? this.httpApi.apiEndpoint : `https://${props.domainName}`;
     // The Claude connector's OAuth metadata and MCP resource URL are built from this origin.
