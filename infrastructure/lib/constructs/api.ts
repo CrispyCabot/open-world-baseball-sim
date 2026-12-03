@@ -11,6 +11,7 @@ import type { ApiConstructProps } from './ApiConstructProps.js';
 export const API_FUNCTION_NAME = 'open-world-baseball-sim-api';
 export const API_RATE_LIMIT = 10;
 export const API_BURST_LIMIT = 20;
+export const API_RESERVED_CONCURRENCY = 3;
 
 export class ApiConstruct extends Construct {
   readonly httpApi: apigwv2.HttpApi;
@@ -30,6 +31,7 @@ export class ApiConstruct extends Construct {
       architecture: lambda.Architecture.ARM_64,
       memorySize: 512,
       timeout: Duration.seconds(29),
+      reservedConcurrentExecutions: API_RESERVED_CONCURRENCY,
       logGroup: new logs.LogGroup(this, 'FnLogGroup', {
         logGroupName: `/aws/lambda/${API_FUNCTION_NAME}`,
         retention: logs.RetentionDays.ONE_MONTH,
