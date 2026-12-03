@@ -3257,11 +3257,11 @@ background.
   (`#1D1F1C`). Splashes center the tile at 28% of the short side on
   `#151614`. The `drawable` launcher vectors are the unused Capacitor
   defaults.
-- `scripts/android.mjs` (`npm run android:apk | android:run |
+- `scripts/android.mjs` (`npm run android:apk | android:bundle | android:run |
   android:studio`) runs `vite build --mode android` (so
   `app/.env.android.local`, written by `npm run dev:env` and pointing at the
   deployed API, applies), `cap sync android`, then `gradlew assembleDebug`,
-  `cap run android` or `cap open android`.
+  `gradlew bundleRelease`, `cap run android` or `cap open android`.
 - CI: `ci.yml`'s `android` job builds the APK on every pull request with
   placeholder settings, to prove it still builds. `deploy.yml`'s `android`
   job runs after a deploy, decodes the shared `ANDROID_DEBUG_KEYSTORE` secret
@@ -3272,6 +3272,15 @@ background.
   fails if `scripts/verify-apk-signing.sh` finds the APK signed by any other
   key. A key file at `~/.android/debug.keystore` is not enough: the build
   ignored it.
+- Both `android` jobs also build the release bundle for Google Play
+  (`gradlew bundleRelease`). Release builds sign with the keystore at
+  `ANDROID_UPLOAD_KEYSTORE_PATH`, decoded from the shared
+  `ANDROID_UPLOAD_KEYSTORE` secret (alias `upload`, password in
+  `ANDROID_UPLOAD_KEYSTORE_PASSWORD`). Without that secret the job signs with
+  a throwaway key so the release path is still tested, and skips the
+  artifact. `scripts/verify-aab-signing.sh` fails the run if the bundle's
+  signer differs. After a deploy with the real key, the bundle is the
+  `open-world-baseball-sim-android-bundle` artifact.
 
 ## Local dev
 
