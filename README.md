@@ -386,3 +386,11 @@ one-time setup is done:
 6. Once the delegation resolves (`dig NS open-world-baseball-sim.chrisbridewell.dev`), set
    `useCustomDomain: true` in `infrastructure/bin/app.ts` and merge. That adds
    the ACM certificate (validated through the zone) and the alias records.
+
+## Account deletion
+
+Players delete their account from the Profiles panel or at `/delete-account`,
+which calls `DELETE /account`. That runs the shared `account-deletion` Lambda,
+which calls this app's `open-world-baseball-sim-account-purge` Lambda
+(registered at SSM `/core/account-deletion/purgers/open-world-baseball-sim`) to
+delete every save profile, then removes the Cognito user. See CLAUDE.md.

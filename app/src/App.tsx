@@ -1,10 +1,12 @@
-import { SignInScreen } from '@chrisbridewell/auth';
+import { SignInScreen, type AuthSession } from '@chrisbridewell/auth';
 import '@chrisbridewell/auth/styles.css';
 import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type CarLook, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
 import { AUTOSAVE_MS } from './account/autosave.js';
+import { lastProfile, rememberProfile } from './account/lastProfile.js';
+import { deleteAccount as requestAccountDeletion } from './api/deleteAccount.js';
 import { useProfiles } from './account/useProfiles.js';
 import type { BallparkHud } from './game/ballpark/BallparkHud.js';
 import type { ConcessionAction } from './game/ballpark/concessions/ConcessionAction.js';
@@ -57,26 +59,8 @@ const touchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer
 if (typeof window !== 'undefined') installButtonSounds(window);
 const ESCAPE_PRESS_MS = 300;
 const ARRIVED_MS = 3600;
-const LAST_PROFILE_KEY = 'owbs:last-profile';
 /** How often the management screen reads the team again while one of its games is being simulated. */
 const TEAM_REFRESH_MS = 300;
-
-function rememberProfile(id: string | null) {
-  try {
-    if (id) localStorage.setItem(LAST_PROFILE_KEY, id);
-    else localStorage.removeItem(LAST_PROFILE_KEY);
-  } catch {
-    return;
-  }
-}
-
-function lastProfile(): string | null {
-  try {
-    return localStorage.getItem(LAST_PROFILE_KEY);
-  } catch {
-    return null;
-  }
-}
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -686,6 +670,13 @@ export function App() {
     setMenuNote('Signed out. Your progress here stays until you leave or refresh.');
   };
 
+  const deleteAccount = async (auth: AuthSession) => {
+    setSession((current) => ({ ...current, profileId: null }));
+    rememberProfile(null);
+    setChoosing(false);
+    await requestAccountDeletion(account.apiUrl, auth.accessToken);
+  };
+
   const newGame = (picked: GameMode) => {
     setSession((current) => ({ key: current.key + 1, profileId: null, snapshot: null, mode: picked }));
     setControls(DEFAULT_CONTROLS);
@@ -836,6 +827,7 @@ export function App() {
               onSaveOver={(id) => void saveOver(id)}
               onSaveNew={(name) => void saveNew(name)}
               onSignIn={() => setSigningIn(true)}
+              onDeleteAccount={deleteAccount}
             />
           </div>
         </div>
@@ -970,6 +962,7 @@ export function App() {
                 onSaveOver={(id) => void saveOver(id)}
                 onSaveNew={(name) => void saveNew(name)}
                 onSignIn={() => setSigningIn(true)}
+                onDeleteAccount={deleteAccount}
               />
             )}
             {tab === 'controls' && <ControlsPanel input={game.input} controls={controls} onChange={setControls} />}

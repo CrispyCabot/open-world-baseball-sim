@@ -4,6 +4,7 @@ import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import type { Construct } from 'constructs';
 import type { MainStackProps } from './MainStackProps.js';
+import { AccountPurgeConstruct } from './constructs/accountPurge.js';
 import { ApiConstruct } from './constructs/api.js';
 import { AuthConstruct } from './constructs/auth.js';
 import { DataConstruct } from './constructs/data.js';
@@ -19,6 +20,7 @@ export class MainStack extends Stack {
     applyStandardTags(this);
 
     const data = new DataConstruct(this, 'Data');
+    new AccountPurgeConstruct(this, 'AccountPurge', { table: data.table });
 
     const zone = new route53.PublicHostedZone(this, 'Zone', { zoneName: DOMAIN_NAME });
     Tags.of(zone).add('component', 'dns');

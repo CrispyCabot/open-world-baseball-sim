@@ -5,6 +5,7 @@ import { cognitoVerifier, createAuthMiddleware } from './auth.js';
 import { errorHandler, notFound } from './errors.js';
 import { registerMcpRoutes } from './mcp/routes.js';
 import { registerOAuthRoutes } from './mcp/oauth.js';
+import { registerAccountRoutes } from './routes/account.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 
 // The last two are the WebView origins of the Capacitor Android app, depending on its scheme setting.
@@ -33,9 +34,11 @@ export function createApp(): Hono<AuthedEnv> {
   app.use('/health', requireAuth);
   app.use('/profiles', requireAuth);
   app.use('/profiles/*', requireAuth);
+  app.use('/account', requireAuth);
 
   app.get('/health', (c) => c.json({ status: 'ok' }));
   registerProfileRoutes(app);
+  registerAccountRoutes(app);
 
   registerOAuthRoutes(app);
   registerMcpRoutes(app, verify, (request) => app.fetch(request));

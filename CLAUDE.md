@@ -3291,3 +3291,58 @@ No tests (see `chrisbridewell-infrastructure/PRACTICES.md`).
 - `cd infrastructure && npx cdk synth --quiet`
 - `npm run android:apk` needs the Android SDK (`ANDROID_HOME`) and JDK 21;
   CI's `android` job runs it on every pull request.
+
+## Account deletion
+
+The Cognito user pool is shared by every chrisbridewell.dev app, so deleting
+an account removes the player's data from every app and then the Cognito user.
+The shared `account-deletion` Lambda lives in
+`CrispyCabot/chrisbridewell-infrastructure` (its `infrastructure/README.md`,
+section "Account deletion").
+
+- `DELETE /account` (`api/src/routes/account.ts`) sits behind `requireAuth`
+  like `/profiles`. It refuses Claude connector tokens (`403 forbidden`, the
+  token's `client_id` is `MCP_CLIENT_ID`) and has no MCP tool. It invokes the
+  Lambda named by `ACCOUNT_DELETION_FUNCTION` (`account-deletion`)
+  synchronously with `{ sub, requestedBy: 'open-world-baseball-sim' }`
+  (`api/src/account/accountDeletion.ts`). `{ deleted: true }` returns `204`;
+  anything else, including a failed invoke, returns
+  `503 account_not_deleted` with a message saying nothing was removed from
+  the sign-in. The API role may `lambda:InvokeFunction` only
+  `arn:aws:lambda:<region>:<account>:function:account-deletion`.
+- The purge Lambda `open-world-baseball-sim-account-purge`
+  (`AccountPurgeConstruct` in `infrastructure/lib/constructs/accountPurge.ts`,
+  handler `api/src/purge.ts`) takes `{ sub, email }` and runs
+  `deleteAllUserItems` from `api/src/db/profiles.ts`: it queries the whole
+  `USER#<sub>` partition of `OpenWorldBaseballSimProfiles` (every save profile
+  and anything stored there later) and batch-deletes it, retrying unprocessed
+  items and throwing if any remain. It returns `{ itemsDeleted }`, is
+  idempotent and ignores `email`, since nothing is keyed by email. Node 24,
+  ARM, 256 MB, 20 s timeout, reserved concurrency 2
+  (`ACCOUNT_PURGE_RESERVED_CONCURRENCY`), log group
+  `/aws/lambda/open-world-baseball-sim-account-purge` kept one month, IAM
+  limited to `dynamodb:Query` and `dynamodb:BatchWriteItem` on the table.
+  This makes it the second Lambda of the app besides the API and CDK's bucket
+  auto-delete custom resource.
+- Registration: the SSM `StringParameter`
+  `/core/account-deletion/purgers/open-world-baseball-sim` holds the purge
+  function's name, which the shared Lambda reads to find it.
+- Shared data: none. Profiles belong to one player, nothing is shared with or
+  visible to other players, and there is no leaderboard or published content,
+  so the whole partition goes. The only data on the device are the sound
+  settings and the last-profile id in `localStorage`; the last-profile id is
+  cleared before the request, the sound settings are not account data.
+- UI: `ProfilesPanel` (pause menu Profiles tab and the home screen's All
+  profiles) ends with a `.menu__danger` section holding `DeleteAccountPanel`
+  from `@chrisbridewell/auth` 0.2.0, with `AccountDataSummary` as its
+  `appDataSummary`. Before calling the API, `App.deleteAccount` detaches the
+  running game from its profile (which stops autosave) and forgets the last
+  profile; it skips the save that sign-out makes. The panel signs out on
+  success.
+- `/delete-account` (`account/DeleteAccountScreen.tsx`, chosen in `main.tsx`
+  by path) renders `DeleteAccountPage` inside `AccountProvider` but outside the
+  game, so it works signed out and is the link for the store listing.
+  CloudFront's 403/404 fallback to `index.html` serves the path. Both screens
+  call `api/deleteAccount.ts` with the Cognito access token and throw the
+  API's error message. They are themed by the same `--cba-*` mapping as the
+  sign-in screen.
