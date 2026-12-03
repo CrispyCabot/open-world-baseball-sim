@@ -1,4 +1,4 @@
-import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import {
   DEFAULT_GAME_MODE,
   profileSchema,
@@ -178,4 +178,41 @@ export async function deleteProfile(sub: string, id: string): Promise<boolean> {
     new DeleteCommand({ TableName: tableName(), Key: key(sub, id), ReturnValues: 'ALL_OLD' }),
   );
   return result.Attributes !== undefined;
+}
+
+const BATCH_WRITE_LIMIT = 25;
+const BATCH_WRITE_ATTEMPTS = 5;
+
+async function deleteKeys(keys: Record<string, unknown>[]): Promise<void> {
+  let pending = keys.map((Key) => ({ DeleteRequest: { Key } }));
+  for (let attempt = 0; pending.length > 0; attempt++) {
+    if (attempt === BATCH_WRITE_ATTEMPTS) throw new Error(`${pending.length} items were left undeleted after ${attempt} attempts`);
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+    const result = await docClient().send(new BatchWriteCommand({ RequestItems: { [tableName()]: pending } }));
+    pending = (result.UnprocessedItems?.[tableName()] ?? []).flatMap((request) =>
+      request.DeleteRequest?.Key === undefined ? [] : [{ DeleteRequest: { Key: request.DeleteRequest.Key } }],
+    );
+  }
+}
+
+/** Deletes every item in the player's partition, profiles and anything added there later. */
+export async function deleteAllUserItems(sub: string): Promise<number> {
+  let deleted = 0;
+  let start: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient().send(
+      new QueryCommand({
+        TableName: tableName(),
+        KeyConditionExpression: 'PK = :pk',
+        ExpressionAttributeValues: { ':pk': userPk(sub) },
+        ProjectionExpression: 'PK, SK',
+        ...(start === undefined ? {} : { ExclusiveStartKey: start }),
+      }),
+    );
+    const keys = result.Items ?? [];
+    for (let i = 0; i < keys.length; i += BATCH_WRITE_LIMIT) await deleteKeys(keys.slice(i, i + BATCH_WRITE_LIMIT));
+    deleted += keys.length;
+    start = result.LastEvaluatedKey;
+  } while (start !== undefined);
+  return deleted;
 }

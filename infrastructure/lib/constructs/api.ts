@@ -1,6 +1,7 @@
-import { Duration, RemovalPolicy, Tags } from 'aws-cdk-lib';
+import { ArnFormat, Duration, RemovalPolicy, Stack, Tags } from 'aws-cdk-lib';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -12,6 +13,8 @@ export const API_FUNCTION_NAME = 'open-world-baseball-sim-api';
 export const API_RATE_LIMIT = 10;
 export const API_BURST_LIMIT = 20;
 export const API_RESERVED_CONCURRENCY = 3;
+/** Owned by chrisbridewell-infrastructure; deletes the user from every app and then from Cognito. */
+export const ACCOUNT_DELETION_FUNCTION_NAME = 'account-deletion';
 
 export class ApiConstruct extends Construct {
   readonly httpApi: apigwv2.HttpApi;
@@ -45,10 +48,24 @@ export class ApiConstruct extends Construct {
         MCP_CLIENT_ID: props.claudeConnectorClientId,
         COGNITO_DOMAIN: props.cognitoHostedDomainUrl,
         WEB_ORIGINS: props.webOrigins.join(','),
+        ACCOUNT_DELETION_FUNCTION: ACCOUNT_DELETION_FUNCTION_NAME,
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
     props.table.grantReadWriteData(this.fn);
+    this.fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['lambda:InvokeFunction'],
+        resources: [
+          Stack.of(this).formatArn({
+            service: 'lambda',
+            resource: 'function',
+            resourceName: ACCOUNT_DELETION_FUNCTION_NAME,
+            arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
+      }),
+    );
 
     if (props.domainName !== undefined && props.certificate !== undefined) {
       this.domain = new apigwv2.DomainName(this, 'DomainName', {

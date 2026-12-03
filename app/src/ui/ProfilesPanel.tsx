@@ -1,5 +1,7 @@
+import { DeleteAccountPanel } from '@chrisbridewell/auth';
 import { formatMoney, gameModeRules, MAX_PROFILES } from '@owbs/shared';
 import { useState } from 'react';
+import { AccountDataSummary } from '../account/AccountDataSummary.js';
 import type { ProfilesPanelProps } from './ProfilesPanelProps.js';
 
 function playTime(seconds: number): string {
@@ -7,7 +9,7 @@ function playTime(seconds: number): string {
   return minutes < 60 ? `${minutes} min played` : `${Math.floor(minutes / 60)} h ${minutes % 60} min played`;
 }
 
-export function ProfilesPanel({ account, profiles, activeId, mode, choosing, busy, onLoad, onSaveOver, onSaveNew, onSignIn }: ProfilesPanelProps) {
+export function ProfilesPanel({ account, profiles, activeId, mode, choosing, busy, onLoad, onSaveOver, onSaveNew, onSignIn, onDeleteAccount }: ProfilesPanelProps) {
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -132,6 +134,9 @@ export function ProfilesPanel({ account, profiles, activeId, mode, choosing, bus
       </form>
       {full && <p className="menu__hint">You have {MAX_PROFILES} profiles, the most there can be. Delete one to make another.</p>}
       {!activeId && !choosing && profiles.list.length > 0 && <p className="menu__hint">Switching loads that profile in place of this game, which isn't saved.</p>}
+      <section className="menu__danger" aria-label="Delete account">
+        <DeleteAccountPanel appName="Open World Baseball Sim" appDataSummary={<AccountDataSummary />} onDelete={onDeleteAccount} />
+      </section>
     </div>
   );
 }

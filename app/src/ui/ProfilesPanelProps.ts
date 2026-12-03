@@ -1,3 +1,4 @@
+import type { AuthSession } from '@chrisbridewell/auth';
 import type { GameMode } from '@owbs/shared';
 import type { Account } from '../account/Account.js';
 import type { Profiles } from '../account/Profiles.js';
@@ -15,4 +16,5 @@ export interface ProfilesPanelProps {
   onSaveOver: (id: string) => void;
   onSaveNew: (name: string) => void;
   onSignIn: () => void;
+  onDeleteAccount: (session: AuthSession) => Promise<void>;
 }

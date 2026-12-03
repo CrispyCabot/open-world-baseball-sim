@@ -38,6 +38,6 @@ export function cognitoVerifier(): TokenVerifier {
   return async (token) => {
     verifier ??= build();
     const payload = await verifier.verify(token);
-    return { sub: payload.sub, username: String(payload.username) };
+    return { sub: payload.sub, username: String(payload.username), clientId: payload.client_id };
   };
 }

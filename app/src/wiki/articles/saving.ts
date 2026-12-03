@@ -16,6 +16,7 @@ export function savingArticle(): WikiArticle {
         title: 'Accounts',
         blocks: [
           text('Playing needs no account, but without one the game starts over on every refresh. Signing in keeps your games as save profiles that you can pick up on any device, the website and the Android app alike. Save while signed out asks you to sign in first, then saves.'),
+          text('Delete your account, at the bottom of the Profiles tab or at /delete-account on the website, deletes every profile and your sign-in for good. The same account signs in to every chrisbridewell.dev app, so it is deleted from all of them.'),
         ],
       },
       {
