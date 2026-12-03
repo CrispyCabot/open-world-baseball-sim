@@ -332,6 +332,18 @@ rm key.pem cert.pem && base64 -w0 debug.keystore | clip
 In the repo's **Settings > Secrets and variables > Actions**, add
 `ANDROID_DEBUG_KEYSTORE` and paste.
 
+### Google Play bundle
+
+Every deploy also builds a release Android App Bundle for Google Play, signed
+with the Play upload key, as the `open-world-baseball-sim-android-bundle`
+artifact; upload its `app-release.aab` to a track in the Play Console. The key
+comes from the `ANDROID_UPLOAD_KEYSTORE` (base64 PKCS12, alias `upload`) and
+`ANDROID_UPLOAD_KEYSTORE_PASSWORD` secrets, the same upload key every app
+shares; household-manager's README shows how to make it. Without them, CI signs
+the bundle with a throwaway key to prove it builds and publishes nothing. An
+install from Play does not update over an APK from GitHub (they have different
+signers), so uninstall one before installing the other.
+
 ### Building locally
 
 Needs [Android Studio](https://developer.android.com/studio) (the Android SDK,
@@ -341,6 +353,7 @@ with `ANDROID_HOME` set, and `adb`) and JDK 21.
 npm run dev:env        # also writes app/.env.android.local, pointing at the deployed API
 npm run android:run    # build, install and open it on a phone plugged in over USB
 npm run android:apk    # or just build app/android/app/build/outputs/apk/debug/app-debug.apk
+npm run android:bundle # or build the Play bundle, app/android/app/build/outputs/bundle/release/app-release.aab
 npm run android:studio # or open the project in Android Studio
 ```
 

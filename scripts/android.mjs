@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Builds the game into the Android app, then: apk builds a debug APK, run installs it on a USB phone, studio opens Android Studio.
+// Builds the game into the Android app, then: apk builds a debug APK, bundle builds a Google Play release bundle,
+// run installs it on a USB phone, studio opens Android Studio.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,8 +12,8 @@ const envFile = join(appDir, '.env.android.local');
 const windows = process.platform === 'win32';
 
 const action = process.argv[2];
-if (!['apk', 'run', 'studio'].includes(action)) {
-  console.error('Usage: node scripts/android.mjs <apk|run|studio>');
+if (!['apk', 'bundle', 'run', 'studio'].includes(action)) {
+  console.error('Usage: node scripts/android.mjs <apk|bundle|run|studio>');
   process.exit(1);
 }
 
@@ -35,6 +36,9 @@ run('npx', ['cap', 'sync', 'android'], appDir);
 if (action === 'apk') {
   run(windows ? 'gradlew.bat' : './gradlew', ['assembleDebug'], androidDir);
   console.log(`\nAPK: ${join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')}`);
+} else if (action === 'bundle') {
+  run(windows ? 'gradlew.bat' : './gradlew', ['bundleRelease'], androidDir);
+  console.log(`\nBundle: ${join(androidDir, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab')}`);
 } else if (action === 'run') {
   run('npx', ['cap', 'run', 'android'], appDir);
 } else {
