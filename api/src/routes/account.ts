@@ -9,7 +9,8 @@ const NOT_DELETED =
 export function registerAccountRoutes(app: Hono<AuthedEnv>): void {
   app.delete('/account', async (c) => {
     const { sub, clientId } = c.get('user');
-    if (clientId === process.env.MCP_CLIENT_ID) {
+    const mcpClientId = process.env.MCP_CLIENT_ID;
+    if (mcpClientId !== undefined && mcpClientId !== '' && clientId === mcpClientId) {
       throw new ApiError(403, 'forbidden', 'Delete your account from the game, not from a connector.');
     }
     const result = await requestAccountDeletion(sub).catch((err: unknown) => {
