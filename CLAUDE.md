@@ -3217,9 +3217,11 @@ A profile item holds `id`, `name`, `autosave`, `mode`, `money`, `playSeconds`,
 - The deploy job is skipped while the `AWS_REGION` variable is unset.
 - Tags: `project=open-world-baseball-sim`, `environment=prd`, plus a
   `component` tag per construct (`dns`, `web`, `data`, `auth`, `api`).
-- No reserved Lambda concurrency anywhere: the account's concurrency limit is
-  10, and reserving any breaks deploys. The Lambdas are the API and CDK's
-  bucket auto-delete custom resource.
+- The API Lambda's reserved concurrency is 3 (`API_RESERVED_CONCURRENCY` in
+  `infrastructure/lib/constructs/api.ts`). The account kill switch in
+  `chrisbridewell-infrastructure` sets it to 0 when it trips and restores it.
+  The only other Lambda is CDK's bucket auto-delete custom resource, which
+  has no reservation.
 - The HTTP API stage throttles every route to 10 requests a second (burst 20),
   across all callers (`API_RATE_LIMIT` and `API_BURST_LIMIT` in
   `infrastructure/lib/constructs/api.ts`). Per-route limits need explicit
