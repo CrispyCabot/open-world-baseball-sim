@@ -13,6 +13,18 @@ them in, so the pause menu's Wiki stays true. See Wiki below.
 The game started as the City Walk experiment in `CrispyCabot/ai-playground`
 and moved here to grow into its own app.
 
+## Google Play
+
+This app ships to Google Play as `dev.chrisbridewell.openworldbaseballsim`, so code changes can leave its Play Console entry out of date. When a change touches any of the following, update the matching Play items in the same task:
+
+- Data collected or shared (new fields, uploads, analytics or crash SDKs, third-party services), Android permissions, sign-in, or account deletion: the Data safety answers and the shared privacy policy at `https://chrisbridewell.dev/privacy` (`app/src/routes/Privacy.tsx` in CrispyCabot/chrisbridewell-home-website). The game is rated for ages 13 and over and sold as a paid download with no ads or in-app purchases; a change that conflicts with that needs the owner's decision first.
+- Features, name, icon, look or anything shown in the screenshots: the store listing text, graphics and screenshots.
+- Content (violence, crime, user-generated or public content, chat, ads, purchases) or who the app is for: the content rating questionnaire and target audience.
+- Anything behind sign-in that a Play reviewer must reach: the App access notes for the reviewer test account.
+- Paid features or purchases: Google Play Billing rules before anything ships.
+
+The repo-side copies are in CrispyCabot/chrisbridewell-app-monetization: `docs/play-store/open-world-baseball-sim.md` (listing, Data safety, App content) and `docs/play-store/privacy-policy.md`. Update those and the privacy policy page in their own repos. The Play Console itself is only changed by hand by the owner, so end the task by telling the owner exactly which Console page and field to change and the new value, or that nothing in Play needs to change.
+
 ## Shape
 
 npm workspaces, Node 24, TypeScript strict with `exactOptionalPropertyTypes`
