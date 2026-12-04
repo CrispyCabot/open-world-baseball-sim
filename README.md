@@ -407,3 +407,12 @@ which calls `DELETE /account`. That runs the shared `account-deletion` Lambda,
 which calls this app's `open-world-baseball-sim-account-purge` Lambda
 (registered at SSM `/core/account-deletion/purgers/open-world-baseball-sim`) to
 delete every save profile, then removes the Cognito user. See CLAUDE.md.
+
+## Consoles and accounts
+
+Which account owns each console, and the same details for every app, are in [accounts-and-consoles.md](https://github.com/CrispyCabot/chrisbridewell-app-monetization/blob/main/docs/accounts-and-consoles.md) in the private chrisbridewell-app-monetization repo. This app's own:
+
+- **Google Play** (Play developer account): package `dev.chrisbridewell.openworldbaseballsim`. CI builds the signed bundle, but the app is not created in the [Play Console](https://play.google.com/console) yet; once it is, give the shared Play service account release access to it and add its listing and opt-in links here and in the guide.
+- **Google Cloud and Firebase**: none. The game has no Google sign-in or Firebase.
+- **Domain**: `open-world-baseball-sim.chrisbridewell.dev` and `api.open-world-baseball-sim.chrisbridewell.dev`, in this stack's Route 53 hosted zone, delegated from Namecheap by NS records. Search Console covers the site through the `chrisbridewell.dev` property ([Search Console](https://search.google.com/search-console?resource_id=sc-domain:chrisbridewell.dev)).
+- **Listing and policy drafts**: `docs/play-store/open-world-baseball-sim.md` in chrisbridewell-app-monetization.
