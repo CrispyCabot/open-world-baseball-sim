@@ -16,7 +16,7 @@ export function mcpConfig(): McpConfig {
     .filter(([, value]) => value === '')
     .map(([name]) => name);
   if (missing.length > 0) {
-    throw new McpNotConfiguredError(`Claude connector is not configured: missing ${missing.join(', ')}`);
+    throw new McpNotConfiguredError(`MCP connector is not configured: missing ${missing.join(', ')}`);
   }
   return {
     apiOrigin: stripSlash(values.API_ORIGIN),
@@ -24,6 +24,8 @@ export function mcpConfig(): McpConfig {
     clientId: values.MCP_CLIENT_ID,
   };
 }
+
+export const mcpCallbackUrl = (config: McpConfig) => `${config.apiOrigin}/oauth/callback`;
 
 export const mcpResourceUrl = (config: McpConfig) => `${config.apiOrigin}/mcp`;
 
