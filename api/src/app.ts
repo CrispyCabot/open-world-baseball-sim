@@ -7,6 +7,7 @@ import { registerMcpRoutes } from './mcp/routes.js';
 import { registerOAuthRoutes } from './mcp/oauth.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerProfileRoutes } from './routes/profiles.js';
+import { requestBodyLimit } from './requestBodyLimit.js';
 
 // The last two are the WebView origins of the Capacitor Android app, depending on its scheme setting.
 const FIXED_ORIGINS = ['http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
@@ -28,6 +29,7 @@ export function createApp(): Hono<AuthedEnv> {
       allowHeaders: ['Authorization', 'Content-Type'],
     }),
   );
+  app.use('*', requestBodyLimit);
 
   const verify = cognitoVerifier();
   const requireAuth = createAuthMiddleware(verify);
