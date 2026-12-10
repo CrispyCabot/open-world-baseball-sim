@@ -3090,7 +3090,9 @@ connector's client. The OAuth and `/.well-known` routes are public, and
 `/mcp` checks the token itself (see Claude connector below). Errors are `{ error: { code, message } }`:
 `unauthorized` (401), `validation_error` and `invalid_json` (400),
 `not_found` (404), `too_many_profiles` (409), `mode_locked` (409, a save whose
-game mode differs from the profile's), `internal_error` (500). Bodies
+game mode differs from the profile's), `payload_too_large` (413, a body over
+1 MB, `MAX_REQUEST_BODY_BYTES` in `api/src/requestBodyLimit.ts`, applied to every
+route before auth), `internal_error` (500). Bodies
 are parsed with the shared zod schemas.
 
 | Route | Body | Response |
@@ -3187,7 +3189,10 @@ and becomes the API's `COGNITO_DOMAIN`. The app build receives
 ## Data model
 
 One DynamoDB table, `OpenWorldBaseballSimProfiles`: on-demand, PITR on,
-removal policy RETAIN.
+removal policy RETAIN, capped at 1,000 read and 500 write request units a
+second (`PROFILES_TABLE_MAX_READ_REQUEST_UNITS` and
+`PROFILES_TABLE_MAX_WRITE_REQUEST_UNITS` in `infrastructure/lib/constructs/data.ts`);
+DynamoDB throttles anything above that instead of billing it.
 
 | PK | SK | Item |
 |---|---|---|
