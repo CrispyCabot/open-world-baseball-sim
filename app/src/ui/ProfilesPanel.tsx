@@ -1,7 +1,9 @@
+import { AgentConnectPanel } from '@chrisbridewell/agent-connect';
 import { DeleteAccountPanel } from '@chrisbridewell/auth';
 import { formatMoney, gameModeRules, MAX_PROFILES } from '@owbs/shared';
 import { useState } from 'react';
 import { AccountDataSummary } from '../account/AccountDataSummary.js';
+import { getConfig } from '../config/getConfig.js';
 import type { ProfilesPanelProps } from './ProfilesPanelProps.js';
 
 function playTime(seconds: number): string {
@@ -13,6 +15,8 @@ export function ProfilesPanel({ account, profiles, activeId, mode, choosing, bus
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const apiUrl = getConfig()?.apiUrl;
 
   if (!account.available) return <p className="menu__hint">Saving isn't set up on this copy of the game.</p>;
   if (account.status !== 'signed-in') {
@@ -134,6 +138,11 @@ export function ProfilesPanel({ account, profiles, activeId, mode, choosing, bus
       </form>
       {full && <p className="menu__hint">You have {MAX_PROFILES} profiles, the most there can be. Delete one to make another.</p>}
       {!activeId && !choosing && profiles.list.length > 0 && <p className="menu__hint">Switching loads that profile in place of this game, which isn't saved.</p>}
+      {apiUrl !== undefined && (
+        <div className="menu__agents">
+          <AgentConnectPanel appName="Open World Baseball Sim" serverUrl={`${apiUrl}/mcp`} />
+        </div>
+      )}
       <section className="menu__danger" aria-label="Delete account">
         <DeleteAccountPanel appName="Open World Baseball Sim" appDataSummary={<AccountDataSummary />} onDelete={onDeleteAccount} />
       </section>

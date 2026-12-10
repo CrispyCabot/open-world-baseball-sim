@@ -39,7 +39,10 @@ export class MainStack extends Stack {
     const webUrl = props.useCustomDomain ? `https://${DOMAIN_NAME}` : distributionUrl;
     const webOrigins = [...new Set([webUrl, distributionUrl])];
 
-    const auth = new AuthConstruct(this, 'Auth', { webOrigins: [...webOrigins, 'http://localhost:5173'] });
+    const auth = new AuthConstruct(this, 'Auth', {
+      webOrigins: [...webOrigins, 'http://localhost:5173'],
+      mcpCallbackUrl: `https://${API_DOMAIN_NAME}/oauth/callback`,
+    });
 
     const api = new ApiConstruct(this, 'Api', {
       table: data.table,

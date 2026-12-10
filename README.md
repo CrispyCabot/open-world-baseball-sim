@@ -180,7 +180,8 @@ Standard starts with $15,000, earns from stores and the pizza job, raises stats 
 by training and sells the super car for $400,000 only at the dealership. Older saves load as Sandbox. Playing
 needs no account; signing in keeps several save profiles with autosave. Prices
 are in [ECONOMY.md](ECONOMY.md). The same game ships as an Android app, and a
-Claude connector lets Claude look after the save profiles.
+MCP connector lets AI assistants such as Claude, ChatGPT, Grok and Gemini look
+after the save profiles.
 
 Day turns to night on its own: a game day lasts 24 real minutes, with the sun
 rising in the east, a sunset glow, the moon by night and the city's windows,
@@ -357,9 +358,9 @@ npm run android:bundle # or build the Play bundle, app/android/app/build/outputs
 npm run android:studio # or open the project in Android Studio
 ```
 
-## Claude connector
+## AI assistant connector
 
-The API serves an [MCP](https://modelcontextprotocol.io) server, so Claude can
+The API serves an [MCP](https://modelcontextprotocol.io) server, so AI assistants can
 list your save profiles, summarise one (game mode, its city and seed, money,
 what it owns, home runs, play time), rename them, turn autosave on or off and delete them. It cannot change
 money or what a profile owns.
@@ -367,15 +368,16 @@ money or what a profile owns.
 Its URL is the `McpConnectorUrl` stack output (also in each Deploy run's
 summary): `<ApiUrl>/mcp`, which becomes
 `https://api.open-world-baseball-sim.chrisbridewell.dev/mcp` once the custom
-domain is on. In Claude, go to **Settings > Connectors > Add custom connector**,
-paste the URL, leave the OAuth client fields blank (Claude registers itself),
-and sign in with your Open World Baseball Sim account when asked. After
-`useCustomDomain` is switched on, remove the connector and add it again with the
-new URL.
+domain is on. Signed-in players find setup steps for Claude, Claude Duet,
+ChatGPT, Grok, Grok Bot, Gemini, Claude Code, Gemini CLI, Grok Build and VS Code
+in the pause menu's profiles panel, above account deletion. The panel comes from
+`@chrisbridewell/agent-connect` in CrispyCabot/chrisbridewell-infrastructure.
 
 The API proxies OAuth to the shared Cognito hosted domain through its own
 public, PKCE-only client (`open-world-baseball-sim-claude-connector`), so the
-connector needs no secrets.
+connector needs no secrets. Cognito sends every sign-in back to the API's
+`/oauth/callback`, which forwards it to the assistant's redirect URI after
+checking it against the package's allow-list.
 
 ## Deploying
 

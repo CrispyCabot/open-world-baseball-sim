@@ -520,10 +520,16 @@ body {
 }
 
 .signin,
+.menu__agents,
 .menu__danger,
 .delete-account {
   --cba-accent: var(--cw-accent);
   --cba-bg: transparent;
+}
+
+.menu__agents {
+  max-width: 560px;
+  margin-top: 14px;
 }
 
 .menu__danger {

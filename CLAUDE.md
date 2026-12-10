@@ -3087,7 +3087,7 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 `/health` and every `/profiles` route require a Cognito access token in
 `Authorization: Bearer <token>`, from either the web client or the Claude
 connector's client. The OAuth and `/.well-known` routes are public, and
-`/mcp` checks the token itself (see Claude connector below). Errors are `{ error: { code, message } }`:
+`/mcp` checks the token itself (see AI assistant connector below). Errors are `{ error: { code, message } }`:
 `unauthorized` (401), `validation_error` and `invalid_json` (400),
 `not_found` (404), `too_many_profiles` (409), `mode_locked` (409, a save whose
 game mode differs from the profile's), `payload_too_large` (413, a body over
@@ -3121,11 +3121,11 @@ Save and patch both set `updatedAt`.
 - `db/profiles.ts`: every DynamoDB call. `routes/profiles.ts`: the handlers.
   Expressions name attributes through `ExpressionAttributeNames`, since
   `snapshot` and `name` are DynamoDB reserved words.
-- `mcp/`: the Claude connector (below).
+- `mcp/`: the AI assistant connector (below).
 - Env vars: `TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
   `WEB_ORIGINS`, `MCP_CLIENT_ID`, `COGNITO_DOMAIN` and `API_ORIGIN`.
 
-## Claude connector (`api/src/mcp/`)
+## AI assistant connector (`api/src/mcp/`)
 
 The API serves a stateless MCP server at `POST /mcp` (any other method is
 `405`), built on `@modelcontextprotocol/sdk`'s
@@ -3147,24 +3147,35 @@ game itself; those change only by playing.
 
 - `routes.ts`: `/mcp`. A missing or invalid token returns `401` with a
   `WWW-Authenticate` challenge whose `resource_metadata` points at
-  `/.well-known/oauth-protected-resource`, which starts Claude's OAuth flow.
+  `/.well-known/oauth-protected-resource`, which starts the assistant's OAuth flow.
 - `oauth.ts`: Cognito has no dynamic client registration, so the API is the
-  authorization server Claude sees and proxies to the shared Cognito hosted
+  authorization server assistants see and proxies to the shared Cognito hosted
   domain: `/.well-known/oauth-protected-resource` (also under `/mcp`),
   `/.well-known/oauth-authorization-server`, `POST /oauth/register` (hands
-  every registration the one public client, `MCP_CLIENT_ID`),
-  `GET /oauth/authorize` (requires PKCE S256, redirects to
-  `<COGNITO_DOMAIN>/oauth2/authorize`) and `POST /oauth/token` (forwards the
-  code or refresh grant to Cognito and returns Cognito's access token, which
-  the API verifies like the web client's).
+  every registration the one public client, `MCP_CLIENT_ID`, keeping only
+  redirect URIs on the allow-list in `@chrisbridewell/agent-connect/server`),
+  `GET /oauth/authorize` (requires PKCE S256 and an allow-listed redirect URI,
+  packs that URI and the assistant's state into Cognito's `state`, and
+  redirects to `<COGNITO_DOMAIN>/oauth2/authorize` with the API's own
+  `/oauth/callback`), `GET /oauth/callback` (forwards the code or error to the
+  assistant with its state and `iss`) and `POST /oauth/token` (forwards the
+  code or refresh grant to Cognito with the API callback as `redirect_uri` and
+  returns Cognito's access token, which the API verifies like the web
+  client's).
 - `config.ts`: reads `API_ORIGIN`, `COGNITO_DOMAIN` and `MCP_CLIENT_ID`;
   without them the OAuth routes return `503` and `/mcp` still returns `401`.
 - The connector URL is the `McpConnectorUrl` output: the HTTP API's
   execute-api endpoint plus `/mcp` while `useCustomDomain` is false, and
   `https://api.open-world-baseball-sim.chrisbridewell.dev/mcp` once it is on.
   `API_ORIGIN` follows the same switch, so the OAuth metadata always names
-  the URL Claude was given. Changing the flag changes the connector URL, so
-  the connector has to be added again in Claude.
+  the URL the assistant was given. Changing the flag changes the connector
+  URL, so the connector has to be added again. The connector client's only
+  Cognito callback is `https://api.open-world-baseball-sim.chrisbridewell.dev/oauth/callback`,
+  so assistant sign-in needs the custom domain on.
+- The setup panel in the pause menu's profiles panel (`ui/ProfilesPanel.tsx`)
+  is `AgentConnectPanel` from `@chrisbridewell/agent-connect`, installed from an
+  `agent-connect-v<version>` release in `app` and `api`. Setup steps and the
+  redirect allow-list live in that package, so a new assistant is added there.
 
 ## Auth
 
@@ -3179,8 +3190,8 @@ The Cognito user pool is shared and owned by
   in-app SRP screen from `@chrisbridewell/auth`, so the Android app needs no
   redirect scheme.
 - `open-world-baseball-sim-claude-connector`: public, PKCE authorization
-  code only, callbacks `https://claude.ai/api/mcp/auth_callback` and
-  `https://claude.com/api/mcp/auth_callback`, 90-day refresh, 1-hour tokens.
+  code only, one callback (the API's `/oauth/callback`, passed in as
+  `mcpCallbackUrl`), 90-day refresh, 1-hour tokens.
 
 `hostedDomainUrl` is `https://<hosted-domain>.auth.<region>.amazoncognito.com`
 and becomes the API's `COGNITO_DOMAIN`. The app build receives

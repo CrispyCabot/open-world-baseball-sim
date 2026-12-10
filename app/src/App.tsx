@@ -1,4 +1,5 @@
 import { SignInScreen, type AuthSession } from '@chrisbridewell/auth';
+import '@chrisbridewell/agent-connect/styles.css';
 import '@chrisbridewell/auth/styles.css';
 import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeRules, type Appearance, type CarLook, type Controls, type GameMode, type PlayerStats, type Stat } from '@owbs/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';

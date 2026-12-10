@@ -4,8 +4,6 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
 import type { AuthConstructProps } from './AuthConstructProps.js';
 
-const CLAUDE_CALLBACK_URLS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
-
 // The pool belongs to the shared core infrastructure; this app only adds its own clients.
 export class AuthConstruct extends Construct {
   readonly userPoolId: string;
@@ -45,7 +43,7 @@ export class AuthConstruct extends Construct {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: CLAUDE_CALLBACK_URLS,
+        callbackUrls: [props.mcpCallbackUrl],
       },
       preventUserExistenceErrors: true,
       refreshTokenValidity: Duration.days(90),
