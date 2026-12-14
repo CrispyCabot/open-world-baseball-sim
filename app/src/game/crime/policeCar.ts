@@ -15,6 +15,7 @@ function lamps(front: number, back: number, y: number, x: number): BodyPart[] {
 export const POLICE_CAR: VehicleSpec = {
   kind: 'police',
   name: 'police car',
+  model: 'police',
   length: 4.9,
   width: 1.9,
   wheelRadius: 0.35,
@@ -29,7 +30,7 @@ export const POLICE_CAR: VehicleSpec = {
     { z: [1.2, 2.3], y: [0.95, 0.97], x: [-0.6, 0.6], color: NAVY, finish: 'dark' },
     { z: [2.3, 2.45], y: [0.28, 0.8], x: [-0.72, 0.72], finish: 'dark' },
     { z: [2.3, 2.36], y: [0.38, 0.54], x: [-0.8, 0.8], finish: 'chrome' },
-    ...lamps(2.32, -2.37, 0.72, 0.95),
+    ...lamps(2.29, -2.34, 0.72, 0.66),
   ],
   colors: ['#f1f2f4'],
   maxSpeed: 40,

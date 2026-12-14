@@ -34,6 +34,7 @@ const semiCab: BodyPart[] = [
 ];
 
 const boxTrailer: TrailerSpec = {
+  model: 'semiTrailer',
   length: 13.5,
   width: 2.55,
   hitch: -1.6,
@@ -87,13 +88,14 @@ const starter: BodyPart[] = [
   { z: [-0.3, -0.2], y: [1.52, 1.6], x: [-0.7, 0.7], finish: 'dark' },
   { z: [-1.45, -0.1], y: [1.6, 1.64], x: [-0.68, -0.62], finish: 'dark' },
   { z: [-1.45, -0.1], y: [1.6, 1.64], x: [0.62, 0.68], finish: 'dark' },
-  ...lights(1.87, -1.87, 0.64, 0.85),
+  ...lights(1.81, -1.81, 0.64, 0.85),
 ];
 
 const specs: VehicleSpec[] = [
   {
     kind: 'sedan',
     name: 'sedan',
+    model: 'sedan',
     length: 4.6,
     width: 1.85,
     wheelRadius: 0.34,
@@ -116,6 +118,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'suv',
     name: 'SUV',
+    model: 'suv',
     length: 4.9,
     width: 2.0,
     wheelRadius: 0.42,
@@ -139,6 +142,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'pickup',
     name: 'pickup truck',
+    model: 'pickup',
     length: 5.6,
     width: 2.0,
     wheelRadius: 0.44,
@@ -164,6 +168,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'boxTruck',
     name: 'box truck',
+    model: 'boxTruck',
     length: 7.4,
     width: 2.4,
     wheelRadius: 0.48,
@@ -187,6 +192,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'bus',
     name: 'bus',
+    model: 'bus',
     length: 12,
     width: 2.55,
     wheelRadius: 0.5,
@@ -210,6 +216,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'semi',
     name: 'semi truck',
+    model: 'semi',
     length: 6.4,
     width: 2.5,
     wheelRadius: 0.52,
@@ -226,6 +233,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'semiTrailer',
     name: 'semi truck with a trailer',
+    model: 'semi',
     length: 6.4,
     width: 2.5,
     wheelRadius: 0.52,
@@ -243,6 +251,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'towTruck',
     name: 'tow truck',
+    model: 'towTruck',
     length: 7.8,
     width: 2.45,
     wheelRadius: 0.46,
@@ -260,6 +269,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'starter',
     name: STARTER_CAR.name,
+    model: 'starter',
     length: 3.7,
     width: 1.72,
     wheelRadius: 0.3,
@@ -277,6 +287,7 @@ const specs: VehicleSpec[] = [
   {
     kind: 'superCar',
     name: 'super car',
+    model: 'superCar',
     length: 4.7,
     width: 2.0,
     wheelRadius: 0.36,

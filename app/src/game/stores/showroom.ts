@@ -1,4 +1,4 @@
-import { CAR_MODELS, type CarLook } from '@owbs/shared';
+import { CAR_MODELS, type CarLook, DEFAULT_CAR_LOOK } from '@owbs/shared';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingPlan } from '../buildings/BuildingPlan.js';
@@ -64,7 +64,7 @@ export function showroomCars(plan: BuildingPlan, models: readonly (number | null
     const model = CAR_MODELS[models[index] ?? -1];
     if (!model) return;
     const spec = dealerSpec(model);
-    const layers = staticGeometry(spec, showroomPaint(store.id, index, generation(index)));
+    const layers = staticGeometry(spec, showroomPaint(store.id, index, generation(index)), DEFAULT_CAR_LOOK, 'full');
     matrix.compose(new THREE.Vector3(slot.s, plan.frame.base + 0.07, slot.v), turn.setFromAxisAngle(up, slot.heading), new THREE.Vector3(1, 1, 1));
     colliders.push(localBox(plan.frame, slot.s - spec.width / 2, slot.s + spec.width / 2, plan.frame.base, plan.frame.base + 1.4, slot.v - spec.length / 2, slot.v + spec.length / 2));
     for (const [layer, geometry] of Object.entries(layers) as [Layer, THREE.BufferGeometry][]) {
@@ -102,7 +102,7 @@ export function showroomDisplay(plan: BuildingPlan, spec: VehicleSpec, tier: num
   const top = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.15, radius - 0.15, 0.04, 40), interiorPaint('#1d1f23', 0.15, 0.6));
   top.position.y = 0.02;
   spin.add(top);
-  for (const mesh of layerMeshes(staticGeometry(spec, spec.colors[0] ?? '#9fe01f', 0, look), look.finish)) {
+  for (const mesh of layerMeshes(staticGeometry(spec, spec.colors[0] ?? '#9fe01f', look, 'full'), look.finish)) {
     mesh.position.y = 0.04;
     mesh.castShadow = false;
     spin.add(mesh);

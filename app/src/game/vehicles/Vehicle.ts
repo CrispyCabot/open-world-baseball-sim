@@ -1,18 +1,18 @@
 import { type CarLook, DEFAULT_CAR_LOOK, type DentRecord, MAX_SAVED_DENTS } from '@owbs/shared';
 import * as THREE from 'three';
 import type { BodyPart } from './BodyPart.js';
-import { sportWheels, styledParts } from './carStyle.js';
+import { sportWheels } from './carStyle.js';
 import { crumple } from './crumple.js';
 import { wear } from './damage.js';
 import type { Drive } from './Drive.js';
 import {
+  bodyGeometry,
   brakeGeometry,
   CHAR_COLOR,
   charredMaterial,
   isBodyMaterial,
   type Layer,
   layerMeshes,
-  partsGeometry,
   staticGeometry,
   trailerStaticGeometry,
   vehicleMaterials,
@@ -21,6 +21,7 @@ import {
 } from './model.js';
 import type { Rect } from './Rect.js';
 import { distanceToRect } from './rectMath.js';
+import type { ModelDetail } from './vehicleModels.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 import type { VehicleWorld } from './VehicleWorld.js';
 
@@ -32,8 +33,6 @@ const MAX_JACKKNIFE = 1.35;
 const DRIFT_SPEED = 5;
 const HANDBRAKE_DRAG = 4;
 const DRIFT_YAW = 3;
-/** Size of the pieces a live model's boxes are cut into, so a dent has vertices to move. */
-const DETAIL = 0.42;
 const PARKED_BRAKE = 4.5;
 const WRECK_BRAKE = 9;
 const SIDE_GRIP = 7.5;
@@ -135,6 +134,7 @@ export class Vehicle {
   private readonly spinning: THREE.Object3D[] = [];
   private readonly steering: THREE.Object3D[] = [];
   private readonly wheels: THREE.Object3D[] = [];
+  private readonly attached: THREE.Object3D[] = [];
   private readonly paintColors = new Map<THREE.BufferAttribute, Float32Array>();
   private glow: THREE.MeshBasicMaterial | null = null;
   /** The lenses' own glow while the player drives it, or null to share every other vehicle's. */
@@ -142,6 +142,9 @@ export class Vehicle {
   private lamps: THREE.MeshStandardMaterial | null = null;
   private boostEmpty = false;
   private scorched = 0;
+  /** Whether the model is split finely enough to crumple, which only happens once something dents it; until then an
+   * articulated vehicle draws the full model and one with baked-in wheels the lite one. */
+  private detailed = false;
   private hop = 0;
   private hopSpeed = 0;
   private sink = 0;
@@ -232,9 +235,9 @@ export class Vehicle {
       for (const geometry of Object.values(layers)) geometry.applyMatrix4(matrix);
       return layers;
     };
-    const baked = [place(staticGeometry(this.spec, this.paint, 0, this.look), this.x, this.z, this.heading)];
+    const baked = [place(staticGeometry(this.spec, this.paint, this.look, 'lite'), this.x, this.z, this.heading)];
     const trailer = this.trailerRect;
-    if (trailer) baked.push(place(trailerStaticGeometry(this.spec, this.paint), trailer.x, trailer.z, this.trailerHeading));
+    if (trailer) baked.push(place(trailerStaticGeometry(this.spec, this.paint, 'lite'), trailer.x, trailer.z, this.trailerHeading));
     return baked;
   }
 
@@ -243,8 +246,9 @@ export class Vehicle {
     const object = new THREE.Group();
     const cab = new THREE.Group();
     const { look } = this;
+    const detail: ModelDetail = this.detailed ? 'dent' : articulated ? 'full' : 'lite';
     if (articulated) {
-      cab.add(...layerMeshes(partsGeometry(styledParts(this.spec, look), this.spec.width, look.paint ?? this.paint, DETAIL), look.finish));
+      cab.add(...layerMeshes(bodyGeometry(this.spec, this.paint, look, detail), look.finish));
       const sport = sportWheels(this.spec, look);
       const wheel = wheelGeometry(this.spec.wheelRadius, sport, look.rim);
       for (const [x, y, z] of wheelSpots([this.spec.frontAxle, ...this.spec.rearAxles], this.spec.width, this.spec.wheelRadius)) {
@@ -260,8 +264,9 @@ export class Vehicle {
         if (z === this.spec.frontAxle) this.steering.push(pivot);
       }
     } else {
-      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint, DETAIL, look), look.finish));
+      cab.add(...layerMeshes(staticGeometry(this.spec, this.paint, look, detail), look.finish));
     }
+    if (this.attached.length) cab.add(...this.attached);
     object.add(cab);
     this.cab = cab;
     cab.traverse((child) => {
@@ -272,7 +277,7 @@ export class Vehicle {
     this.applyLamps();
     if (this.spec.trailer) {
       const trailer = new THREE.Group();
-      trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint, DETAIL)));
+      trailer.add(...layerMeshes(trailerStaticGeometry(this.spec, this.paint, detail)));
       object.add(trailer);
       this.trailer = trailer;
     }
@@ -281,12 +286,15 @@ export class Vehicle {
     return object;
   }
 
-  /** Mounts an extra piece on the cab, in vehicle space, such as a police light bar; it goes with the model. */
+  /** Mounts an extra piece on the cab, in vehicle space, such as a police light bar; it stays through rebuilds. */
   attach(piece: THREE.Object3D) {
+    this.attached.push(piece);
     this.cab?.add(piece);
   }
 
+  /** Throws the model away; attached pieces belong to whoever attached them and are only taken off. */
   dispose() {
+    for (const piece of this.attached) piece.removeFromParent();
     this.object?.traverse((child) => {
       if (child instanceof THREE.Mesh) child.geometry.dispose();
     });
@@ -545,6 +553,7 @@ export class Vehicle {
     this.fuse = 0;
     this.dents.length = 0;
     this.scorched = 0;
+    this.detailed = false;
     this.wreckTime = -1;
     this.sink = this.tiltX = this.tiltZ = this.hop = this.hopSpeed = 0;
     if (parent) parent.add(this.build(articulated));
@@ -572,6 +581,15 @@ export class Vehicle {
     for (const dent of dents) if (this.applyDent(dent)) this.dents.push(dent);
     this.scorched = 0;
     if (scorched > 0) this.scorch(scorched);
+    if (this.wrecked) this.charLenses();
+  }
+
+  /** Rebuilds the model split finely enough to crumple, the first time anything dents it. */
+  private refine() {
+    const parent = this.object?.parent;
+    if (this.detailed || !parent) return;
+    this.detailed = true;
+    this.rebuild(parent, this.articulated);
   }
 
   shift(dx: number, dz: number) {
@@ -632,16 +650,20 @@ export class Vehicle {
     this.wreckTime = 0;
     this.cruising = false;
     this.scorch(1);
-    for (const group of [this.cab, this.trailer]) {
-      group?.traverse((child) => {
-        if (child instanceof THREE.Mesh && !isBodyMaterial(child.material)) child.material = charredMaterial;
-      });
-    }
+    this.charLenses();
     this.sink = 0.16;
     this.tiltX = (Math.random() - 0.5) * 0.06;
     this.tiltZ = (Math.random() - 0.5) * 0.08;
     if (blown) this.hopSpeed = 4 + 4000 / this.mass;
     this.refresh();
+  }
+
+  private charLenses() {
+    for (const group of [this.cab, this.trailer]) {
+      group?.traverse((child) => {
+        if (child instanceof THREE.Mesh && !isBodyMaterial(child.material)) child.material = charredMaterial;
+      });
+    }
   }
 
   /** Puts back what a save remembers: the damage, every dent and, if it blew up, the hulk. */
@@ -669,6 +691,7 @@ export class Vehicle {
   }
 
   private applyDent(dent: DentRecord): boolean {
+    this.refine();
     const group = dent.trailer ? this.trailer : this.cab;
     if (!group) return false;
     const width = dent.trailer ? (this.spec.trailer?.width ?? this.spec.width) : this.spec.width;

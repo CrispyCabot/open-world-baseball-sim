@@ -12,9 +12,9 @@ function lamps(front: number, back: number, y: number, x: number): BodyPart[] {
 }
 
 /** The body of each dealership model; z runs back to front, x across, y up. */
-const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadius' | 'frontAxle' | 'rearAxles' | 'parts'> & { sport?: boolean }> = {
+const SHAPES: Record<CarModel, Pick<VehicleSpec, 'model' | 'length' | 'width' | 'wheelRadius' | 'frontAxle' | 'rearAxles' | 'parts'> & { sport?: boolean }> = {
   zipHatch: {
-    length: 3.6, width: 1.7, wheelRadius: 0.3, frontAxle: 1.15, rearAxles: [-1.1],
+    model: 'zipHatch', length: 3.6, width: 1.7, wheelRadius: 0.3, frontAxle: 1.15, rearAxles: [-1.1],
     parts: [
       { z: [-1.8, 1.8], y: [0.28, 0.9], finish: 'paint' },
       { z: [-1.7, 0.7], y: [0.9, 1.45], x: [-0.76, 0.76], topZ: [-1.65, 0.2], finish: 'glass' },
@@ -23,7 +23,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   familyWagon: {
-    length: 4.8, width: 1.85, wheelRadius: 0.34, frontAxle: 1.5, rearAxles: [-1.45],
+    model: 'familyWagon', length: 4.8, width: 1.85, wheelRadius: 0.34, frontAxle: 1.5, rearAxles: [-1.45],
     parts: [
       { z: [-2.4, 2.4], y: [0.3, 0.95], finish: 'paint' },
       { z: [-2.3, 0.95], y: [0.95, 1.45], x: [-0.84, 0.84], finish: 'glass' },
@@ -35,7 +35,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   boxVan: {
-    length: 5.2, width: 2.05, wheelRadius: 0.38, frontAxle: 1.75, rearAxles: [-1.7],
+    model: 'boxVan', length: 5.2, width: 2.05, wheelRadius: 0.38, frontAxle: 1.75, rearAxles: [-1.7],
     parts: [
       { z: [-2.6, 2.6], y: [0.38, 1.1], finish: 'paint' },
       { z: [1.2, 2.25], y: [1.1, 1.85], x: [-0.96, 0.96], topZ: [1.2, 1.7], finish: 'glass' },
@@ -45,7 +45,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   rallyCoupe: {
-    length: 4.3, width: 1.85, wheelRadius: 0.34, frontAxle: 1.35, rearAxles: [-1.3],
+    model: 'rallyCoupe', length: 4.3, width: 1.85, wheelRadius: 0.34, frontAxle: 1.35, rearAxles: [-1.3],
     parts: [
       { z: [-2.15, 2.15], y: [0.32, 0.88], finish: 'paint' },
       { z: [-1.3, 0.7], y: [0.88, 1.3], x: [-0.8, 0.8], topZ: [-1.1, 0.3], finish: 'glass' },
@@ -58,7 +58,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   muscle: {
-    length: 4.9, width: 1.95, wheelRadius: 0.36, frontAxle: 1.6, rearAxles: [-1.45],
+    model: 'muscle', length: 4.9, width: 1.95, wheelRadius: 0.36, frontAxle: 1.6, rearAxles: [-1.45],
     parts: [
       { z: [-2.45, 2.45], y: [0.3, 0.86], finish: 'paint' },
       { z: [-1.5, 0.2], y: [0.86, 1.28], x: [-0.82, 0.82], topZ: [-1.3, -0.1], finish: 'glass' },
@@ -70,7 +70,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   roadster: {
-    length: 4.1, width: 1.8, wheelRadius: 0.33, frontAxle: 1.3, rearAxles: [-1.25], sport: true,
+    model: 'roadster', length: 4.1, width: 1.8, wheelRadius: 0.33, frontAxle: 1.3, rearAxles: [-1.25], sport: true,
     parts: [
       { z: [-2.05, 2.05], y: [0.3, 0.82], topZ: [-2.0, 1.8], finish: 'paint' },
       { z: [0.1, 0.5], y: [0.82, 1.15], x: [-0.78, 0.78], topZ: [0.1, 0.2], finish: 'glass' },
@@ -81,7 +81,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   stretchLimo: {
-    length: 6.4, width: 1.95, wheelRadius: 0.34, frontAxle: 2.2, rearAxles: [-2.2],
+    model: 'stretchLimo', length: 6.4, width: 1.95, wheelRadius: 0.34, frontAxle: 2.2, rearAxles: [-2.2],
     parts: [
       { z: [-3.2, 3.2], y: [0.3, 0.95], finish: 'paint' },
       { z: [-2.9, 1.5], y: [0.95, 1.42], x: [-0.86, 0.86], color: '#1a1c20', finish: 'glass' },
@@ -92,7 +92,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   monsterPickup: {
-    length: 5.4, width: 2.3, wheelRadius: 0.72, frontAxle: 1.8, rearAxles: [-1.7],
+    model: 'monsterPickup', length: 5.4, width: 2.3, wheelRadius: 0.72, frontAxle: 1.8, rearAxles: [-1.7],
     parts: [
       { z: [-2.7, 2.7], y: [1.0, 1.7], x: [-1.05, 1.05], finish: 'paint' },
       { z: [-0.1, 1.4], y: [1.7, 2.3], x: [-0.95, 0.95], finish: 'glass' },
@@ -106,7 +106,7 @@ const SHAPES: Record<CarModel, Pick<VehicleSpec, 'length' | 'width' | 'wheelRadi
     ],
   },
   rocketGt: {
-    length: 4.6, width: 2.0, wheelRadius: 0.35, frontAxle: 1.45, rearAxles: [-1.35], sport: true,
+    model: 'rocketGt', length: 4.6, width: 2.0, wheelRadius: 0.35, frontAxle: 1.45, rearAxles: [-1.35], sport: true,
     parts: [
       { z: [-2.3, 2.3], y: [0.28, 0.72], topZ: [-2.3, 1.6], finish: 'paint' },
       { z: [-1.2, 0.9], y: [0.72, 1.12], x: [-0.82, 0.82], topZ: [-0.8, 0.2], topX: [-0.6, 0.6], finish: 'glass' },
@@ -130,6 +130,7 @@ export function dealerSpec(model: CarModel): VehicleSpec {
   const spec: VehicleSpec = {
     kind: 'dealerCar',
     name: stats.name,
+    model: shape.model,
     length: shape.length,
     width: shape.width,
     wheelRadius: shape.wheelRadius,

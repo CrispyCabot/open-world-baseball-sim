@@ -44,6 +44,9 @@ and `noUncheckedIndexedAccess`, zod v4.
   `src/dev-server.ts` runs the same app locally on port 8787.
 - `app` (`@owbs/app`): React 19, Vite, Three.js. `app/android/` is the
   Capacitor Android app wrapping the same build (see Android below).
+- `models/vehicles/`: the vehicles' Sculta sources, built into
+  `app/src/assets/models/vehicles/` by `scripts/build-models.sh` (see Vehicle
+  models under Game).
 - `infrastructure` (`@owbs/infrastructure`): CDK. Stacks `OpenWorldBaseballSim`
   and `OpenWorldBaseballSimBootstrap`, both in us-east-1.
 
@@ -800,7 +803,11 @@ moving cars near you.
   `remove` change it at run time (stadium rebuilds).
 - `game/vehicles/`: every vehicle.
   - `kinds.ts`: a `VehicleSpec` per kind (sedan, SUV, pickup, box truck, bus,
-    semi, semi with a box trailer, super car). A body is a list of `BodyPart`
+    semi, semi with a box trailer, super car). `model` names the Sculta model
+    drawn for the body (see Vehicle models below; a `TrailerSpec` has its own).
+    `parts` is the body's box envelope, which is never drawn: crash slices and
+    colliders, kit placement, headlight spots, the police light bar and the tow
+    bed are all worked out from it. It is a list of `BodyPart`
     boxes in vehicle space (facing +Z, origin on the ground at the center) with
     a finish (paint, dark trim, chrome, cargo, glass, head or tail light, glow),
     an optional colour override, and optional `topZ`/`topX` spans for the top
@@ -808,8 +815,8 @@ moving cars near you.
     handling, a parking weight and a mass in kg (a trailer adds its own).
     Optional: `toughness` (divides crash and blast damage), `sportWheels` and
     `tuning` (`Tuning.ts`, `Boost.ts`).
-  - The super car (`superCar.ts` holds its parts): a lime mid-engined wedge
-    of about 45 boxes with a carbon splitter, front intakes and canards, open
+  - The super car (`superCar.ts` holds its box envelope, about 45 boxes; the
+    `superCar` model draws it): a lime mid-engined wedge with a carbon splitter, front intakes and canards, open
     arches, recessed side intakes under the shoulder, a tinted canopy under a
     black roof, a rear wing on uprights with endplates, a finned diffuser,
     twin exhausts, LED headlights and a taillight bar, and cyan glow strips
@@ -830,12 +837,53 @@ moving cars near you.
     glow material, widens the camera's field of view by up to 11 degrees, and
     `Crashes` blows short blue-to-orange `LOOKS.boost` flames out of both
     exhaust tips. Smoke and fire start over its engine at the rear.
-  - `model.ts`: turns parts into one geometry per material layer, painting
-    with vertex colours so every vehicle shares five materials (glass takes
-    vertex colours too, white unless tinted; glow is unlit). A `cell` size
-    cuts each box into pieces so a live model has vertices to crumple; the
-    merged parked mesh stays coarse. `charredMaterial` replaces a wreck's glass,
-    lights and glow.
+  - `model.ts`: `bodyGeometry` turns a spec's model in a look, plus the
+    box-built kit and underglow from `carStyle.ts`, into one geometry per
+    material layer, painting with vertex colors so every vehicle shares five
+    materials (the glass material is white and its pieces carry their color,
+    darkened for tint; glow is unlit). `staticGeometry` adds the wheels for a
+    model that never animates and `trailerStaticGeometry` draws a trailer's
+    model. A `ModelDetail` picks the model: `lite` (parked and traffic cars,
+    with 10-sided tires), `full` (a live car with turning wheels) or `dent`,
+    which cuts each kit box into `DENT_CELL` (0.42 m) pieces and uses the model
+    split until no edge is longer than a cell's diagonal, so a dent has
+    vertices to move. `charredMaterial` replaces a wreck's glass, lights and glow.
+  - Vehicle models: each `VehicleModelName` (`vehicleModelNames.ts`) is a
+    Sculta source in `models/vehicles/<name>.sculta` at the repo root and a
+    GLB in `app/src/assets/models/vehicles/`, which Vite fingerprints so the
+    deploy's year-long immutable caching stays safe. `scripts/build-models.sh`
+    rebuilds every GLB with `npx -y sculta-3d@0.4.6 eval --scene --out`, plus
+    a `<name>-lite.glb` from a copy of the source with Sculta's `decimate` on
+    the heavy parts (wheel wells to a tenth, parts of 90 or more triangles to
+    a quarter, 60 to 89 to a half; built with `--no-strict`, since decimating
+    can leave a part self-intersecting). A lite model is 430 to 870 triangles,
+    a full one 1,500 to 2,400.
+    Sculta is GPL-3 and only used offline: it is in no `package.json` and the
+    game ships the GLBs alone. Model conventions: Sculta's +X is the front, Y
+    across and Z up (exported y up to glTF, then turned so the front is +Z),
+    ground at 0 and the origin mid-length, no wheels (the game draws them at
+    `wheelSpots`), the box envelope's footprint and heights, and materials
+    named after a finish (`paint`, `dark`, `chrome`, `cargo`, `glass`,
+    `headlight`, `taillight`, `glow`) or `fixed` (`modelMaterials.ts`). In
+    game, `paint` takes the car's paint, `dark` the player's accent color,
+    `fixed`, `chrome`, `cargo` and `glow` keep the material's color, `glass`
+    keeps it darkened by the tint, and the lights use the shared lamp
+    materials. A material's roughness and metalness are ignored: the layer's
+    shared material, and for the body the paint finish, decides them.
+    CloudFront does not compress `model/gltf-binary`, so the GLBs travel at
+    their file size.
+    - `vehicleModels.ts`: `loadVehicleModels()` fetches and parses every GLB
+      once (`GLTFLoader`); `App` awaits it before building the `Game` and the
+      overview capture before building its city, so `modelPieces(name, detail)`
+      can be synchronous. A model is kept as one `ModelPiece` per glTF
+      material (`modelPieces.ts` `scenePieces`); colors stay in three's
+      linear working space, the same space the game's hex colors are
+      converted into.
+    - `tessellate` halves each triangle's longest edge until no edge is longer
+      than the limit. Whether an edge is halved depends on its length alone, so
+      both triangles on an edge split it at the same points and a dent never
+      opens a crack. Split pieces are cached per model; a split model is 3.6k
+      to 35k triangles (the box trailer's long flat sides split the most).
   - `Vehicle.ts`: pose, oriented rects (`Rect`, `rectMath.ts` for the
     separating-axis test) and AABB collider slices about 1.1 m long whose
     heights follow the body, so the player can climb onto a hood or a trailer.
@@ -852,7 +900,10 @@ moving cars near you.
     a vehicle nobody drives: braked as if parked, with sideways and spin grip,
     keeping its world velocity while it turns. The trailer's axles always roll
     towards wherever the hitch went, so a shoved rig swings its trailer.
-    `dent()` crumples the cab or trailer near a world point (`crumple.ts`),
+    `dent()` crumples the cab or trailer near a world point (`crumple.ts`); the
+    first dent rebuilds it at the `dent` detail, so traffic, parked and
+    undamaged cars draw the lite or full model and `repair()` goes back to it.
+    `attach()`ed pieces (the police light bar) stay on through every rebuild.
     `scorch()` darkens the paint, `wreck()` makes the charred hulk (flat tyres,
     dark glass, a hop when it blows), `restoreDamage()` replays saved dents.
     `rects` and `cabRect` are cached objects updated on every move.
@@ -899,7 +950,8 @@ moving cars near you.
   - `SkidMarks.ts`: a ring buffer of instanced streaks under the rear
     wheels whenever the driven vehicle slides. `FleetMesh.ts` merges the parked
     vehicles into one mesh per layer for each of 3x3 patches of the city (about
-    37 meshes, about 990k vertices in all), so the camera and the sun's small
+    45 meshes, about 488k triangles and 1.46M vertices in all with the lite
+    models; the box bodies before them were 327k triangles), so the camera and the sun's small
     shadow box cull the far patches; getting into one zeroes its vertex range
     and swaps in a live model with spinning, steering wheels, which stays live.
   - `Headlights.ts` (`Game.headlights`): the player's car's lights. `attach` on
@@ -911,9 +963,9 @@ moving cars near you.
     penumbra 0.7, decay 0.5, aimed at the road 14 m ahead) at 0.25 of full by
     day, two additive vertex-faded beam cones (7 m, flattened, `fog: false`) and
     two halo sprites that show only with `darkness`, all in one group placed on
-    the vehicle's pose each frame. Lamp spots come from the front `headlight`
-    parts of `styledParts` (a bus's sign excluded), refitted when `look`
-    changes. `Vehicle.setLamps(level)` gives the live model's lenses their own
+    the vehicle's pose each frame. Lamp spots come from the spec's front
+    `headlight` box parts (a bus's sign excluded) raised by the ride height,
+    refitted when `look` changes. `Vehicle.setLamps(level)` gives the live model's lenses their own
     clone of the headlight material (kept across `restyle` and `repair`); null
     hands them back to the shared one, which every parked and traffic vehicle
     uses and `setVehicleDarkness` fades on at dusk. `GameStatus.headlights` is
@@ -926,10 +978,10 @@ moving cars near you.
   the outermost roads (-2 and 7). `ROUTES` gives each loop its count each way
   (5, 3, 1 and 7: `TRAFFIC_CARS`, 32 in all, up from 20), spread evenly by
   distance round the loop (`pointAt`), the other direction offset by half a
-  gap. Budget: traffic models are baked-wheel (`build(false)`, 4 meshes, the
-  body and glass casting shadows); the mix averages about 1,760 triangles, so
-  32 cars are about 56k triangles and 128 meshes (20 were 35k and 80), plus
-  up to 16 parked extras (about 22k, 64 meshes) and up to 6 tow trucks (2,580
+  gap. Budget: traffic models are baked-wheel lite models (`build(false)`, 4
+  or 5 meshes, the body and glass casting shadows); the mix averages about 820
+  triangles, so 32 cars are about 26k triangles and 140 meshes, plus up to 16
+  parked extras (about 13k, 70 meshes) and up to 6 tow trucks (about 2,530
   triangles and 11 meshes each). Every number that tunes traffic is
   `TRAFFIC` (`traffic/tuning.ts`), which the city wiki article reads.
   - Cars (`traffic/MovingCar.ts`): `s` is metres round the loop's `Lane`
@@ -2711,10 +2763,11 @@ parking decks (`GARAGE_DECKS`, `LEVEL` 3 m apart) plus an open roof.
   its `look`, and `StoresState.specialLooks` the super car's. Picks preview
   live through `Vehicle.restyle(look)` (rebuilds the model, keeping dents and
   scorch); closing without paying puts the saved look back.
-  `vehicles/carStyle.ts` turns a look into parts: accent colour on the dark
-  trim, kit parts and a glow-layer underglow added to the merged layers, glass
-  darkened for tint, every part shifted for ride height, and sport or classic
-  wheels with the rim colour (`wheelGeometry`). The finishes are shared body
+  `vehicles/carStyle.ts` holds the look's pieces: `addOnParts` (kit boxes
+  sized to the box envelope and raised by the ride height, and a glow-layer
+  underglow), `rideLift`, `glassTint` and sport or classic wheels with the rim
+  color (`wheelGeometry`); `model.ts` puts the accent color on the model's
+  dark pieces, darkens its glass and raises it by the ride height. The finishes are shared body
   materials (`bodyMaterials`, one per finish), so a done-up car is still one
   mesh per layer; fleet vehicles, the dealership turntable and parked owned
   cars all build from the same look.
@@ -3320,6 +3373,9 @@ into `.env.local` (`TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
 (`VITE_API_URL=http://localhost:8787` and the two pool ids) and
 `app/.env.android.local` (the deployed `ApiUrl` and the two pool ids). `npm run dev` runs `dev:api` (tsx watch on `api/src/dev-server.ts`)
 and `dev:app` together; the local API talks to the deployed table.
+
+After changing a vehicle model in `models/vehicles/`, run
+`scripts/build-models.sh` and commit the regenerated GLBs with the source.
 
 ## Checks
 
