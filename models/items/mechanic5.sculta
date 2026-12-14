@@ -1,0 +1,6 @@
+tray_c = (0.357, 0.373, 0.388)
+tray = box(0.62, 0.3, 0.025, at=(0, -0.15, -0.13)) | inset(top, 0.014, depth=-0.008) | mat("steel", color=tray_c, metallic=0.4, roughness=0.6)
+pipe_c = (0.718, 0.737, 0.761)
+dark_c = (0.227, 0.239, 0.259)
+exhaust = pipe(0.045, 0.039, 0.43, segs=12, axis=x, at=(-0.005, -0.12, -0.05)) | add(pipe(0.054, 0.039, 0.012, segs=12, axis=x, at=(-0.214, -0.12, -0.05))) | mat("chrome", color=pipe_c, metallic=0.85, roughness=0.3)
+tip = pipe(0.06, 0.053, 0.08, segs=12, axis=x, at=(0.25, -0.12, -0.05)) | add(box(0.03, 0.05, 0.028, at=[(-0.15, -0.12, -0.104), (0.05, -0.12, -0.104)])) | mat("dark", color=dark_c, metallic=0.5, roughness=0.6)

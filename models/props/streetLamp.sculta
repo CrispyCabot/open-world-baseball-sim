@@ -1,0 +1,6 @@
+dark = (0.176, 0.188, 0.204)
+lit = (1.0, 0.953, 0.816)
+
+pole = revolve([(0.13, 0), (0.13, 0.35), (0.065, 0.5), (0.065, 4.9), (0.12, 4.97), (0, 4.97)], segs=6) | mat("metal", color=dark, metallic=0.4, roughness=0.5)
+cap = revolve([(0.24, 5.3), (0.08, 5.44), (0.03, 5.5), (0, 5.6)], segs=6) | mat("metal", color=dark, metallic=0.4, roughness=0.5)
+lamp = revolve([(0.13, 4.97), (0.21, 5.3), (0, 5.3)], segs=6) | mat("glow", color=lit, emissive=(1.0, 0.851, 0.541))

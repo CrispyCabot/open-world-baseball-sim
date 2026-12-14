@@ -1,0 +1,8 @@
+tray_c = (0.357, 0.373, 0.388)
+tray = box(0.62, 0.3, 0.025, at=(0, -0.15, -0.13)) | inset(top, 0.014, depth=-0.008) | mat("steel", color=tray_c, metallic=0.4, roughness=0.6)
+case_c = (0.145, 0.129, 0.118)
+red_c = (0.784, 0.259, 0.227)
+blue_c = (0.184, 0.427, 0.702)
+battery = box(0.31, 0.172, 0.142, at=(0, -0.15, -0.0475)) | bevel(vertical, 0.012, segs=2) | add(box(0.32, 0.18, 0.04, at=(0, -0.15, 0.04)) | inset(top, 0.024, depth=-0.006)) | add(cyl(0.022, 0.012, segs=8, at=[(-0.1, -0.15, 0.06), (0.1, -0.15, 0.06)])) | add(tube([(-0.05, -0.15, 0.056), (-0.035, -0.15, 0.082), (0.035, -0.15, 0.082), (0.05, -0.15, 0.056)], r=0.006, segs=6)) | mat("plastic", color=case_c, roughness=0.6)
+positive = cone(0.016, 0.012, 0.03, segs=8) | move(-0.1, -0.15, 0.078) | mat("red", color=red_c, roughness=0.5)
+negative = cone(0.016, 0.012, 0.03, segs=8) | move(0.1, -0.15, 0.078) | mat("blue", color=blue_c, roughness=0.5)

@@ -1,0 +1,9 @@
+tray_c = (0.357, 0.373, 0.388)
+tray = box(0.62, 0.3, 0.025, at=(0, -0.15, -0.13)) | inset(top, 0.014, depth=-0.008) | mat("steel", color=tray_c, metallic=0.4, roughness=0.6)
+ceramic_c = (0.914, 0.902, 0.875)
+plug_c = (0.718, 0.737, 0.761)
+_steel = revolve([(0, -0.118), (0.0085, -0.118), (0.0085, -0.064), (0.017, -0.064), (0.017, -0.044), (0, -0.044)], segs=6)
+_insulator = revolve([(0, -0.046), (0.0125, -0.046), (0.0085, 0.026), (0.0045, 0.04), (0, 0.04)], segs=6)
+_xs = [(-0.12, -0.15, 0), (-0.04, -0.15, 0), (0.04, -0.15, 0), (0.12, -0.15, 0)]
+metal = _steel | move(-0.12, -0.15, 0) | add(_steel, at=_xs) | mat("metal", color=plug_c, metallic=0.8, roughness=0.35)
+ceramic = _insulator | move(-0.12, -0.15, 0) | add(_insulator, at=_xs) | mat("ceramic", color=ceramic_c, roughness=0.3) | smooth(50)

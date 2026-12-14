@@ -15,7 +15,6 @@ function isModelMaterial(name: string): name is ModelMaterial {
 /** A parsed model's meshes merged per material, in vehicle space; every material must be named after a finish or fixed. */
 export function scenePieces(scene: THREE.Object3D, file: string): ModelPiece[] {
   const groups = new Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>();
-  scene.updateMatrixWorld(true);
   scene.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     const material = child.material as THREE.MeshStandardMaterial;
