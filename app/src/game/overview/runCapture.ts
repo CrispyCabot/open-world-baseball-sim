@@ -1,4 +1,4 @@
-import { loadVehicleModels } from '../vehicles/vehicleModels.js';
+import { loadModels } from '../models/models.js';
 import { baseCityScene } from './baseCityScene.js';
 import type { CaptureOptions } from './CaptureOptions.js';
 import { captureOverview } from './captureOverview.js';
@@ -21,7 +21,7 @@ export async function runCapture(root: HTMLElement, params: URLSearchParams) {
       const value = number(params, name);
       if (value !== undefined) options[name] = value;
     }
-    await loadVehicleModels();
+    await loadModels();
     const blob = await captureOverview(baseCityScene, options);
     if (blob.type !== type) throw new Error(`This browser cannot encode ${type}.`);
     const link = document.createElement('a');

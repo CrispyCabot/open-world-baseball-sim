@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { audio } from '../audio/audio.js';
 import type { LoopHandle } from '../audio/LoopHandle.js';
+import { modelLayer } from '../models/modelLayer.js';
 import type { GroundPoint } from '../navigation/GroundPoint.js';
 import { POLICE } from './tuning.js';
 
 const ACCELERATION = 9;
 const LEAVE_AFTER = 12;
 const ROTOR_SPIN = 28;
-const HULL = new THREE.MeshStandardMaterial({ color: '#1d2d52', roughness: 0.5, metalness: 0.3 });
-const DARK = new THREE.MeshStandardMaterial({ color: '#15171c', roughness: 0.7 });
+const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
 
 /**
  * The police helicopter at the top wanted level: it flies over where the police think the player is and sees
@@ -26,7 +26,8 @@ export class Helicopter {
   private vz = 0;
   private heading = 0;
   private readonly craft = new THREE.Group();
-  private readonly rotor = new THREE.Group();
+  private readonly rotor: THREE.Mesh;
+  private readonly tailRotor: THREE.Mesh;
   private readonly beam: THREE.MeshBasicMaterial;
   private readonly pool: THREE.MeshBasicMaterial;
   private readonly cone: THREE.Mesh;
@@ -38,19 +39,22 @@ export class Helicopter {
     this.x = x;
     this.z = z;
     const { height, beam } = POLICE.helicopter;
-    const box = (w: number, h: number, d: number, px: number, py: number, pz: number, material: THREE.Material) => {
-      const geometry = new THREE.BoxGeometry(w, h, d);
+    const part = (name: string) => {
+      const geometry = modelLayer('props/helicopter', 'solid', { parts: [name] });
       this.geometries.push(geometry);
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(px, py, pz);
+      return new THREE.Mesh(geometry, PAINT);
+    };
+    const hub = (name: string) => {
+      const mesh = part(name);
+      new THREE.Box3().setFromObject(mesh).getCenter(mesh.position);
+      mesh.geometry.translate(-mesh.position.x, -mesh.position.y, -mesh.position.z);
       return mesh;
     };
     const craft = this.craft;
     craft.rotation.order = 'XZY';
-    craft.add(box(1.8, 1.6, 3.6, 0, 0, 0, HULL), box(0.4, 0.4, 3.4, 0, 0.3, -3.2, HULL), box(0.1, 1, 0.8, 0, 0.7, -4.8, HULL), box(0.15, 0.15, 3.2, -0.8, -1, 0, DARK), box(0.15, 0.15, 3.2, 0.8, -1, 0, DARK));
-    this.rotor.add(box(9, 0.05, 0.3, 0, 0, 0, DARK), box(0.3, 0.05, 9, 0, 0, 0, DARK));
-    this.rotor.position.y = 1;
-    craft.add(this.rotor);
+    this.rotor = hub('rotor');
+    this.tailRotor = hub('tailRotor');
+    craft.add(part('hull'), this.rotor, this.tailRotor);
     craft.position.y = height;
     this.beam = new THREE.MeshBasicMaterial({ color: '#fff6dc', transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     this.pool = new THREE.MeshBasicMaterial({ color: '#fff6dc', transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -83,6 +87,7 @@ export class Helicopter {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.rotor.rotation.y += ROTOR_SPIN * dt;
+    this.tailRotor.rotation.x += ROTOR_SPIN * 2 * dt;
     this.beam.opacity = night ? 0.16 : 0.05;
     this.pool.opacity = night ? 0.32 : 0.12;
     this.cone.visible = this.disc.visible = !this.leaving;

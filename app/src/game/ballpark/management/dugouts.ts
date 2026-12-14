@@ -1,5 +1,6 @@
 import type { StadiumTier } from '@owbs/shared';
 import * as THREE from 'three';
+import { modelLayer } from '../../models/modelLayer.js';
 import type { BatRack } from '../BatRack.js';
 import { INFIELD_SCALE } from '../field.js';
 import { chainLinkTexture, signTexture } from './canvases.js';
@@ -35,6 +36,8 @@ class DugoutKit {
   readonly floor: THREE.Material;
   readonly wood: THREE.Material;
   readonly pad: THREE.Material;
+  /** Draws Sculta models in their own vertex colors. */
+  readonly colored = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
   readonly glow: THREE.Material | null;
   readonly edge: THREE.Material;
   private linkMaterial: THREE.Material | null = null;
@@ -247,14 +250,13 @@ function cubbies(kit: DugoutKit, frame: THREE.Group, half: number, depth: number
   const count = Math.floor((x1 - x0) / 0.5);
   const cell = (x1 - x0) / count;
   for (const y of [y0, y1]) b.box(kit.frame, (x0 + x1) / 2, y, back + deep / 2, x1 - x0, 0.04, deep, 0, frame);
-  const helmet = new THREE.SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  const helmet = modelLayer('props/battingHelmet', 'solid', { colors: { pad: TIER_LOOKS[kit.tier].dugoutStyle.pad } });
   for (let n = 0; n <= count; n++) b.box(kit.frame, x0 + n * cell, (y0 + y1) / 2, back + deep / 2, 0.03, y1 - y0, deep, 0, frame);
   for (let n = 0; n < count; n++) {
     const x = x0 + (n + 0.5) * cell;
-    const shell = new THREE.Mesh(helmet, kit.pad);
+    const shell = new THREE.Mesh(helmet, kit.colored);
     shell.position.set(x, y0 + 0.02, back + 0.17);
     b.add(shell, frame);
-    b.box(kit.pad, x, y0 + 0.03, back + 0.32, 0.18, 0.02, 0.1, 0, frame);
   }
 }
 
@@ -263,10 +265,9 @@ function cooler(kit: DugoutKit, frame: THREE.Group, half: number, depth: number)
   const x = half - 0.75;
   const z = -depth / 2 + 1.25;
   b.box(kit.frame, x, FLOOR + 0.3, z, 0.5, 0.6, 0.5, 0, frame);
-  const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 14), b.paint('#ee7a1c', 0.5));
-  jug.position.set(x, FLOOR + 0.85, z);
+  const jug = new THREE.Mesh(modelLayer('props/waterJug', 'solid'), kit.colored);
+  jug.position.set(x, FLOOR + 0.6, z);
   b.add(jug, frame);
-  b.box(b.paint('#f4f1e8', 0.5), x, FLOOR + 1.12, z, 0.36, 0.06, 0.36, 0, frame);
   b.solidIn(frame, x - 0.3, x + 0.3, FLOOR, FLOOR + 1.1, z - 0.3, z + 0.3);
 }
 

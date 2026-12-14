@@ -37,6 +37,7 @@ import type { Garage } from './garages/Garage.js';
 import { Garages } from './garages/Garages.js';
 import { RAMP, RAMP_LANE } from './garages/layout.js';
 import { setGarageDarkness } from './garages/sign.js';
+import { modelLayer } from './models/modelLayer.js';
 
 const AWNING_COLORS = ['#b8453c', '#2f6f73', '#d9a441', '#3f5f8f', '#5c7f45'];
 export const BAY_WIDTH = 3.2;
@@ -125,6 +126,7 @@ export class City {
   readonly darkMaterial = standard('#2d3034', { roughness: 0.5 });
   readonly lampMaterial = standard('#fff3d0', { emissive: '#ffd98a', emissiveIntensity: 0.15 });
   private readonly woodMaterial = standard('#8a5a35');
+  private readonly benchGeometry = modelLayer('props/bench', 'solid');
   private readonly crateMaterial = new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.9 });
   private readonly trees: THREE.Vector3[] = [];
   private readonly lamps: THREE.Vector3[] = [];
@@ -650,23 +652,15 @@ export class City {
   }
 
   private buildFountain(cx: number, cz: number) {
-    const stone = standard('#bdb6a8');
     const base = CURB_HEIGHT;
-    const parts: [THREE.CylinderGeometry, THREE.Material, number][] = [
-      [new THREE.CylinderGeometry(4.2, 4.4, 0.7, 40), stone, base + 0.35],
-      [new THREE.CylinderGeometry(0.35, 0.45, 2.1, 16), stone, base + 1.05],
-      [new THREE.CylinderGeometry(1.3, 0.6, 0.3, 24), stone, base + 2.15],
-    ];
-    for (const [geometry, material, y] of parts) {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(cx, y, cz);
-      this.add(mesh);
-    }
+    const stone = new THREE.Mesh(modelLayer('props/fountain', 'solid'), this.decorMaterial);
+    stone.position.set(cx, base, cz);
+    this.add(stone);
     const water = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.9, 3.9, 0.06, 40),
+      modelLayer('props/fountain', 'water'),
       new THREE.MeshStandardMaterial({ color: '#4f93b8', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.85 }),
     );
-    water.position.set(cx, base + 0.62, cz);
+    water.position.set(cx, base, cz);
     this.add(water, false);
 
     this.solid(cx, cz, 7.6, 4.6, base, base + 0.7);
@@ -723,17 +717,7 @@ export class City {
   }
 
   private addBench(x: number, z: number, rotation: number) {
-    const bench = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.5), this.woodMaterial);
-    seat.position.y = 0.45;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.4, 0.06), this.woodMaterial);
-    back.position.set(0, 0.78, -0.24);
-    bench.add(seat, back);
-    for (const side of [-0.75, 0.75]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.45), this.darkMaterial);
-      leg.position.set(side, 0.22, 0);
-      bench.add(leg);
-    }
+    const bench = new THREE.Mesh(this.benchGeometry, this.decorMaterial);
     bench.position.set(x, CURB_HEIGHT, z);
     bench.rotation.y = rotation;
     this.add(bench);
@@ -779,12 +763,13 @@ export class City {
   }
 
   private buildLamps() {
-    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 5, 8), this.darkMaterial, this.lamps.length);
-    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.35, 0.45), this.lampMaterial, this.lamps.length);
+    const pole = new THREE.InstancedMesh(modelLayer('props/streetLamp', 'solid'), this.decorMaterial, this.lamps.length);
+    const head = new THREE.InstancedMesh(modelLayer('props/streetLamp', 'glow'), this.lampMaterial, this.lamps.length);
     const matrix = new THREE.Matrix4();
     this.lamps.forEach((spot, index) => {
-      pole.setMatrixAt(index, matrix.makeTranslation(spot.x, spot.y + 2.5, spot.z));
-      head.setMatrixAt(index, matrix.makeTranslation(spot.x, spot.y + 5.15, spot.z));
+      matrix.makeTranslation(spot.x, spot.y, spot.z);
+      pole.setMatrixAt(index, matrix);
+      head.setMatrixAt(index, matrix);
     });
     this.add(pole);
     this.add(head, false);
