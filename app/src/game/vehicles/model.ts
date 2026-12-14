@@ -2,16 +2,20 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEFAULT_CAR_LOOK, type CarLook, type PaintFinish } from '@owbs/shared';
 import type { BodyPart, Finish } from './BodyPart.js';
-import { sportWheels, styledParts } from './carStyle.js';
+import { addOnParts, glassTint, rideLift, sportWheels } from './carStyle.js';
+import type { ModelPiece } from './ModelPiece.js';
+import type { VehicleModelName } from './vehicleModelNames.js';
+import { DENT_CELL, type ModelDetail, modelPieces } from './vehicleModels.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 
 export type Layer = 'body' | 'glass' | 'headlight' | 'taillight' | 'glow';
+type Pieces = [Layer, THREE.BufferGeometry][];
 
 const FINISH_COLORS: Partial<Record<Finish, string>> = {
   dark: '#26282b',
   chrome: '#b9bec4',
   cargo: '#e9e6df',
-  glass: '#ffffff',
+  glass: '#2a3946',
   glow: '#d8fbff',
 };
 const TIRE = new THREE.Color('#1c1d1f');
@@ -21,10 +25,11 @@ const SPOKE = new THREE.Color('#c5cad0');
 const DISC = new THREE.Color('#7b7f85');
 const CALIPER = new THREE.Color('#d7261e');
 const SPOKES = 5;
+const BLACK = new THREE.Color('#000000');
 
 export const vehicleMaterials = {
   body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }),
-  glass: new THREE.MeshStandardMaterial({ vertexColors: true, color: '#2a3946', roughness: 0.12, metalness: 0.5 }),
+  glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.5 }),
   headlight: new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#fff1c2', emissiveIntensity: 0.4 }),
   taillight: new THREE.MeshStandardMaterial({ color: '#a3201b', emissive: '#ff2a1a', emissiveIntensity: 0.3 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -82,11 +87,11 @@ function plain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return flat;
 }
 
-/** One wheel centered on its axle, colours baked in, ready to merge or spin. */
-export function wheelGeometry(radius: number, sport = false, rim: string | null = null): THREE.BufferGeometry {
+/** One wheel centered on its axle, colors baked in, ready to merge or spin; a lite one has fewer sides. */
+export function wheelGeometry(radius: number, sport = false, rim: string | null = null, lite = false): THREE.BufferGeometry {
   if (sport) return sportWheelGeometry(radius, rim ? new THREE.Color(rim) : SPOKE);
-  const tire = colored(new THREE.CylinderGeometry(radius, radius, 0.32, 16).rotateZ(Math.PI / 2), TIRE);
-  const hub = colored(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.34, 10).rotateZ(Math.PI / 2), rim ? new THREE.Color(rim) : HUB);
+  const tire = colored(new THREE.CylinderGeometry(radius, radius, 0.32, lite ? 10 : 16).rotateZ(Math.PI / 2), TIRE);
+  const hub = colored(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, 0.34, lite ? 6 : 10).rotateZ(Math.PI / 2), rim ? new THREE.Color(rim) : HUB);
   return mergeGeometries([tire, hub]);
 }
 
@@ -142,10 +147,8 @@ function segments(size: number, cell: number): number {
 }
 
 /** cell above 0 splits every box into pieces about that size, so the body can be crumpled where it is hit. */
-export function partsGeometry(parts: BodyPart[], width: number, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
-  const paintColor = new THREE.Color(paint);
-  const buckets = new Map<Layer, THREE.BufferGeometry[]>();
-  for (const part of parts) {
+function partPieces(parts: BodyPart[], width: number, paint: THREE.Color, cell: number): Pieces {
+  return parts.map((part) => {
     const [x0, x1] = part.x ?? [-width / 2, width / 2];
     const [w, h, d] = [x1 - x0, part.y[1] - part.y[0], part.z[1] - part.z[0]];
     const geometry = new THREE.BoxGeometry(w, h, d, segments(w, cell), segments(h, cell), segments(d, cell)).translate(
@@ -156,12 +159,40 @@ export function partsGeometry(parts: BodyPart[], width: number, paint: string, c
     if (part.topZ || part.topX) taper(geometry, part, x0, x1);
     const layer = LAYER_OF[part.finish];
     const color = part.color ?? FINISH_COLORS[part.finish];
-    const shaded = SHADED.has(layer) ? colored(geometry, color ? new THREE.Color(color) : paintColor) : plain(geometry);
-    buckets.set(layer, [...(buckets.get(layer) ?? []), shaded]);
-  }
-  const merged: Partial<Record<Layer, THREE.BufferGeometry>> = {};
-  for (const [layer, list] of buckets) merged[layer] = mergeGeometries(list);
-  return merged;
+    return [layer, SHADED.has(layer) ? colored(geometry, color ? new THREE.Color(color) : paint) : plain(geometry)];
+  });
+}
+
+function pieceColor(piece: ModelPiece, paint: THREE.Color, look: CarLook): THREE.Color {
+  if (piece.material === 'paint') return paint;
+  if (piece.material === 'dark' && look.accent) return new THREE.Color(look.accent);
+  if (piece.material === 'glass') return piece.color.clone().lerp(BLACK, glassTint(look));
+  return piece.color;
+}
+
+/** A model in the look: the paint on paint, the accent on dark, the glass tinted, fixed panels in their own color, raised or lowered to the ride height. */
+function modelLayers(model: VehicleModelName, paint: THREE.Color, look: CarLook, detail: ModelDetail): Pieces {
+  const lift = rideLift(look);
+  return modelPieces(model, detail).map((piece) => {
+    const layer = piece.material === 'fixed' ? 'body' : LAYER_OF[piece.material];
+    const geometry = piece.geometry.clone().translate(0, lift, 0);
+    return [layer, SHADED.has(layer) ? colored(geometry, pieceColor(piece, paint, look)) : geometry];
+  });
+}
+
+function merged(pieces: Pieces): Partial<Record<Layer, THREE.BufferGeometry>> {
+  const buckets = new Map<Layer, THREE.BufferGeometry[]>();
+  for (const [layer, geometry] of pieces) buckets.set(layer, [...(buckets.get(layer) ?? []), geometry]);
+  const layers: Partial<Record<Layer, THREE.BufferGeometry>> = {};
+  for (const [layer, list] of buckets) layers[layer] = mergeGeometries(list);
+  return layers;
+}
+
+/** The body as the player has done it up: the model in the look with the box-built kit and underglow on top. */
+export function bodyGeometry(spec: VehicleSpec, paint: string, look: CarLook, detail: ModelDetail): Partial<Record<Layer, THREE.BufferGeometry>> {
+  const color = new THREE.Color(look.paint ?? paint);
+  const cell = detail === 'dent' ? DENT_CELL : 0;
+  return merged([...modelLayers(spec.model, color, look, detail), ...partPieces(addOnParts(spec, look), spec.width, color, cell)]);
 }
 
 /** Wheel positions in vehicle space: [x, y, z] for each wheel. */
@@ -174,10 +205,10 @@ export function wheelSpots(axles: number[], width: number, radius: number): [num
 }
 
 /** Every layer of a vehicle with its wheels merged in, for parked or background vehicles that never animate. */
-export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0, look: CarLook = DEFAULT_CAR_LOOK): Partial<Record<Layer, THREE.BufferGeometry>> {
-  const layers = partsGeometry(styledParts(spec, look), spec.width, look.paint ?? paint, cell);
+export function staticGeometry(spec: VehicleSpec, paint: string, look: CarLook, detail: ModelDetail): Partial<Record<Layer, THREE.BufferGeometry>> {
+  const layers = bodyGeometry(spec, paint, look, detail);
   const sport = sportWheels(spec, look);
-  const wheel = wheelGeometry(spec.wheelRadius, sport, look.rim);
+  const wheel = wheelGeometry(spec.wheelRadius, sport, look.rim, detail === 'lite');
   const wheels = wheelSpots([spec.frontAxle, ...spec.rearAxles], spec.width, spec.wheelRadius).flatMap(([x, y, z]) => [
     wheel.clone().translate(x, y, z),
     ...(sport ? [brakeGeometry(spec.wheelRadius, Math.sign(x)).translate(x, y, z)] : []),
@@ -186,11 +217,11 @@ export function staticGeometry(spec: VehicleSpec, paint: string, cell = 0, look:
   return layers;
 }
 
-export function trailerStaticGeometry(spec: VehicleSpec, paint: string, cell = 0): Partial<Record<Layer, THREE.BufferGeometry>> {
+export function trailerStaticGeometry(spec: VehicleSpec, paint: string, detail: ModelDetail): Partial<Record<Layer, THREE.BufferGeometry>> {
   const trailer = spec.trailer;
   if (!trailer) return {};
-  const layers = partsGeometry(trailer.parts, trailer.width, paint, cell);
-  const wheel = wheelGeometry(trailer.wheelRadius);
+  const layers = merged(modelLayers(trailer.model, new THREE.Color(paint), DEFAULT_CAR_LOOK, detail));
+  const wheel = wheelGeometry(trailer.wheelRadius, false, null, detail === 'lite');
   const wheels = wheelSpots(trailer.axles, trailer.width, trailer.wheelRadius).map(([x, y, z]) => wheel.clone().translate(x, y, z));
   layers.body = mergeGeometries([layers.body, ...wheels].filter((g): g is THREE.BufferGeometry => !!g));
   return layers;

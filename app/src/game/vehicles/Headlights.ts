@@ -1,7 +1,7 @@
 import type { CarLook } from '@owbs/shared';
 import * as THREE from 'three';
 import { haloTexture } from '../ballpark/management/canvases.js';
-import { styledParts } from './carStyle.js';
+import { rideLift } from './carStyle.js';
 import type { Vehicle } from './Vehicle.js';
 
 const TINT = '#fff2d8';
@@ -44,9 +44,9 @@ function average(values: number[]): number {
 /** The left and right lamp in vehicle space, from the front headlight parts (not a bus's lit destination sign). */
 function lampSpots(vehicle: Vehicle): [THREE.Vector3, THREE.Vector3] {
   const { spec } = vehicle;
-  const lamps = styledParts(spec, vehicle.look).filter((part) => part.finish === 'headlight' && part.z[0] + part.z[1] > 0 && part.y[0] + part.y[1] < 3.6);
+  const lamps = spec.parts.filter((part) => part.finish === 'headlight' && part.z[0] + part.z[1] > 0 && part.y[0] + part.y[1] < 3.6);
   const front = lamps.length ? Math.max(...lamps.map((part) => part.z[1])) : spec.length / 2;
-  const height = lamps.length ? average(lamps.map((part) => (part.y[0] + part.y[1]) / 2)) : 0.7;
+  const height = lamps.length ? average(lamps.map((part) => (part.y[0] + part.y[1]) / 2)) + rideLift(vehicle.look) : 0.7;
   const offsets = lamps.map((part) => Math.abs(((part.x?.[0] ?? 0) + (part.x?.[1] ?? 0)) / 2)).filter((x) => x > 0.05);
   const across = offsets.length ? average(offsets) : spec.width / 2 - 0.35;
   return [new THREE.Vector3(-across, height, front), new THREE.Vector3(across, height, front)];

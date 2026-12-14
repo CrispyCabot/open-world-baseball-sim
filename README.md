@@ -279,6 +279,21 @@ npm run build
 `npm run dev:app` runs the game alone. The API needs a deployed stack, since
 it uses the real profiles table and the shared Cognito pool.
 
+### Vehicle models
+
+Every vehicle body is a [Sculta](https://www.npmjs.com/package/sculta-3d)
+model: the source is `models/vehicles/<name>.sculta` and the game loads the
+GLB built from it in `app/src/assets/models/vehicles/`, plus a decimated
+`<name>-lite.glb` that parked and traffic cars draw. After editing a source,
+rebuild the GLBs and commit both:
+
+```sh
+scripts/build-models.sh    # runs npx -y sculta-3d@0.4.6 for every source
+```
+
+Sculta is GPL-3, so it is only run here, never added to a `package.json`; the
+game ships the GLBs alone.
+
 ### The Home screen image
 
 Home shows a still picture of the whole city instead of the live 3D world.

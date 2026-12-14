@@ -20,6 +20,7 @@ import { audio } from './game/audio/audio.js';
 import { Game } from './game/Game.js';
 import type { GameStatus } from './game/GameStatus.js';
 import type { TrainingHud } from './game/training/TrainingHud.js';
+import { loadVehicleModels } from './game/vehicles/vehicleModels.js';
 import type { Session } from './Session.js';
 import { TouchControls } from './TouchControls.js';
 import { WantedStars } from './ui/WantedStars.js';
@@ -189,10 +190,16 @@ export function App() {
         enter(built);
       }
     };
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(build);
+    let cancelled = false;
+    let frame = 0;
+    void loadVehicleModels().then(() => {
+      if (cancelled) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(build);
+      });
     });
     return () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       if (!instance) return;
       const built = instance;

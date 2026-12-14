@@ -1,5 +1,4 @@
 import type { CarLook } from '@owbs/shared';
-import * as THREE from 'three';
 import type { BodyPart, Finish } from './BodyPart.js';
 import type { VehicleSpec } from './VehicleSpec.js';
 
@@ -7,7 +6,6 @@ const KIT = '#26282b';
 const CHROME = '#b9bec4';
 const TINT_DARKNESS = { none: 0, light: 0.35, dark: 0.65, limo: 0.85 } as const;
 const RIDE_OFFSET = { slammed: -0.08, low: -0.04, stock: 0, raised: 0.06, lifted: 0.13 } as const;
-const BLACK = new THREE.Color('#000000');
 
 /** The highest top face among the solid parts over a stretch of the length. */
 function topOver(parts: readonly BodyPart[], z0: number, z1: number): number {
@@ -71,21 +69,21 @@ function kitParts(spec: VehicleSpec, look: CarLook): BodyPart[] {
   return kits;
 }
 
-function tinted(color: string | undefined, darkness: number): string {
-  return `#${new THREE.Color(color ?? '#ffffff').lerp(BLACK, darkness).getHexString()}`;
+export function rideLift(look: CarLook): number {
+  return RIDE_OFFSET[look.ride];
 }
 
-/** The body as the player has done it up: trim in the accent colour, tinted glass, the kit, the ride height and the underglow. */
-export function styledParts(spec: VehicleSpec, look: CarLook): BodyPart[] {
-  const darkness = TINT_DARKNESS[look.tint];
-  const lift = RIDE_OFFSET[look.ride];
-  const body = [...spec.parts.map((part): BodyPart => {
-    if (part.finish === 'dark' && look.accent) return { ...part, color: look.accent };
-    if (part.finish === 'glass' && darkness > 0) return { ...part, color: tinted(part.color, darkness) };
-    return part;
-  }), ...kitParts(spec, look)].map((part): BodyPart => (lift ? { ...part, y: [part.y[0] + lift, part.y[1] + lift] } : part));
-  if (look.underglow) body.push({ z: [-spec.length / 2 + 0.45, spec.length / 2 - 0.45], y: [0.02, 0.03], x: [-spec.width / 2 + 0.2, spec.width / 2 - 0.2], finish: 'glow', color: look.underglow });
-  return body;
+/** How far the glass is darkened towards black, 0 to 1. */
+export function glassTint(look: CarLook): number {
+  return TINT_DARKNESS[look.tint];
+}
+
+/** The box-built pieces the player adds on top of the model: the kit at the ride height, and the underglow. */
+export function addOnParts(spec: VehicleSpec, look: CarLook): BodyPart[] {
+  const lift = rideLift(look);
+  const parts = kitParts(spec, look).map((part): BodyPart => ({ ...part, y: [part.y[0] + lift, part.y[1] + lift] }));
+  if (look.underglow) parts.push({ z: [-spec.length / 2 + 0.45, spec.length / 2 - 0.45], y: [0.02, 0.03], x: [-spec.width / 2 + 0.2, spec.width / 2 - 0.2], finish: 'glow', color: look.underglow });
+  return parts;
 }
 
 /** Whether the wheels are the spoked sport kind, from the spec unless the look picks a style. */
