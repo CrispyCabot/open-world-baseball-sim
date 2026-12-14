@@ -44,9 +44,10 @@ and `noUncheckedIndexedAccess`, zod v4.
   `src/dev-server.ts` runs the same app locally on port 8787.
 - `app` (`@owbs/app`): React 19, Vite, Three.js. `app/android/` is the
   Capacitor Android app wrapping the same build (see Android below).
-- `models/vehicles/`: the vehicles' Sculta sources, built into
-  `app/src/assets/models/vehicles/` by `scripts/build-models.sh` (see Vehicle
-  models under Game).
+- `models/`: the Sculta sources of the vehicles (`vehicles/`), street and
+  ballpark props (`props/`) and store shelf items (`items/`), built into
+  `app/src/assets/models/<folder>/` by `scripts/build-models.sh` (see Vehicle
+  models and Prop and item models under Game).
 - `infrastructure` (`@owbs/infrastructure`): CDK. Stacks `OpenWorldBaseballSim`
   and `OpenWorldBaseballSimBootstrap`, both in us-east-1.
 
@@ -872,10 +873,9 @@ moving cars near you.
     shared material, and for the body the paint finish, decides them.
     CloudFront does not compress `model/gltf-binary`, so the GLBs travel at
     their file size.
-    - `vehicleModels.ts`: `loadVehicleModels()` fetches and parses every GLB
-      once (`GLTFLoader`); `App` awaits it before building the `Game` and the
-      overview capture before building its city, so `modelPieces(name, detail)`
-      can be synchronous. A model is kept as one `ModelPiece` per glTF
+    - `vehicleModels.ts`: `modelPieces(name, detail)` reads the scene that
+      `loadModels()` (see Prop and item models) parsed at startup, so it is
+      synchronous, and converts it on first use. A model is kept as one `ModelPiece` per glTF
       material (`modelPieces.ts` `scenePieces`); colors stay in three's
       linear working space, the same space the game's hex colors are
       converted into.
@@ -884,6 +884,44 @@ moving cars near you.
       both triangles on an edge split it at the same points and a dent never
       opens a crack. Split pieces are cached per model; a split model is 3.6k
       to 35k triangles (the box trailer's long flat sides split the most).
+  - Prop and item models: `models/props/` (`streetLamp`, `bench`, `fountain`,
+    `helicopter`, `battingHelmet`, `waterJug`) and `models/items/`
+    (`<kind><index>` for glove, bat, grocery, jewelry, mechanic and pizza, 0 to
+    7, the `STORE_ITEMS` index) build to `app/src/assets/models/props/` and
+    `items/` with no lite level. Their Sculta axes are X = game x, Y = minus
+    game z and Z = up, so the exported GLB is in game axes with nothing turned;
+    every material's color is drawn as-is as a vertex color, except materials
+    named `glow` (drawn with the game's lamp material) and `water`. Origins:
+    a prop's base or the curb top at its center, an item at its old wall
+    origin facing +z with its back on z = 0.
+    - `models/models.ts`: `loadModels()` fetches and parses every GLB under
+      `assets/models/*/` (vehicles, lite vehicles, props, items) once with
+      `GLTFLoader`; `App` awaits it before building the `Game`, the overview
+      capture before building its city and Home's flat-map fallback before
+      building one, so nothing drawn from a model is built before it.
+      `modelScene(file)` returns a parsed scene by its path, such as
+      `props/bench`.
+    - `models/modelLayer.ts`: `modelLayer(file, layer, { parts, colors })`
+      merges a model's meshes on one layer (`solid`, `glow` or `water`) into
+      one non-indexed geometry of positions, normals and colors, optionally
+      only some top-level parts (a part with several materials loads as a
+      group, so whole parts are matched) and with some materials recolored.
+    - Uses: `City` instances each street lamp as the `solid` layer on
+      `decorMaterial` (casting shadows) and the `glow` lantern on
+      `lampMaterial`; benches and the fountain's stone are `decorMaterial`
+      meshes baked with the decor, the fountain's water and spray keep their
+      own translucent material. `Helicopter` draws the hull, `rotor` and
+      `tailRotor` parts on one vertex-colored material, each rotor moved to
+      its bounding box center so it spins about its own hub (y for the main
+      rotor, x for the tail). The dugout helmets recolor `pad` to the tier's
+      `dugoutStyle.pad`; they and the cooler jug draw on `DugoutKit.colored`
+      (a model mesh cannot share a box's material, since bake can only merge
+      geometries with the same attributes and boxes carry uvs). `items.ts`
+      caches `itemGeometry(kind, index)` from `items/<kind><index>`.
+    - Budget: a street lamp is 120 triangles (6-sided), a bench 444, the
+      fountain 2,232, the helicopter 1,944, a helmet or jug 300 and an item
+      132 to 396. A city's 800 to 930 lamps are about 100k triangles, its
+      benches about 17k. Item GLBs are 764 KB in all and props 191 KB.
   - `Vehicle.ts`: pose, oriented rects (`Rect`, `rectMath.ts` for the
     separating-axis test) and AABB collider slices about 1.1 m long whose
     heights follow the body, so the player can climb onto a hood or a trailer.
@@ -2633,7 +2671,7 @@ parking decks (`GARAGE_DECKS`, `LEVEL` 3 m apart) plus an open roof.
   `slotUnits`. `ItemShelves` merges the wall items into one mesh per
   material, rebuilt when the ledger's version moves (every sale), at most
   every `SHELF_REFRESH` (0.25 s) so sped-up time cannot rebuild every frame;
-  `items.ts` holds the procedural models.
+  `items.ts` draws each item from its Sculta model (see Prop and item models).
 - Store managers (`STORE_MANAGER`, `managerFee`, `managerCut` in shared
   `storeEconomics.ts`; see ECONOMY.md). `StoreLedger.hireManager` takes the
   fee from the store's cash first, then the player, and picks a name from
@@ -3047,7 +3085,7 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
 - Helicopter (`Helicopter.ts`): from `POLICE.helicopter.stars`, built up to
   160 m from the player towards the station. It flies at `speed` (9 m/s per s
   of acceleration) over the player while live and to seeded points in the
-  search area while not, at `height`; a hull, a spinning rotor, an additive
+  search area while not, at `height`; its Sculta model with a spinning main and tail rotor, an additive
   spotlight cone and ground pool (brighter at night; no real light, so light
   counts never change) and the `pursuit.helicopter` loop. It `sees` the player
   within `beam` m of the point under it unless `PoliceTarget.hidden` (indoors
@@ -3374,8 +3412,8 @@ into `.env.local` (`TABLE_NAME`, `USER_POOL_ID`, `USER_POOL_CLIENT_ID`,
 `app/.env.android.local` (the deployed `ApiUrl` and the two pool ids). `npm run dev` runs `dev:api` (tsx watch on `api/src/dev-server.ts`)
 and `dev:app` together; the local API talks to the deployed table.
 
-After changing a vehicle model in `models/vehicles/`, run
-`scripts/build-models.sh` and commit the regenerated GLBs with the source.
+After changing a model in `models/`, run `scripts/build-models.sh` and commit
+the regenerated GLBs with the source.
 
 ## Checks
 

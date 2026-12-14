@@ -1,0 +1,11 @@
+velvet_c = (0.141, 0.118, 0.180)
+gold_c = (0.906, 0.761, 0.357)
+silver_c = (0.851, 0.867, 0.886)
+diamond_c = (0.851, 0.949, 1.0)
+blue_c = (0.165, 0.310, 0.820)
+_plinth = box(0.3, 0.128, 0.016, at=(0, -0.084, -0.152))
+_body = box(0.284, 0.12, 0.186, at=(0, -0.08, -0.053)) | bevel(top_rim, 0.022, segs=3)
+block = _body | add(_plinth) | mat("velvet", color=velvet_c, roughness=0.9)
+n = 22
+_pearl = revolve([(0, -0.009), (0.0125, 0), (0, 0.01)], segs=6) | rot(90, 0, 0)
+pearls = _pearl | move(0.09, -0.152, 0) | add(_pearl, at=[(0.09 * cos(2 * pi * i / n), -0.152, 0.09 * sin(2 * pi * i / n)) for i in range(1, n)]) | mat("pearl", color=(0.965, 0.945, 0.902), metallic=0.3, roughness=0.3) | smooth(80)
