@@ -1,3 +1,5 @@
+import { ConsentSettingsButton, useScreenViews } from '@chrisbridewell/analytics';
+import '@chrisbridewell/analytics/styles.css';
 import { SignInScreen, type AuthSession } from '@chrisbridewell/auth';
 import '@chrisbridewell/agent-connect/styles.css';
 import '@chrisbridewell/auth/styles.css';
@@ -5,6 +7,7 @@ import { DEFAULT_CONTROLS, DEFAULT_GAME_MODE, GAME_MODES, formatMoney, gameModeR
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import { useAccount } from './account/AccountContext.js';
+import { analyticsBuiltIn, ConsentPrompt, SCREENS } from './analytics.js';
 import { AUTOSAVE_MS } from './account/autosave.js';
 import { lastProfile, rememberProfile } from './account/lastProfile.js';
 import { deleteAccount as requestAccountDeletion } from './api/deleteAccount.js';
@@ -85,6 +88,7 @@ export function App() {
   const [homeProfiles, setHomeProfiles] = useState(false);
   const [pickingMode, setPickingMode] = useState(false);
   const [mode, setMode] = useState<Mode>('home');
+  useScreenViews(`/${mode}`, SCREENS);
   const [tab, setTab] = useState<Tab>('game');
   const [started, setStarted] = useState(false);
   const [mapOn, setMapOn] = useState(true);
@@ -904,6 +908,7 @@ export function App() {
                   Sign in to load a save
                 </button>
               )}
+              {analyticsBuiltIn && <ConsentSettingsButton className="menu__link" />}
             </div>
             {!signedIn && <p className="menu__hint">No account needed to play. Without one the game starts over on every refresh.</p>}
           </div>
@@ -954,6 +959,7 @@ export function App() {
                     Sign out{account.email ? ` of ${account.email}` : ''}
                   </button>
                 )}
+                {analyticsBuiltIn && <ConsentSettingsButton className="menu__link" />}
                 {menuNote && <p className="menu__notice">{menuNote}</p>}
                 {profiles.error && <p className="menu__error">{profiles.error}</p>}
               </div>
@@ -1043,6 +1049,7 @@ export function App() {
           </div>
         </div>
       )}
+      <ConsentPrompt />
     </div>
   );
 }

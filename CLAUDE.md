@@ -3479,3 +3479,16 @@ section "Account deletion").
   call `api/deleteAccount.ts` with the Cognito access token and throw the
   API's error message. They are themed by the same `--cba-*` mapping as the
   sign-in screen.
+
+## Analytics
+
+Google Analytics runs behind an opt-in consent banner from `@chrisbridewell/analytics`
+(chrisbridewell-infrastructure `packages/analytics`), wired in `app/src/analytics.tsx`.
+Nothing loads and no cookie is set until the player presses Accept, on the website and
+in the Android app alike. It is off unless the `GA_MEASUREMENT_ID` Actions variable is
+set; the deploy passes it as `VITE_GA_MEASUREMENT_ID` to the website and the Android
+build. The game has no routes, so each `Mode` in `App.tsx` is logged as a screen
+(`/home`, `/playing`, ...) from `SCREENS`; a new mode gets added there. Cookie settings
+on the home screen and in the pause menu reopens the banner. The shared privacy
+policy's "Analytics and cookies" section covers the game, and the Play Data safety
+answers list app interactions collected for analytics, optional.

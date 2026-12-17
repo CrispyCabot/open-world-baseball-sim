@@ -61,6 +61,7 @@ jobs:
           VITE_API_URL: ${{ steps.outputs.outputs.api_url }}
           VITE_USER_POOL_ID: ${{ steps.outputs.outputs.user_pool_id }}
           VITE_USER_POOL_CLIENT_ID: ${{ steps.outputs.outputs.client_id }}
+          VITE_GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
 
       - name: Publish
         run: |
@@ -92,6 +93,7 @@ jobs:
       VITE_API_URL: ${{ needs.deploy.outputs.api_url }}
       VITE_USER_POOL_ID: ${{ needs.deploy.outputs.user_pool_id }}
       VITE_USER_POOL_CLIENT_ID: ${{ needs.deploy.outputs.client_id }}
+      VITE_GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
