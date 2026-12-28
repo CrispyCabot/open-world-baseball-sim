@@ -54,6 +54,7 @@ import { ScoutPanel } from './ui/ScoutPanel.js';
 import type { GamePosition } from './game/practiceGame/GamePosition.js';
 import type { ScoutOfferView } from './game/schedule/ScoutOfferView.js';
 import { WorldMapScreen } from './ui/WorldMapScreen.js';
+import { ordinal } from './game/races/ordinal.js';
 
 type Mode = 'home' | 'playing' | 'paused' | 'managing' | 'store' | 'map' | 'concession' | 'scout';
 type Tab = 'game' | 'profiles' | 'controls' | 'stats' | 'schedule' | 'sandbox' | 'sound' | 'wiki';
@@ -768,6 +769,11 @@ export function App() {
       {playing && swing && <SwingSnapshotPanel snapshot={swing} underMap={mapOn} />}
       {playing && mapOn && <canvas className={`game__map${swing ? ' game__map--beside-swing' : ''}`} ref={map} aria-label="Minimap" />}
       {playing && status?.gunReady && <span className="game__crosshair" aria-hidden="true" />}
+      {playing && status?.race && !status.race.finished && (status.race.countdown !== null || status.race.seconds === 0) && (
+        <span className={`game__race-light${status.race.countdown === null ? ' game__race-light--go' : ''}`} aria-live="assertive">
+          {status.race.countdown ?? 'Go'}
+        </span>
+      )}
       {mode !== 'home' && (
         <div className="game__hud">
           {status && <span className="game__money">{formatMoney(status.money)}</span>}
@@ -792,6 +798,11 @@ export function App() {
             </span>
           )}
           {status?.wanted && <WantedStars wanted={status.wanted} />}
+          {playing && status?.race && (
+            <span className="game__race">
+              {status.race.finished ? 'Finished' : 'Race'} {ordinal(status.race.place)} of {status.race.racers}, {clock(status.race.seconds)}
+            </span>
+          )}
           {playing && status?.route && (
             <span className="game__route">
               {status.route.label} {status.route.metres < 1000 ? `${Math.max(10, status.route.metres)} m` : `${(status.route.metres / 1000).toFixed(1)} km`}

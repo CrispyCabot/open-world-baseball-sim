@@ -29,6 +29,7 @@ export const POI_KINDS = {
   getaway: { name: 'Getaway spot', colour: '#5fb83f', icon: 'M3 10L12 4l9 6v11H3Z M6 12h12v1.8H6Z M6 15h12v1.8H6Z M6 18h12v1.8H6Z', iconScale: 0, labelScale: 1.4 },
   mistersPizza: { name: 'Misters Pizza', colour: '#c8302a', icon: 'M12 21L3 5a14 14 0 0 1 18 0Z M8 8h2v2H8Z M13 10h2v2h-2Z M11 14h2v2h-2Z', iconScale: 0.8, labelScale: 2.5 },
   parkingGarage: { name: 'Parking garage', colour: '#3d7fc4', icon: 'M7 3h6.5a5 5 0 0 1 0 10H10.5v8H7Z M10.5 6.2v3.6h3a1.8 1.8 0 0 0 0-3.6Z', iconScale: 0.8, labelScale: 2.5 },
+  race: { name: 'Street race', colour: '#d6362f', icon: 'M4 2h2v20H4Z M6 3h14v10H6Z M9.5 3H13v5H9.5Z M16.5 3H20v5h-3.5Z M6 8h3.5v5H6Z M13 8h3.5v5H13Z', iconScale: 0, labelScale: 2 },
   towTruck: { name: 'Tow truck', colour: '#e39a1c', icon: 'M2 13h11V8h4.6l3.4 4.2V16H2Z M14.4 9.6h2.5l2 2.6h-4.5Z M5 16.1a1.9 1.9 0 1 1-.01 0Z M17 16.1a1.9 1.9 0 1 1-.01 0Z M3.6 12.5L8.4 5h1.8L5.4 12.5Z', iconScale: 0, labelScale: 3 },
 } as const satisfies Record<string, PoiStyle>;
 

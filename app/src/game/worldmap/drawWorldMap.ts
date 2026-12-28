@@ -1,7 +1,7 @@
 import type { CityLayout } from '../CityLayout.js';
 import { MAP_COLOURS, paintCity } from '../Minimap.js';
 import type { GroundPoint } from '../navigation/GroundPoint.js';
-import { drawPin, traceRoute } from './marks.js';
+import { drawPin, drawPoiIcon, traceRoute } from './marks.js';
 import type { MapView } from './MapView.js';
 import type { PlacedPoint } from './PlacedPoint.js';
 import { POI_KINDS, type PoiKind } from './poiKinds.js';
@@ -12,17 +12,6 @@ const ICON_RADIUS = 13;
 const PIN_SIZE = 9;
 const ARROW = 11;
 const STACK_GAP = ICON_RADIUS * 2 + 6;
-const icons = new Map<PoiKind, Path2D>();
-
-function icon(kind: PoiKind): Path2D {
-  let path = icons.get(kind);
-  if (!path) {
-    path = new Path2D(POI_KINDS[kind].icon);
-    icons.set(kind, path);
-  }
-  return path;
-}
-
 export function toScreen(view: MapView, x: number, z: number): GroundPoint {
   return { x: view.width / 2 + (x - view.x) * view.scale, z: view.height / 2 + (z - view.z) * view.scale };
 }
@@ -125,21 +114,11 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, view: MapView, ratio
 
   const placed = placePoints(view, state, hidden);
   for (const { point, x, y } of placed) {
-    const style = POI_KINDS[point.kind];
     const at = { x, z: y };
     if (at.x < -40 || at.x > width + 40 || at.z < -40 || at.z > height + 40) continue;
-    ctx.fillStyle = style.colour;
-    ctx.strokeStyle = '#151614';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(at.x, at.z, ICON_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
     ctx.save();
-    ctx.translate(at.x - 8, at.z - 8);
-    ctx.scale(16 / 24, 16 / 24);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill(icon(point.kind), 'evenodd');
+    ctx.translate(at.x, at.z);
+    drawPoiIcon(ctx, point.kind, ICON_RADIUS);
     ctx.restore();
     if (point.owned) {
       ctx.fillStyle = '#2f9e6a';

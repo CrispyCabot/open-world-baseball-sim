@@ -427,6 +427,24 @@ be bought, and the tier that grows into it cannot be built, while the player
 owns a store or home there, so selling them (at the full refund above) comes
 first. Growing the park tears down every store and home on the plot.
 
+## Street races
+
+Entering a street race is free. The race pays as soon as the player crosses
+the finish line (`RACE_PRIZES` in `packages/shared/src/races.ts`):
+
+| Place | Prize |
+| --- | --- |
+| 1st | $500 |
+| 2nd | $200 |
+| 3rd | $75 |
+| 4th | nothing |
+
+A race takes 20 to 40 seconds from the green plus the countdown and the
+finish, and the player is put back beside the same starter, so winning every
+race is roughly $20,000 to $25,000 an hour. The three rivals drive the same
+car close to its limit, so winning every one is hard and a mixed run of
+places pays closer to pizza.
+
 ## Services
 
 The barbershop, the city gym and the city batting cages cannot be bought.

@@ -1,4 +1,5 @@
 import type { WantedStatus } from './crime/WantedStatus.js';
+import type { RaceStatus } from './races/RaceStatus.js';
 
 /** What the page shows outside the ballpark: money, the running totals and the state of the vehicle being driven. */
 export interface GameStatus {
@@ -31,4 +32,6 @@ export interface GameStatus {
   /** The last Thieving level up, shown as a toast each time thievingToastId changes. */
   thievingToast: string;
   thievingToastId: number;
+  /** The street race under way, or null with none. */
+  race: RaceStatus | null;
 }

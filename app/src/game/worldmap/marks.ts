@@ -1,4 +1,5 @@
 import type { RouteProgress } from '../navigation/RouteProgress.js';
+import { POI_KINDS, type PoiKind } from './poiKinds.js';
 
 export const ROUTE_COLOUR = '#b77bff';
 const ROUTE_CASING = '#2a1747';
@@ -53,5 +54,34 @@ export function drawPin(ctx: CanvasRenderingContext2D, size: number) {
   ctx.beginPath();
   ctx.arc(0, -size * 1.7, size * 0.4, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+const icons = new Map<PoiKind, Path2D>();
+
+function iconPath(kind: PoiKind): Path2D {
+  let path = icons.get(kind);
+  if (!path) {
+    path = new Path2D(POI_KINDS[kind].icon);
+    icons.set(kind, path);
+  }
+  return path;
+}
+
+/** A kind's icon in pixels: its coloured disc of this radius, centred on the origin, with the white glyph inside. */
+export function drawPoiIcon(ctx: CanvasRenderingContext2D, kind: PoiKind, radius: number) {
+  ctx.save();
+  ctx.fillStyle = POI_KINDS[kind].colour;
+  ctx.strokeStyle = '#151614';
+  ctx.lineWidth = Math.max(1.5, radius * 0.15);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  const glyph = radius * 1.23;
+  ctx.translate(-glyph / 2, -glyph / 2);
+  ctx.scale(glyph / 24, glyph / 24);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(iconPath(kind), 'evenodd');
   ctx.restore();
 }

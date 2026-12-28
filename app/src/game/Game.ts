@@ -51,7 +51,7 @@ import { Economy } from './Economy.js';
 import type { GameOptions } from './GameOptions.js';
 import type { GameStatus } from './GameStatus.js';
 import { Input } from './Input.js';
-import { BALLPARK_LOT, PARK_BLOCK, PLAZA_BLOCK, blockCenter } from './layout.js';
+import { BALLPARK_LOT, CURB_HEIGHT, PARK_BLOCK, PLAZA_BLOCK, blockCenter } from './layout.js';
 import { RAMP } from './garages/layout.js';
 import type { CityLayout } from './CityLayout.js';
 import { Minimap } from './Minimap.js';
@@ -62,6 +62,7 @@ import { type ControlContext, leapsIn } from './onFoot/ControlContext.js';
 import { Footfalls } from './onFoot/Footfalls.js';
 import { surfaceAt } from './onFoot/surface.js';
 import { Player } from './Player.js';
+import { Races, raceStarterSpots } from './races/Races.js';
 import { Ride } from './Ride.js';
 import { Daylight } from './Daylight.js';
 import { DAYBREAK, GAME_SECONDS_PER_SECOND, GameClock, NIGHTFALL, START_TIME } from './time/GameClock.js';
@@ -189,6 +190,8 @@ export class Game extends CityHost {
     this.city,
     () => this.downtown.homes.ownsAny,
   );
+  private readonly races = new Races(raceStarterSpots(this.downtown.registry.all, this.crime.landmarks()), this.economy, (text) => this.ballpark.announce(text), this.navigation);
+  private readonly raceIcons = this.races.points();
   private readonly guide = new RouteGuide();
   /** True while the prompt offers something to steal, for the touch Steal button. */
   private canSteal = false;
@@ -252,7 +255,7 @@ export class Game extends CityHost {
     this.crime.onPins = () => this.refreshPins();
     this.downtown.onShoplift = (item) => this.crime.shoplift(item);
     this.downtown.onCarTheft = (vehicle, value) => this.crime.stealCar(vehicle, value);
-    this.fleet.blockers = () => [...this.crime.vehicles(), ...this.traffic.vehicles, ...this.tows.vehicles, ...this.downtown.trucks.vehicles];
+    this.fleet.blockers = () => [...this.crime.vehicles(), ...this.races.vehicles(), ...this.traffic.vehicles, ...this.tows.vehicles, ...this.downtown.trucks.vehicles];
     this.fleet.onGone = (vehicle) => this.crime.forget(vehicle);
     this.crime.onSoldParked = (vehicle) => this.fleet.retire(vehicle);
     this.downtown.usePhone = () => this.crime.openPhone();
@@ -298,7 +301,7 @@ export class Game extends CityHost {
     daylight.sun.shadow.bias = -0.0004;
     daylight.sun.shadow.normalBias = 0.03;
     Object.assign(daylight.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.tows.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group, this.scoutNpc.group);
+    this.scene.add(daylight.sky, daylight.hemisphere, daylight.sun, daylight.sun.target, this.city.group, this.ballpark.group, this.fleet.group, this.traffic.group, this.tows.group, this.skids.mesh, this.headlights.group, this.crashes.group, this.avatar.root, this.stadium.group, this.training.group, this.guide.group, this.downtown.group, this.crowd.group, this.concessions.group, this.crime.group, this.races.group, this.scoutNpc.group);
     this.avatar.root.add(this.downtown.pizzaBox);
     this.avatar.hand.add(this.crime.gun.model);
     this.economy.begin(options.snapshot?.mode ?? options.mode);
@@ -383,6 +386,7 @@ export class Game extends CityHost {
   snapshot(minimap: boolean): Snapshot {
     const { player, rig, fleet, economy, driving } = this;
     const team = this.team.state();
+    const back = this.races.running ? this.races.returnPose : null;
     return {
       version: SNAPSHOT_VERSION,
       mode: economy.mode,
@@ -393,7 +397,7 @@ export class Game extends CityHost {
       practiceSecondsLeft: economy.practiceSecondsLeft,
       practicing: this.ballpark.practicing,
       drill: this.ballpark.drill,
-      player: { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
+      player: back ? { x: back.x, y: CURB_HEIGHT, z: back.z, heading: back.heading } : { x: player.position.x, y: player.position.y, z: player.position.z, heading: player.heading },
       camera: { yaw: rig.yaw, pitch: rig.pitch, distance: rig.zoomDistance },
       driving: driving && fleet.idOf(driving) >= 0 ? fleet.idOf(driving) : null,
       vehicles: fleet.saved().map((vehicle) => ({
@@ -622,6 +626,7 @@ export class Game extends CityHost {
       ...this.concessions.mapPoints(),
       ...this.downtown.homePoints(),
       ...this.crime.points(),
+      ...this.races.points(),
       ...this.tows.mapPoints(),
       ...this.city.garages.list.map((garage) => ({
         id: `garage:${garage.site.i},${garage.site.j}`,
@@ -651,6 +656,7 @@ export class Game extends CityHost {
     this.roadsRevision = layout.revision;
     this.navigation.setBlocked(layout.lots);
     this.crime.setBlocked(layout.lots);
+    this.races.setBlocked(layout.lots);
   }
 
   private refreshPins() {
@@ -956,6 +962,8 @@ export class Game extends CityHost {
     else if (this.driving) this.stepDriving(dt, this.driving, interact);
     else this.stepWalking(dt, interact, steal, shot);
     this.stepCrime(dt);
+    if (this.races.update(dt, this.driving, this.everyone)) this.leaveRace();
+    this.races.animate(dt);
     this.stepSchedule(dt);
     this.crashes.update(dt, this.everyone, this.camera, this.daylight.fog);
     this.kickFov(dt);
@@ -975,6 +983,7 @@ export class Game extends CityHost {
     this.renderer.render(this.scene, this.camera);
     const driving = this.driving;
     this.minimap.search = this.crime.searchArea();
+    this.minimap.icons = this.races.running ? [] : this.raceIcons;
     this.minimap.draw(
       driving ? driving.x : position.x,
       driving ? driving.z : position.z,
@@ -1059,9 +1068,10 @@ export class Game extends CityHost {
       gameReminder: this.schedule.reminder(this.ballpark.gameOn && this.ballpark.scheduledKind !== null),
       thievingToast: this.crime.thieving.toast,
       thievingToastId: this.crime.thieving.toastId,
+      race: this.races.status(),
     };
     const { wanted } = status;
-    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${wanted?.respondIn}:${status.gunReady}:${status.steal}:${status.gameReminder}:${status.thievingToastId}`;
+    const key = `${status.money}:${status.homeRuns}:${status.vehicleHealth}:${status.onFire}:${status.boost}:${status.boosting}:${status.leaps}:${status.headlights}:${status.night}:${status.route?.label}:${status.route?.metres}:${status.delivery?.payout}:${status.delivery?.secondsLeft}:${wanted?.level}:${wanted?.state}:${wanted?.lieLow}:${wanted?.coolIn}:${wanted?.respondIn}:${status.gunReady}:${status.steal}:${status.gameReminder}:${status.thievingToastId}:${JSON.stringify(status.race)}`;
     if (key === this.status) return;
     this.status = key;
     this.onStatus(status);
@@ -1143,7 +1153,12 @@ export class Game extends CityHost {
       return;
     }
     const den = !taken && !shop.prompt && !shop.used && !walkTo ? this.crime.offer(position, null, interact) : null;
-    const free = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt;
+    const race = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt ? this.races.offer(position, interact, this.raceRefusal(), Math.random) : null;
+    if (race?.started) {
+      this.startRace();
+      return;
+    }
+    const free = !taken && !shop.prompt && !shop.used && !walkTo && !den?.prompt && !race?.prompt;
     const nearest = free && this.player.onGround ? (this.fleet.nearest(position.x, position.z, position.y) ?? this.crime.nearestLoose(position.x, position.z, position.y)) : null;
     const locked = nearest && !this.crime.isStolen(nearest) ? this.lockedCar(nearest) : null;
     if (nearest && interact && !park.used && !locked) {
@@ -1157,7 +1172,7 @@ export class Game extends CityHost {
       this.enter(jack);
       return;
     }
-    this.setPrompt(park.prompt || managed?.prompt || stand?.prompt || station?.prompt || shop.prompt || den?.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : jack ? `E  Steal the ${jack.spec.name}` : ''));
+    this.setPrompt(park.prompt || managed?.prompt || stand?.prompt || station?.prompt || shop.prompt || den?.prompt || race?.prompt || (nearest ? this.vehiclePrompt(nearest, locked) : jack ? `E  Steal the ${jack.spec.name}` : ''));
     this.aimGun(shot, taken || !!walkTo);
 
     if (park.stance) {
@@ -1270,7 +1285,7 @@ export class Game extends CityHost {
     const others = this.roadUsers;
     others.length = 0;
     others.push(...fleet.live, ...trucks, ...tows);
-    for (const vehicle of this.crime.vehicles()) {
+    for (const vehicle of [...this.crime.vehicles(), ...this.races.vehicles()]) {
       everyone.push(vehicle);
       others.push(vehicle);
     }
@@ -1294,8 +1309,9 @@ export class Game extends CityHost {
       this.control.steer = move.x;
       this.control.handbrake = this.input.handbrake();
       this.control.boost = this.input.boosting();
+      if (this.races.holding) Object.assign(this.control, { throttle: 0, handbrake: true, boost: false });
     }
-    this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world, this.crime.pilots());
+    this.crashes.simulate(dt, driving, driving ? this.control : null, everyone, this.world, [...this.crime.pilots(), ...this.races.pilots()]);
   }
 
   private stepDriving(dt: number, vehicle: Vehicle, interact: boolean) {
@@ -1305,6 +1321,10 @@ export class Game extends CityHost {
     this.canSteal = false;
     this.gunReady = false;
     this.crime.gun.model.visible = false;
+    if (vehicle === this.races.car) {
+      this.stepRacing(dt, vehicle, interact);
+      return;
+    }
     const shop = this.downtown.drive(vehicle, interact && !vehicle.burning);
     if (shop.exit && this.exit(vehicle)) return;
     const fence = shop.prompt || shop.used || vehicle.burning ? null : this.crime.offer(this.player.position, vehicle, interact);
@@ -1316,9 +1336,56 @@ export class Game extends CityHost {
     const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
     if (interact && !shop.used && !fence?.used && (slow || vehicle.burning) && this.exit(vehicle, !slow)) return;
     this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : shop.prompt || fence?.prompt || (slow ? 'E  Get out' : ''));
+    this.followVehicle(dt, vehicle);
+  }
+
+  private followVehicle(dt: number, vehicle: Vehicle) {
     this.rig.follow(vehicle.travelHeading, dt);
     this.rig.scale = THREE.MathUtils.clamp((vehicle.spec.length / 2 + rearReach(vehicle.spec)) / 4, 1.3, 3.5);
     this.rig.update(dt, this.player.position, vehicle.height, this.grid.near(vehicle.x, vehicle.z, 30));
+  }
+
+  /** At the wheel of the race car: no stores or fences, and getting out quits the race. */
+  private stepRacing(dt: number, vehicle: Vehicle, interact: boolean) {
+    const slow = Math.hypot(vehicle.speed, vehicle.slip) < EXIT_SPEED;
+    if (interact && (slow || vehicle.burning)) {
+      this.ballpark.announce('You quit the race');
+      this.leaveRace();
+      return;
+    }
+    this.setPrompt(vehicle.burning ? 'E  Get out, it is on fire!' : slow ? 'E  Quit the race' : '');
+    this.followVehicle(dt, vehicle);
+  }
+
+  /** Why a race starter will not race right now, or null when they will. */
+  private raceRefusal(): string | null {
+    if (this.crime.level > 0 || this.crime.policeOut) return 'lose the police first';
+    if (this.downtown.delivery) return 'deliver your pizza first';
+    return null;
+  }
+
+  /** Puts the player at the wheel of their car on the grid the race starter just set up. */
+  private startRace() {
+    const car = this.races.car;
+    if (!car) return;
+    this.autoWalk = null;
+    this.enter(car);
+    this.player.position.set(car.x, car.y, car.z);
+    this.rig.yaw = car.heading + Math.PI;
+  }
+
+  /** Takes the race cars away and stands the player beside the starter, unless the police have them. */
+  private leaveRace() {
+    if (this.driving && this.driving === this.races.car) {
+      this.driving = null;
+      this.headlights.detach();
+    }
+    const back = this.races.end();
+    if (!back || this.crime.frozen) return;
+    this.player.placeAt(new THREE.Vector3(back.x, CURB_HEIGHT, back.z), back.heading);
+    this.avatar.root.visible = true;
+    this.rig.yaw = back.heading + Math.PI;
+    this.ride.clear();
   }
 
   private enter(vehicle: Vehicle) {

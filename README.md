@@ -136,7 +136,9 @@ colour and finish, accent trim, spoilers, splitters, side skirts, hood scoops,
 wheels and rim colour, ride height, window tint and underglow, shown live on the
 car and paid per change); Misters Pizza (look for the black and white dog with a slice) hires
 you to deliver pizzas, routing you there on the map, paying less the longer
-you take, with a bonus per pizza once you own the shop. Barbershops change
+you take, with a bonus per pizza once you own the shop. Street race starters, marked with a flag on the minimap, put you on a random
+course across town against three rivals in identical rally coupes, through
+checkpoints to a chequered finish, paying the first three. Barbershops change
 your haircut, facial hair, skin tone, clothes and cap for a fee, shown live on
 your player, and a city gym and batting cages run the same training drills
 for a fee per session before you own the ballpark's free ones. Every store

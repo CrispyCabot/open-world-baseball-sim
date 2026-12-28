@@ -796,6 +796,11 @@ export class Crime {
     return pins;
   }
 
+  /** The station door, the Sketchy Shop's door and every getaway spot, for other places to keep clear of. */
+  landmarks(): GroundPoint[] {
+    return [...(this.spot ? [this.spot.door] : []), ...(this.shopDoor ? [this.shopDoor] : []), ...this.getaway.spots];
+  }
+
   points(): PointOfInterest[] {
     const points: PointOfInterest[] = [];
     if (this.spot) points.push({ id: 'policeStation', kind: 'policeStation', label: 'Police station', detail: 'Officers come out of here, and so do you after bail', x: this.spot.door.x, z: this.spot.door.z });

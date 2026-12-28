@@ -12,12 +12,13 @@ export function mapArticle({ controls, touch }: WikiContext): WikiArticle {
     title: 'Map, waypoints and minimap',
     group: 'City',
     summary: 'The minimap, the full city map, waypoints and the route to them.',
-    keywords: ['minimap', 'city map', 'waypoint', 'route', 'navigation', 'directions', 'gps', 'legend', 'pin', 'tow truck'],
+    keywords: ['minimap', 'city map', 'waypoint', 'route', 'navigation', 'directions', 'gps', 'legend', 'pin', 'tow truck', 'race'],
     sections: [
       {
         title: 'Minimap',
         blocks: [
           text(`The round minimap at the top right turns with the camera, with north, east, south and west round its rim, your arrow in the middle and every vehicle nearby. ${touch ? 'The Minimap chip' : `${keyFor(controls, 'minimap')} or the Minimap chip`} hides or shows it. While a destination is set it draws the route ahead and pins the destination, at the rim when it is out of range.`),
+          text('Street race starters show as red flag icons, kept upright and on the rim when they are out of range, so you can always find a race.'),
           text('Tow trucks flash as amber dots, so you can follow them at work; one on its way to a wreck or carrying one away stays on the rim when it is out of range. A grey dot is a truck knocked out in a crash.'),
         ],
       },

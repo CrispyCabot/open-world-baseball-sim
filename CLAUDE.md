@@ -38,7 +38,7 @@ and `noUncheckedIndexedAccess`, zod v4.
   request and record schemas, `MAX_PROFILES`), `economy.ts` (prices), `crime.ts`
   (wanted levels, police numbers, bail shares, `cooledHeat`, Sketchy Shop and
   getaway prices, `CLEAR_HEAT_PRICES`, `crimeStateSchema`; see Crime below), `thieving.ts` (the
-  Thieving skill's levels, XP and police timings; see Crime below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
+  Thieving skill's levels, XP and police timings; see Crime below), `races.ts` (`RACE_PRIZES`, `RACE_RIVALS`, `racePrize`; see Street races below) and `gameModes.ts` (`GAME_MODES`, `gameModeRules`; see Game modes below). The
   api and app import it from source.
 - `api` (`@owbs/api`): Hono. `src/lambda.ts` is the API Lambda,
   `src/dev-server.ts` runs the same app locally on port 8787.
@@ -3123,9 +3123,10 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   (`CLEAR_HEAT_PRICES`, $1,000 at 1 star to $120,000 at 5, at least the Sketchy
   Shop's share of the dearest car that reaches each level); `callFixer` refuses
   with "You need ..." when the money is short. `CrimeView.clearPrice` shows it.
-- Getaway (`Getaway.ts`, `GetawaySpot`): `getawaySpots` picks up to four
-  pavement spots beside plain, usable, off-plot buildings, at least 25 m from
-  every `blockedAreas()` area, by farthest-point sampling from the station door
+- Getaway (`Getaway.ts`): `getawaySpots` picks up to four `PavementSpot`s
+  (`buildings/pavementSpots.ts`: `pavementSpots`, beside plain, usable, off-plot
+  buildings, at least 25 m from every `blockedAreas()` area, and
+  `spreadSpots`) by farthest-point sampling from the station door
   (candidates at least 120 m from it, sorted by id), so it uses no random
   stream and every city, classic or seeded, gets the same spots on every load
   (in practice the city's outer corners). While lost, wanted and
@@ -3172,6 +3173,72 @@ heading and a curb spot from `RoadGraph.curb` (or the nearest road's right lane)
   lose the police is the Thieving skill's, in shared `thieving.ts`. The wiki's
   Crime article (with a Thieving section and table) and Stats article read
   them and the shared constants.
+
+## Street races (`app/src/game/races/`, shared `races.ts`)
+
+`Game` owns one `Races`, built with `raceStarterSpots(registry.all, crime.landmarks())`,
+the economy, the board's `announce` and `Game.navigation`.
+
+- Starters: `raceStarterSpots` takes the `pavementSpots` (see Crime, Getaway) at
+  least 40 m from the police station door, the Sketchy Shop door and every
+  getaway spot, and `spreadSpots` three of them away from those landmarks, so
+  every load of a city finds the same spots. Each is a named `RaceStarter`
+  (Dex, Marisol, Kenji) with an `Avatar` of their own look. They are the
+  `race` kind in `POI_KINDS` (a red disc with a chequered flag) on the city
+  map, and `Minimap.icons` (`MinimapIcon`: x, z, kind) draws them with the
+  same icon through `worldmap/marks.ts` `drawPoiIcon` (which the city map uses
+  too), kept upright and pulled to the rim when out of range. The icons are
+  hidden while a race runs.
+- Talking: `Races.offer` runs in `stepWalking` after the crime offer: on foot
+  within `RACE.talkReach` of a starter the prompt is `E  Race <name>: ...`, or
+  `<name>: <reason>` from `Game.raceRefusal` (wanted or police out, or a pizza
+  being delivered). Pressing use builds a track; `started` makes
+  `Game.startRace` put the player at the wheel of their car on the grid.
+- Track (`track.ts` `raceTrack`, `RaceTrack`): a self-avoiding walk over the
+  navigation road graph (`buildRoadGraph` with the ballpark's lots blocked,
+  through `Races.setBlocked` from `Game.syncRoads`) of `RACE.minRoads` to
+  `maxRoads` roads from a random crossing, going straight on unless it turns
+  with `turnChance` or has to. The finish needs a straight road beyond it,
+  which is added to `path` as runoff. A checkpoint stands at every turn, every
+  `checkpointGap` crossings and the finish. The grid is two by two on the
+  first road (`gridFront`, `gridRow`, `gridSide`), the player's slot first,
+  front left. Random tracks come from `Math.random`; nothing is saved.
+- Cars: every racer drives `dealerSpec('rallyCoupe')`, the player's painted
+  gold. They are not fleet, traffic or crime vehicles: `Races.vehicles()` go
+  into `everyone` and `roadUsers` in `stepVehicles` and into `Fleet.blockers`,
+  and `Races.pilots()` join the police's `Pilot`s for `Crashes.simulate`.
+  `Races.holding` (the `RACE.countdown`) holds the player's controls on the
+  handbrake.
+- Rivals (`RaceDriver.ts`): pure pursuit along `track.path` (it moves on a leg
+  once the car is nearer the next leg), on its own line from `RACE.rivalLines`
+  on the straights and the middle within 14 m of a corner, swinging 3 m out
+  past a slower vehicle in its way (everything on the road, from `Game.everyone`).
+  Corner speeds (13, 19, 27 m/s by sharpness) and full throttle are scaled by
+  its `RACE.rivalPace`, slowest first, so the field spreads a little. Stuck for
+  1.1 s it reverses for 1 s. It holds on the grid and after finishing.
+- Racing: `Races.update` (after `stepCrime`) counts each racer through its next
+  checkpoint within `RACE.checkpointRadius` of the crossing and places them at
+  the finish. For the player, `guide` stands `CheckpointGate` (a yellow arch,
+  chequered at the finish, 8 m before the crossing on the road in) and sets a
+  `race` destination on `Navigation` (radius 3, exact, labelled Checkpoint n of
+  m or Finish) for the route on the road, minimap and HUD. Reaching the finish
+  pays `racePrize(place)`, announces the place and time and, after
+  `RACE.afterFinish`, ends the race. Leaving the car (blown out, or use while
+  slow: `Game.stepRacing`, which skips stores and fences, prompts
+  `E  Quit the race`) or wrecking it ends it too. `Game.leaveRace` drops the
+  car, calls `Races.end` (cars disposed, gate hidden, the race destination
+  cleared) and stands the player at `returnPose`, in front of the starter
+  facing them, unless the police are holding them.
+- HUD: `GameStatus.race` (`RaceStatus`: place, racers, checkpoints, countdown,
+  seconds, finished) shows a `game__race` chip ("Race 2nd of 4, 0:21") and the
+  `game__race-light` countdown (3, 2, 1, then Go for a second). Sounds are
+  `race.countdown`, `race.go`, `race.checkpoint` and `race.finish` in
+  `audio/sounds/race.ts`.
+- Save: nothing about a race is saved. A snapshot taken during one writes the
+  player at the starter's `returnPose` and, as the race car is not a fleet
+  vehicle, `driving: null`.
+- Tuning: `RACE` in `races/tuning.ts`; prizes and the field size in shared
+  `races.ts`. The wiki's Street races article reads both.
 
 ## API (`api/src/`)
 

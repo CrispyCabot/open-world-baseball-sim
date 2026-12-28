@@ -23,6 +23,7 @@ import { onFootArticle } from './onFoot.js';
 import { owningStoresArticle } from './owningStores.js';
 import { pitchingArticle } from './pitching.js';
 import { pizzaArticle } from './pizza.js';
+import { racesArticle } from './races.js';
 import { practiceGameArticle } from './practiceGame.js';
 import { savingArticle } from './saving.js';
 import { scoutsArticle } from './scouts.js';
@@ -44,6 +45,7 @@ const ARTICLES: ((context: WikiContext) => WikiArticle)[] = [
   homesArticle,
   drivingArticle,
   crashesArticle,
+  racesArticle,
   crimeArticle,
   dayNightArticle,
   storesArticle,

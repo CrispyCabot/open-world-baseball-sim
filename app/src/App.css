@@ -1536,6 +1536,37 @@ body {
   }
 }
 
+.game__race {
+  padding: 6px 12px;
+  border-radius: var(--cw-radius-pill);
+  background: var(--cw-overlay);
+  color: #f2c14e;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.game__race-light {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 1.6em;
+  padding: 0.1em 0.45em;
+  border-radius: var(--cw-radius);
+  background: var(--cw-overlay);
+  color: #e0574b;
+  font-size: clamp(3rem, 12vw, 6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  pointer-events: none;
+}
+
+.game__race-light--go {
+  color: #5fd35f;
+}
+
 .game__route {
   padding: 6px 12px;
   border-radius: var(--cw-radius-pill);
